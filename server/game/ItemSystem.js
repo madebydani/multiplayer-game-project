@@ -1,0 +1,142 @@
+/**
+ * Sistema de objetos: aparición en el mapa, recogida y reaparición.
+ * El uso de cada objeto está en Abilities.js (useItem).
+ */
+const C = require('../../shared/constants');
+
+// el Teletransporte aparece a menudo: 3 de cada 10 objetos de superviviente
+const SURVIVOR_ITEMS = ['boots', 'boots', 'energy', 'energy', 'smoke', 'decoy', 'invis', 'teleport', 'teleport', 'teleport'];
+const MONSTER_ITEMS = ['speed', 'speed', 'tracker', 'radar', 'trap', 'trap'];
+const RARE_ITEMS = ['invis', 'smoke', 'decoy', 'teleport', 'medkit', 'medkit']; // cofre de los pisos de arriba (el Botiquín solo sale aquí)
+
+class ItemSystem {
+  constructor(game) {
+    this.game = game;
+    this.items = new Map(); // id -> {id, type, x, y}
+    this.nextId = 1;
+    this.pendingRespawns = []; // marcas de tiempo
+    this.target = game.map.playerCount >= 4 ? 18 : 12;
+    // Puntos fijos dentro de los edificios. Cada equipo solo ve los suyos:
+    //  - superviviente: cofre del centro (reaparece a los 20 s; arriba en la mansión, objetos raros)
+    //  - monstruo: junto a la puerta (reaparece a los 35 s; no hay en el piso de arriba)
+    this.chests = [];
+    (game.map.houses || []).forEach((h) => {
+      if (h.chest) this.chests.push({ house: h.id, team: 'survivor', x: h.chest.x, y: h.chest.y, rare: !!h.rare, respawnMs: C.HOUSE.CHEST_RESPAWN_MS, itemId: null, respawnAt: 0 });
+      if (h.mchest) {
+        this.chests.push({ house: h.id, team: 'monster', x: h.mchest.x, y: h.mchest.y, rare: false, respawnMs: C.HOUSE.MONSTER_CHEST_RESPAWN_MS, itemId: null, respawnAt: 0 });
+      }
+    });
+  }
+
+  spawnInitial() {
+    for (let i = 0; i < this.target; i++) this.spawn(false);
+    this.chests.forEach((c) => this.fillChest(c, false));
+  }
+
+  /** Número de objetos "sueltos" (sin contar los de los cofres). */
+  get looseCount() {
+    let n = 0;
+    for (const it of this.items.values()) if (it.chest === undefined) n++;
+    return n;
+  }
+
+  fillChest(chest, announce) {
+    const pool = chest.team === 'monster' ? MONSTER_ITEMS : chest.rare ? RARE_ITEMS : SURVIVOR_ITEMS;
+    const type = pool[Math.floor(Math.random() * pool.length)];
+    const item = { id: this.nextId++, type, x: chest.x, y: chest.y, chest: chest.house };
+    chest.itemId = item.id;
+    this.items.set(item.id, item);
+    if (announce) this.game.emitAll('game:itemSpawned', item);
+  }
+
+  randomType() {
+    // la mitad de los objetos sueltos son de monstruo (C.LOOSE_MONSTER_SHARE)
+    const list = Math.random() < C.LOOSE_MONSTER_SHARE ? MONSTER_ITEMS : SURVIVOR_ITEMS;
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  /** Busca una celda alcanzable lejos de jugadores y de otros objetos. */
+  findSpot() {
+    const map = this.game.map;
+    for (let a = 0; a < 60; a++) {
+      const cell = map.spawnCells[Math.floor(Math.random() * map.spawnCells.length)];
+      const cx = cell % map.cols;
+      const cy = (cell - cx) / map.cols;
+      const x = cx * map.tile + map.tile / 2;
+      const y = cy * map.tile + map.tile / 2;
+      let ok = true;
+      for (const it of this.items.values()) {
+        if ((it.x - x) ** 2 + (it.y - y) ** 2 < 160 * 160) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        for (const p of this.game.players.values()) {
+          if ((p.x - x) ** 2 + (p.y - y) ** 2 < 140 * 140) {
+            ok = false;
+            break;
+          }
+        }
+      }
+      if (ok) return { x, y };
+    }
+    return null;
+  }
+
+  spawn(announce) {
+    const spot = this.findSpot();
+    if (!spot) return null;
+    const item = { id: this.nextId++, type: this.randomType(), x: spot.x, y: spot.y };
+    this.items.set(item.id, item);
+    if (announce) this.game.emitAll('game:itemSpawned', item);
+    return item;
+  }
+
+  update(now) {
+    while (this.pendingRespawns.length && this.pendingRespawns[0] <= now) {
+      this.pendingRespawns.shift();
+      if (this.looseCount < this.target) this.spawn(true);
+    }
+    for (const c of this.chests) if (c.itemId === null && now >= c.respawnAt) this.fillChest(c, true);
+  }
+
+  /**
+   * Intenta recoger el objeto más cercano. Todas las comprobaciones se hacen
+   * aquí: distancia, equipo del objeto, inventario lleno, objeto existente.
+   */
+  tryPickup(p, now) {
+    if (now < p.cd.pickup) return { ok: false, reason: 'Espera un momento' };
+    p.cd.pickup = now + 150; // anti-spam
+
+    if (p.inventory.length >= C.INVENTORY_SIZE) return { ok: false, reason: 'Inventario lleno (máx. 2)' };
+    let best = null;
+    let bestD = (C.PICKUP_RANGE + 8) ** 2;
+    for (const it of this.items.values()) {
+      if (C.ITEMS[it.type].team !== p.role) continue;
+      const d = (it.x - p.x) ** 2 + (it.y - p.y) ** 2;
+      if (d <= bestD) {
+        bestD = d;
+        best = it;
+      }
+    }
+    if (!best) return { ok: false, reason: 'No hay ningún objeto cerca' };
+    // Se borra inmediatamente: aunque lleguen dos peticiones a la vez,
+    // la segunda ya no lo encontrará (el servidor procesa una por una).
+    this.items.delete(best.id);
+    p.inventory.push(best.type);
+    if (best.chest !== undefined) {
+      const chest = this.chests.find((c) => c.itemId === best.id);
+      chest.itemId = null;
+      chest.respawnAt = now + chest.respawnMs;
+    } else this.pendingRespawns.push(now + C.ITEM_RESPAWN_MS);
+    this.game.emitAll('game:itemCollected', { id: best.id, by: p.id, type: best.type });
+    return { ok: true, type: best.type };
+  }
+
+  list() {
+    return Array.from(this.items.values());
+  }
+}
+
+module.exports = { ItemSystem };

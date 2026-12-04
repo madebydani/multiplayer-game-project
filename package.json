@@ -1,0 +1,24 @@
+{
+  "name": "hunted",
+  "version": "1.0.0",
+  "description": "HUNTED - videojuego multijugador online de persecución e infección (Phaser 3 + Socket.IO)",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js",
+    "test": "node --test --test-concurrency=1 tests/"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "license": "MIT",
+  "private": true,
+  "dependencies": {
+    "express": "^4.21.2",
+    "phaser": "^3.88.2",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.1"
+  }
+}

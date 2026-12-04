@@ -1,0 +1,174 @@
+/**
+ * HUNTED - Constantes compartidas entre servidor y cliente.
+ *
+ * Este archivo funciona tanto en Node.js (module.exports) como en el
+ * navegador (window.HuntedShared.C). Así ambos lados usan exactamente los
+ * mismos valores de velocidad, radios, tiempos, etc.
+ */
+(function (root, factory) {
+  const mod = factory();
+  if (typeof module === 'object' && module.exports) module.exports = mod;
+  else {
+    root.HuntedShared = root.HuntedShared || {};
+    root.HuntedShared.C = mod;
+  }
+})(typeof self !== 'undefined' ? self : this, function () {
+  const C = {
+    // --- Red / simulación ---
+    TICK_RATE: 30, // ticks de simulación por segundo en el servidor
+    SNAPSHOT_EVERY: 2, // se envía un snapshot cada N ticks (=> 15 por segundo)
+    STEP_SECONDS: 1 / 30, // cada "input" del cliente equivale a un paso de 1/30 s
+    INPUT_BUDGET_MAX: 4, // ráfaga máxima de inputs por tick (absorbe lag)
+
+    // --- Salas ---
+    MIN_PLAYERS: 2,
+    MAX_PLAYERS: 6,
+    DURATIONS_MIN: [3, 5, 7, 10],
+    DEFAULT_DURATION_MIN: 5,
+    MAP_TYPES: { forest: 'Bosque oscuro', village: 'Pueblo en ruinas', school: 'Instituto abandonado' },
+    NAME_MAX: 16,
+    CODE_LENGTH: 5,
+    CODE_ALPHABET: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
+    COLORS: ['#4fc3f7', '#ffb74d', '#81c784', '#f06292', '#ba68c8', '#fff176'],
+
+    // --- Mapa ---
+    TILE: 32,
+    PLAYER_RADIUS: 14,
+
+    // --- Movimiento ---
+    SPEED: { survivor: 160, monster: 182 }, // el monstruo es claramente más rápido
+    ENERGY_MAX: 100,
+    ENERGY_REGEN: 7, // por segundo
+
+    // --- Capturas ---
+    CAPTURE_DISTANCE: 38, // distancia entre centros para capturar (algo de margen contra el lag)
+    START_FREEZE_MS: 4000, // el monstruo inicial espera (ventaja de salida)
+    TRANSFORM_FREEZE_MS: 1600, // el nuevo monstruo queda quieto mientras se transforma
+    TRANSFORM_PROTECT_MS: 3500, // no puede capturar durante este tiempo
+    REVEAL_DISTANCE: 85, // a esta distancia un superviviente oculto se ve igualmente
+
+    // --- Flags de estado (bitmask enviada en cada snapshot) ---
+    F: {
+      SPRINT: 1,
+      BOOST: 2, // botas o velocidad
+      INVIS: 4,
+      FROZEN: 8,
+      PROTECTED: 16,
+      TRANSFORMING: 32,
+      DECOY: 64, // la entidad es un señuelo (solo lo ven así los supervivientes)
+      SLOW: 128, // ralentizado por el Campanario
+      DASH: 256, // Embestida del monstruo
+      FRENZY: 512, // Frenesí del monstruo
+      SMOKED: 1024, // monstruo dentro de una nube de humo (más lento)
+      HIDDEN: 2048, // superviviente metido en un escondite
+    },
+
+    // --- Habilidades por rol (1 = ESPACIO, 2 = Q, 3 = R: una vez por partida, 4 = F: solo monstruo) ---
+    ABILITIES: {
+      survivor: {
+        1: { id: 'sprint', name: 'Sprint', cooldown: 6000, duration: 3000, mult: 1.6, energyCost: 35 },
+        2: { id: 'lure', name: 'Señuelo', cooldown: 18000, duration: 7000 }, // habilidad de distracción
+        3: { id: 'flash', name: 'Destello', once: true, stunMs: 3000, range: 500 }, // congela 3 s a los monstruos cercanos (la Energía lo recarga)
+      },
+      monster: {
+        1: { id: 'sprint', name: 'Sprint', cooldown: 7000, duration: 3000, mult: 1.5 },
+        2: { id: 'track', name: 'Rastreo', cooldown: 20000, duration: 5000, range: 700 },
+        3: { id: 'pack', name: 'Manada', once: true, unlockAt: 0.5, clones: 2, duration: 10000 }, // a mitad de partida: 2 clones 10 s
+        4: { id: 'dash', name: 'Embestida', cooldown: 7000, duration: 350, mult: 2.6 }, // acelerón corto contra el toreo
+      },
+    },
+
+    // --- Objetos ---
+    INVENTORY_SIZE: 2,
+    PICKUP_RANGE: 52,
+    ITEM_USE_COOLDOWN: 800,
+    ITEM_RESPAWN_MS: 10000,
+    ITEMS: {
+      boots: { team: 'survivor', name: 'Botas', desc: 'Más velocidad durante unos segundos', duration: 6000, mult: 1.35 },
+      energy: { team: 'survivor', name: 'Energía', desc: 'Recupera la energía, el sprint y el Destello' },
+      smoke: { team: 'survivor', name: 'Humo', desc: 'Nube que te oculta y frena a los monstruos', duration: 9000, radius: 200, monsterMult: 0.7 },
+      decoy: { team: 'survivor', name: 'Señuelo', desc: 'Un doble que corre y hace ruido', duration: 9000 },
+      invis: { team: 'survivor', name: 'Invisibilidad', desc: 'Casi indetectable unos segundos', duration: 6000 },
+      speed: { team: 'monster', name: 'Velocidad', desc: 'Más velocidad durante unos segundos', duration: 6000, mult: 1.35 },
+      tracker: { team: 'monster', name: 'Rastreo', desc: 'Flechas hacia supervivientes cercanos', duration: 8000, range: 1100 },
+      radar: { team: 'monster', name: 'Radar', desc: 'Revela por un instante dónde están todos', duration: 3500 },
+      trap: { team: 'monster', name: 'Cepo', desc: 'Trampa invisible: inmoviliza 2 s al que la pise', stunMs: 2000, lifeMs: 60000, radius: 24 },
+      teleport: { team: 'survivor', name: 'Teletransporte', desc: 'Te lleva a un punto aleatorio del mapa' },
+      medkit: { team: 'survivor', name: 'Botiquín', desc: 'Te salva de una captura (se activa solo)', protectMs: 2500, stunMs: 1500 },
+    },
+    DECOY_SPEED: 120,
+    DECOY_STUN_MS: 2000, // el monstruo que muerde un señuelo queda aturdido
+
+    // --- Casas (refugios en los que se puede entrar) ---
+    HOUSE: {
+      ENERGY_REGEN_MULT: 3, // los supervivientes recuperan energía el triple de rápido dentro
+      CHEST_RESPAWN_MS: 20000, // el cofre vuelve a tener un objeto 20 s después de vaciarse
+      MONSTER_CHEST_RESPAWN_MS: 25000, // objeto de monstruo dentro de las casas
+      SHELTER_MS: 20000, // Olfato: el refugio solo oculta 20 s seguidos en el mismo edificio
+      SHELTER_RECHARGE_MS: 10000, // ...y luego hay que estar 10 s fuera para que vuelva a funcionar
+    },
+
+    // --- Campanario (supervivientes): ralentiza a todos los monstruos ---
+    BELL: { RANGE: 46, SLOW_MS: 4000, MULT: 0.8, COOLDOWN_MS: 60000 },
+
+    // --- Ventajas de los monstruos ---
+    MONSTER: {
+      DOOR_RANGE: 64, // distancia a la puerta para poder atrancarla (tecla E)
+      DOOR_BLOCK_MS: 5000, // la puerta queda bloqueada 5 s
+      DOOR_BLOCK_CD: 20000, // recarga por monstruo
+      LAIR_TRACK_MS: 6000, // Guarida: Rastreo gratis al entrar en la mansión (monstruo inicial, 1 vez)
+      LAIR_TRACK_RANGE: 900,
+      TOTEM_RANGE: 46, // Tótem del bosque: recarga el Sprint al tocarlo
+      TOTEM_CD: 30000,
+      BLOODLUST_MS: 4000, // Sed de sangre: velocidad extra tras capturar
+      FRENZY_LAST_MS: 60000, // Frenesí: en el último minuto...
+      FRENZY_SURVIVORS: 1, // ...o cuando queda 1 superviviente
+      FRENZY_MULT: 1.1,
+      TRAIL_MS: 3000, // Rastro: huellas de los supervivientes que esprintan
+      TRAIL_RANGE: 900,
+      TRAIL_EVERY_MS: 250,
+    },
+    LOOSE_MONSTER_SHARE: 0.5,
+
+    // --- Recargas según el número de monstruos ---
+    // Cada monstruo de más: +12 % de recarga a los monstruos, -10 % a los supervivientes
+    COOLDOWN_SCALE: { MONSTER_PER: 0.12, MONSTER_MAX: 1.6, SURVIVOR_PER: 0.1, SURVIVOR_MIN: 0.55 },
+
+    // --- Bots ---
+    BOT_NAMES: ['Lince', 'Búho', 'Zorro', 'Tejón', 'Cuervo', 'Lobo', 'Ciervo', 'Halcón'],
+    BOT_LEVELS: {
+      // thinkMs: cada cuánto decide; sight: hasta dónde "ve"; fear: a qué distancia huye
+      // jitter: imprecisión al moverse; skill: probabilidad de usar bien habilidades y objetos
+      normal: { name: 'Normal', thinkMs: 420, sight: 680, fear: 380, jitter: 0.3, skill: 0.55, hesitate: 0.08 },
+      expert: { name: 'Experto', thinkMs: 220, sight: 850, fear: 520, jitter: 0.08, skill: 0.9, hesitate: 0 },
+    },
+
+    // --- Escondites (armarios, troncos huecos, pajares, arcones) ---
+    HIDE: {
+      RANGE: 34, // distancia a la superficie del escondite para usarlo (tecla E)
+      MAX_MS: 20000, // tiempo máximo seguido dentro
+      COOLDOWN_MS: 6000, // espera para volver a esconderse
+      FOUND_STUN_MS: 1300, // si el monstruo te encuentra, te quedas aturdido
+      SEARCH_CD_MS: 2500, // registrar un escondite vacío hace perder tiempo al monstruo
+      NAMES: { wardrobe: 'armario', hollowlog: 'tronco hueco', haystack: 'pajar', arcon: 'arcón', locker: 'taquilla' },
+    }, // proporción de objetos sueltos que son de monstruo
+  };
+
+  /**
+   * Velocidad en píxeles/segundo según rol y flags. Lo usan servidor (autoridad)
+   * y cliente (predicción) para que ambos calculen lo mismo.
+   */
+  C.getSpeed = function (role, flags) {
+    if (flags & C.F.FROZEN) return 0;
+    let speed = C.SPEED[role] || C.SPEED.survivor;
+    if (flags & C.F.SPRINT) speed *= C.ABILITIES[role][1].mult;
+    if (flags & C.F.BOOST) speed *= role === 'monster' ? C.ITEMS.speed.mult : C.ITEMS.boots.mult;
+    if (flags & C.F.SLOW) speed *= C.BELL.MULT;
+    if (flags & C.F.DASH) speed *= C.ABILITIES.monster[4].mult;
+    if (flags & C.F.FRENZY) speed *= C.MONSTER.FRENZY_MULT;
+    if (flags & C.F.SMOKED) speed *= C.ITEMS.smoke.monsterMult;
+    return speed;
+  };
+
+  return C;
+});

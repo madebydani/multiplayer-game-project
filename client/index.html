@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1411" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="HUNTED - juego multijugador de persecución e infección en un bosque oscuro." />
+  <title>HUNTED</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- Lienzo del juego (Phaser) -->
+  <div id="game"></div>
+
+  <!-- Capa de interfaz (HTML/CSS) -->
+  <div id="ui">
+
+    <!-- MENÚ PRINCIPAL -->
+    <section id="screen-menu" class="screen" aria-label="Menú principal">
+      <div class="panel menu-panel">
+        <h1 class="logo" aria-label="HUNTED">
+          <svg viewBox="0 0 520 130" role="img" aria-hidden="true">
+            <defs>
+              <linearGradient id="lg" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stop-color="#e9f5ee" />
+                <stop offset="1" stop-color="#8fb3a2" />
+              </linearGradient>
+            </defs>
+            <text x="260" y="98" text-anchor="middle" class="logo-text" fill="url(#lg)">HUNTED</text>
+            <g class="logo-claw">
+              <path d="M300 18 L262 118" /><path d="M322 16 L284 120" /><path d="M344 20 L308 116" />
+            </g>
+          </svg>
+        </h1>
+        <p class="tagline">Sobrevive en el bosque. O únete a la cacería.</p>
+
+        <label class="field">
+          <span>Tu nombre</span>
+          <input id="input-name" type="text" maxlength="16" autocomplete="nickname" placeholder="Nombre del jugador" />
+        </label>
+
+        <div class="menu-buttons">
+          <button class="btn btn-primary" data-action="quick">JUGAR</button>
+          <button class="btn" data-action="create">CREAR PARTIDA</button>
+          <button class="btn" data-action="show-join">UNIRSE A PARTIDA</button>
+          <div class="btn-row">
+            <button class="btn btn-ghost" data-action="show-help">CÓMO JUGAR</button>
+            <button class="btn btn-ghost" data-action="show-settings">AJUSTES</button>
+            <button class="btn btn-ghost" data-action="show-credits">CRÉDITOS</button>
+          </div>
+        </div>
+        <p class="conn-status" id="conn-status" role="status">Conectando…</p>
+      </div>
+    </section>
+
+    <!-- UNIRSE -->
+    <section id="screen-join" class="screen" hidden aria-label="Unirse a partida">
+      <div class="panel">
+        <h2>Unirse a partida</h2>
+        <label class="field">
+          <span>Código de la sala</span>
+          <input id="input-code" class="code-input" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE" />
+        </label>
+        <div class="menu-buttons">
+          <button class="btn btn-primary" data-action="join">UNIRSE</button>
+          <button class="btn btn-ghost" data-action="back">VOLVER</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SALA DE ESPERA -->
+    <section id="screen-lobby" class="screen" hidden aria-label="Sala de espera">
+      <div class="panel lobby-panel">
+        <div class="lobby-head">
+          <div>
+            <p class="eyebrow" id="lobby-kind">Sala privada</p>
+            <div class="room-code">
+              <span id="lobby-code" aria-label="Código de la sala">-----</span>
+              <button class="btn btn-small" data-action="copy-code" title="Copiar código">COPIAR</button>
+              <button class="btn btn-small btn-ghost" data-action="copy-link" title="Copiar enlace de invitación">ENLACE</button>
+            </div>
+          </div>
+          <div class="player-count"><strong id="lobby-count">0/6</strong><span>jugadores</span></div>
+        </div>
+
+        <ul id="lobby-players" class="player-list" aria-live="polite"></ul>
+        <p id="lobby-missing" class="lobby-missing"></p>
+
+        <div class="lobby-settings">
+          <label for="lobby-bots">Bots</label>
+          <span class="bot-controls"><select id="lobby-bots"></select> <select id="lobby-bot-level"></select></span>
+        </div>
+        <div class="lobby-settings">
+          <label for="lobby-map">Mapa</label>
+          <select id="lobby-map"></select>
+        </div>
+        <div class="lobby-settings">
+          <label for="lobby-duration">Duración de la partida</label>
+          <select id="lobby-duration"></select>
+        </div>
+
+        <div class="menu-buttons">
+          <button class="btn btn-primary" id="btn-start" data-action="start">COMENZAR</button>
+          <p id="lobby-wait" class="hint" hidden>Esperando a que el anfitrión comience la partida…</p>
+          <button class="btn btn-ghost" data-action="leave">ABANDONAR SALA</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- AJUSTES -->
+    <section id="screen-settings" class="screen" hidden aria-label="Ajustes">
+      <div class="panel">
+        <h2>Ajustes</h2>
+        <label class="field range">
+          <span>Volumen general <output id="out-volume">80%</output></span>
+          <input id="set-volume" type="range" min="0" max="100" step="5" />
+        </label>
+        <label class="toggle"><input id="set-ambient" type="checkbox" /> <span>Sonido ambiente del bosque</span></label>
+        <label class="toggle"><input id="set-reduced" type="checkbox" /> <span>Reducir animaciones (sin vibración de cámara, partículas ni parpadeos)</span></label>
+        <label class="toggle"><input id="set-labels" type="checkbox" /> <span>Nombres grandes y alto contraste</span></label>
+        <label class="toggle"><input id="set-touch" type="checkbox" /> <span>Mostrar controles táctiles siempre</span></label>
+        <div class="menu-buttons">
+          <button class="btn btn-ghost" data-action="back">VOLVER</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CÓMO JUGAR -->
+    <section id="screen-help" class="screen" hidden aria-label="Cómo jugar">
+      <div class="panel help-panel">
+        <h2>Cómo jugar</h2>
+        <div class="help-grid">
+          <div>
+            <h3><span class="tag tag-surv">SUPERVIVIENTE</span></h3>
+            <p>Escapa hasta que se acabe el tiempo. Escóndete bajo los árboles y en los arbustos, usa objetos y engaña a los monstruos.</p>
+          </div>
+          <div>
+            <h3><span class="tag tag-mon">MONSTRUO</span></h3>
+            <p>Atrapa a todos los supervivientes. Cada captura convierte a la víctima en un nuevo monstruo de tu equipo.</p>
+          </div>
+        </div>
+        <table class="keys">
+          <tr><th>W A S D / flechas</th><td>Moverse</td></tr>
+          <tr><th>ESPACIO</th><td>Habilidad 1: Sprint</td></tr>
+          <tr><th>Q</th><td>Habilidad 2: Señuelo (superviviente) / Rastreo (monstruo)</td></tr>
+          <tr><th>R</th><td>Una vez por partida: Destello (superviviente, congela 3 s a los monstruos cercanos; la Energía lo recarga) / Manada (monstruo, desde la mitad de la partida: 2 clones durante 10 s)</td></tr>
+          <tr><th>F</th><td>Embestida (solo monstruo): acelerón muy corto, recarga 7 s</td></tr>
+          <tr><th>E</th><td>Recoger objeto · esconderte en un armario, tronco, pajar o arcón (superviviente) · registrar un escondite o atrancar una puerta (monstruo)</td></tr>
+          <tr><th>1 / 2</th><td>Usar objeto del inventario</td></tr>
+          <tr><th>Móvil</th><td>Joystick a la izquierda, botones a la derecha</td></tr>
+        </table>
+        <div class="menu-buttons"><button class="btn btn-ghost" data-action="back">VOLVER</button></div>
+      </div>
+    </section>
+
+    <!-- CRÉDITOS -->
+    <section id="screen-credits" class="screen" hidden aria-label="Créditos">
+      <div class="panel">
+        <h2>Créditos</h2>
+        <p><strong>HUNTED</strong>: proyecto de 2º de DAM.</p>
+        <p>Desarrollo asistido por Claude Code (Anthropic).</p>
+        <p>Gráficos, efectos y sonido generados por código para este proyecto.</p>
+        <p class="small">Tecnologías: Phaser 3 (MIT), Socket.IO (MIT), Express (MIT), Node.js.</p>
+        <h3>Estadísticas del servidor</h3>
+        <div id="stats-box" class="stats-box">Cargando…</div>
+        <div class="menu-buttons"><button class="btn btn-ghost" data-action="back">VOLVER</button></div>
+      </div>
+    </section>
+
+    <!-- HUD DE PARTIDA -->
+    <section id="hud" hidden aria-label="Interfaz de partida">
+      <div class="hud-top">
+        <div id="hud-team" class="team-badge">
+          <span class="team-icon" aria-hidden="true"></span>
+          <span class="team-text"><small>Tu equipo</small><strong id="hud-team-name">SUPERVIVIENTE</strong></span>
+        </div>
+        <div class="hud-center">
+          <div id="hud-timer" class="timer" role="timer" aria-label="Tiempo restante">5:00</div>
+          <div class="hud-count">
+            <span class="count-item"><i class="ico ico-surv" aria-hidden="true"></i><b id="hud-surv">0</b> supervivientes</span>
+            <span class="count-item"><i class="ico ico-mon" aria-hidden="true"></i><b id="hud-mon">0</b> monstruos</span>
+          </div>
+        </div>
+        <canvas id="minimap" width="168" height="126" aria-label="Minimapa"></canvas>
+      </div>
+
+      <div id="hud-banner" class="banner" aria-live="assertive"></div>
+      <div id="hud-feed" class="feed" aria-live="polite"></div>
+
+      <div class="hud-bottom">
+        <div class="hud-status">
+          <div id="energy" class="energy" aria-label="Energía">
+            <span>ENERGÍA</span><div class="bar"><div class="fill" id="energy-fill"></div></div>
+          </div>
+          <div id="effects" class="effects"></div>
+        </div>
+        <div id="pickup-hint" class="pickup-hint" hidden></div>
+        <div class="actions">
+          <button class="act act-item" id="act-item0" data-slot="0" aria-label="Usar objeto 1"><span class="key">1</span><span class="cd"></span></button>
+          <button class="act act-item" id="act-item1" data-slot="1" aria-label="Usar objeto 2"><span class="key">2</span><span class="cd"></span></button>
+          <button class="act act-pickup" id="act-pickup" aria-label="Recoger objeto"><span class="label">RECOGER</span><span class="key">E</span></button>
+          <button class="act act-ability act-dash" id="act-ab4" data-ab="4" aria-label="Embestida"><span class="label">EMBESTIDA</span><span class="key">F</span><span class="cd"></span><span class="cd-text"></span></button>
+          <button class="act act-ability act-once" id="act-ab3" data-ab="3" aria-label="Habilidad 3 (una vez por partida)"><span class="label" id="ab3-label">DESTELLO</span><span class="key">R</span><span class="cd"></span><span class="cd-text"></span></button>
+          <button class="act act-ability" id="act-ab2" data-ab="2" aria-label="Habilidad 2"><span class="label" id="ab2-label">SEÑUELO</span><span class="key">Q</span><span class="cd"></span><span class="cd-text"></span></button>
+          <button class="act act-ability act-main" id="act-ab1" data-ab="1" aria-label="Habilidad 1: Sprint"><span class="label">SPRINT</span><span class="key">ESPACIO</span><span class="cd"></span><span class="cd-text"></span></button>
+        </div>
+      </div>
+      <div id="joystick" class="joystick" aria-hidden="true"><div class="stick-base"><div class="stick-knob"></div></div></div>
+    </section>
+
+    <!-- PANTALLA FINAL -->
+    <section id="screen-end" class="screen" hidden aria-label="Resultado de la partida">
+      <div class="panel end-panel">
+        <p class="eyebrow" id="end-reason"></p>
+        <h2 id="end-title" class="end-title">VICTORIA</h2>
+        <p id="end-winner" class="end-winner"></p>
+        <div class="end-grid">
+          <div>
+            <h3><i class="ico ico-surv"></i> Supervivientes</h3>
+            <ul id="end-survivors" class="end-list"></ul>
+          </div>
+          <div>
+            <h3><i class="ico ico-mon"></i> Transformados</h3>
+            <ul id="end-transformed" class="end-list"></ul>
+          </div>
+        </div>
+        <p class="end-duration">Duración: <strong id="end-duration">0:00</strong></p>
+        <div class="menu-buttons">
+          <button class="btn btn-primary" data-action="again">JUGAR OTRA PARTIDA</button>
+          <button class="btn btn-ghost" data-action="to-menu">VOLVER AL MENÚ</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <div id="loading" class="loading" hidden><div class="spinner"></div><p>Generando el bosque…</p></div>
+  </div>
+
+  <!-- Aviso de orientación en móviles -->
+  <div id="rotate" class="rotate" aria-live="polite">
+    <div class="rotate-phone" aria-hidden="true"></div>
+    <p>Gira el dispositivo a horizontal para jugar</p>
+  </div>
+
+  <!-- Librerías y código compartido (scripts clásicos) -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/vendor/phaser.min.js"></script>
+  <script src="/shared/constants.js"></script>
+  <script src="/shared/rng.js"></script>
+  <script src="/shared/collision.js"></script>
+  <script src="/shared/mapgen.js"></script>
+  <!-- Código del cliente (módulos ES) -->
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

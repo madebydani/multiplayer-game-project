@@ -1,0 +1,380 @@
+/**
+ * Pantallas HTML: menú principal, unirse, sala de espera, ajustes, ayuda,
+ * créditos y pantalla final. También los avisos (toasts).
+ */
+import { Net } from '../net.js';
+import { Settings, applyBodyClasses } from '../settings.js';
+import { Sound } from '../audio/Sound.js';
+import { store } from '../store.js';
+
+const C = window.HuntedShared.C;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmtTime = (ms) => {
+  const t = Math.round(ms / 1000);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+const CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.5-10-4.5 4-3-7-3 7-4.5-4z"/></svg>';
+const RANDOM_NAMES = ['Zorro', 'Búho', 'Lince', 'Ciervo', 'Cuervo', 'Tejón', 'Liebre', 'Halcón'];
+
+export class Screens {
+  constructor() {
+    this.current = 'screen-menu';
+    this.history = [];
+    this.busy = false;
+
+    // nombre guardado
+    const nameInput = $('input-name');
+    nameInput.value = Settings.get('name') || '';
+    nameInput.addEventListener('change', () => Settings.set('name', nameInput.value.trim()));
+
+    // código desde la URL (?sala=ABCDE) para invitar con un enlace
+    const params = new URLSearchParams(location.search);
+    const code = (params.get('sala') || '').toUpperCase();
+    if (code) {
+      $('input-code').value = code;
+      setTimeout(() => this.show('screen-join'), 0);
+    }
+    $('input-code').addEventListener('input', (e) => {
+      e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    });
+    $('input-code').addEventListener('keydown', (e) => e.key === 'Enter' && this.action('join'));
+    nameInput.addEventListener('keydown', (e) => e.key === 'Enter' && this.action('quick'));
+
+    // delegación de clics en botones con data-action
+    document.getElementById('ui').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      Sound.unlock();
+      Sound.click();
+      this.action(btn.dataset.action);
+    });
+
+    // ajustes
+    const vol = $('set-volume');
+    vol.value = Settings.get('volume');
+    $('out-volume').textContent = `${vol.value}%`;
+    vol.addEventListener('input', () => {
+      $('out-volume').textContent = `${vol.value}%`;
+      Settings.set('volume', Number(vol.value));
+    });
+    const bindToggle = (id, key) => {
+      const el = $(id);
+      el.checked = !!Settings.get(key);
+      el.addEventListener('change', () => {
+        Settings.set(key, el.checked);
+        applyBodyClasses();
+      });
+    };
+    bindToggle('set-ambient', 'ambient');
+    bindToggle('set-reduced', 'reducedMotion');
+    bindToggle('set-labels', 'bigLabels');
+    bindToggle('set-touch', 'forceTouch');
+
+    // bots (solo anfitrión): cantidad y nivel
+    const lvl = $('lobby-bot-level');
+    lvl.innerHTML = Object.entries(C.BOT_LEVELS).map(([k, v]) => '<option value="' + k + '">' + v.name + '</option>').join('');
+    const sendBots = async () => {
+      const r = await Net.request('room:bots', { count: Number($('lobby-bots').value), level: lvl.value });
+      if (!r.ok) this.toast(r.error, 'err');
+    };
+    $('lobby-bots').addEventListener('change', sendBots);
+    lvl.addEventListener('change', sendBots);
+
+    // mapa (solo anfitrión)
+    const mapSel = $('lobby-map');
+    mapSel.innerHTML = Object.entries(C.MAP_TYPES).map(([k, name]) => '<option value="' + k + '">' + name + '</option>').join('');
+    mapSel.addEventListener('change', async () => {
+      const r = await Net.request('room:settings', { mapType: mapSel.value });
+      if (!r.ok) this.toast(r.error, 'err');
+    });
+
+    // duración (solo anfitrión)
+    const sel = $('lobby-duration');
+    sel.innerHTML = C.DURATIONS_MIN.map((m) => `<option value="${m}">${m} minutos</option>`).join('');
+    sel.addEventListener('change', async () => {
+      const r = await Net.request('room:settings', { durationMin: Number(sel.value) });
+      if (!r.ok) this.toast(r.error, 'err');
+    });
+
+    // estado de la conexión
+    const status = $('conn-status');
+    Net.on('connect', () => {
+      status.textContent = 'Conectado al servidor';
+      status.className = 'conn-status ok';
+    });
+    Net.on('disconnect', () => {
+      status.textContent = 'Sin conexión: reintentando…';
+      status.className = 'conn-status err';
+      if (store.room) {
+        this.toast('Se perdió la conexión con el servidor.', 'err');
+        store.room = null;
+        if (this.onDisconnected) this.onDisconnected();
+      }
+    });
+    if (Net.socket.connected) {
+      status.textContent = 'Conectado al servidor';
+      status.className = 'conn-status ok';
+    }
+
+    // eventos de sala
+    Net.on('room:update', (room) => {
+      store.room = room;
+      if (this.current === 'screen-lobby') this.renderLobby();
+    });
+    Net.on('room:hostChanged', (d) => {
+      this.toast(d.hostId === Net.playerId ? 'Ahora eres el anfitrión de la sala.' : `${d.name} es el nuevo anfitrión.`);
+    });
+    Net.on('room:playerLeft', (d) => {
+      if (!store.inGame) this.toast(`${d.name} ha salido de la sala.`);
+    });
+  }
+
+  // -------------------------------------------------------------- navegación
+  show(id, push = true) {
+    document.querySelectorAll('.screen').forEach((s) => {
+      s.hidden = s.id !== id;
+    });
+    if (push && id && this.current && id !== this.current) this.history.push(this.current);
+    this.current = id;
+    if (id === 'screen-lobby') this.renderLobby();
+    if (id === 'screen-credits') this.loadStats();
+    const first = id && document.querySelector(`#${id} input, #${id} .btn-primary`);
+    if (first && !('ontouchstart' in window)) setTimeout(() => first.focus(), 50);
+  }
+
+  hideAll() {
+    document.querySelectorAll('.screen').forEach((s) => {
+      s.hidden = true;
+    });
+    this.current = null;
+  }
+
+  back() {
+    const prev = this.history.pop() || 'screen-menu';
+    this.show(prev === 'screen-lobby' && !store.room ? 'screen-menu' : prev, false);
+  }
+
+  getName() {
+    let name = $('input-name').value.trim();
+    if (!name) {
+      name = `${RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)]}${Math.floor(Math.random() * 90 + 10)}`;
+      $('input-name').value = name;
+    }
+    Settings.set('name', name);
+    return name;
+  }
+
+  async action(a) {
+    if (this.busy) return;
+    switch (a) {
+      case 'quick':
+        return this.enterRoom('room:quick', { name: this.getName() });
+      case 'create':
+        return this.enterRoom('room:create', { name: this.getName() });
+      case 'show-join':
+        return this.show('screen-join');
+      case 'join': {
+        const code = $('input-code').value.trim().toUpperCase();
+        if (code.length !== C.CODE_LENGTH) return this.toast('El código tiene 5 caracteres.', 'err');
+        return this.enterRoom('room:join', { name: this.getName(), code });
+      }
+      case 'show-settings':
+        return this.show('screen-settings');
+      case 'show-help':
+        return this.show('screen-help');
+      case 'show-credits':
+        return this.show('screen-credits');
+      case 'back':
+        return this.back();
+      case 'copy-code':
+        return this.copy(store.room && store.room.code, 'Código copiado');
+      case 'copy-link':
+        return this.copy(store.room && `${location.origin}/?sala=${store.room.code}`, 'Enlace de invitación copiado');
+      case 'start': {
+        this.busy = true;
+        const r = await Net.request('game:start', {});
+        this.busy = false;
+        if (!r.ok) this.toast(r.error, 'err');
+        return undefined;
+      }
+      case 'leave':
+      case 'to-menu':
+        await Net.request('room:leave', {});
+        store.room = null;
+        this.history = [];
+        if (this.onLeave) this.onLeave();
+        return this.show('screen-menu');
+      case 'again':
+        if (!store.room) return this.show('screen-menu');
+        if (this.onLeave) this.onLeave();
+        return this.show('screen-lobby');
+      default:
+        return undefined;
+    }
+  }
+
+  async enterRoom(event, data) {
+    if (!Net.socket.connected) return this.toast('No hay conexión con el servidor.', 'err');
+    this.busy = true;
+    const r = await Net.request(event, data);
+    this.busy = false;
+    if (!r.ok) return this.toast(r.error || 'No se pudo entrar en la sala.', 'err');
+    store.room = r.room;
+    store.playerId = r.playerId;
+    Net.playerId = r.playerId;
+    store.name = r.name || data.name;
+    if (r.name && r.name !== data.name) this.toast(`Ya había alguien llamado así: serás "${r.name}".`);
+    this.history = ['screen-menu'];
+    this.show('screen-lobby');
+    return undefined;
+  }
+
+  // -------------------------------------------------------------- sala
+  renderLobby() {
+    const room = store.room;
+    if (!room) return;
+    const me = Net.playerId;
+    const isHost = room.hostId === me;
+    $('lobby-code').textContent = room.code;
+    $('lobby-kind').textContent = room.isPublic ? 'Partida rápida (sala pública)' : 'Sala privada';
+    $('lobby-count').textContent = `${room.players.length}/${room.max}`;
+
+    const items = room.players.map((p) => {
+      const badges = [];
+      if (p.id === room.hostId) badges.push(`<span class="badge badge-host">${CROWN}ANFITRIÓN</span>`);
+      if (p.id === me) badges.push('<span class="badge badge-you">TÚ</span>');
+      if (p.isBot) badges.push(`<span class="badge badge-bot">BOT · ${esc((C.BOT_LEVELS[p.level] || {}).name || '')}</span>`);
+      return `<li><span class="dot" style="background:${esc(p.color)}"></span><span class="pname">${esc(p.name)}</span>${badges.join('')}</li>`;
+    });
+    for (let i = room.players.length; i < room.max; i++) items.push('<li class="empty"><span class="dot" style="background:#2a3a33"></span><span class="pname">Esperando jugador…</span></li>');
+    $('lobby-players').innerHTML = items.join('');
+
+    const missing = room.min - room.players.length;
+    const miss = $('lobby-missing');
+    if (missing > 0) {
+      miss.textContent = `Falta${missing > 1 ? 'n' : ''} ${missing} jugador${missing > 1 ? 'es' : ''} para comenzar (mínimo ${room.min}).`;
+      miss.classList.remove('ready');
+    } else {
+      miss.textContent = isHost ? '¡Todo listo! Ya puedes comenzar la partida.' : '¡Todo listo! Esperando al anfitrión.';
+      miss.classList.add('ready');
+    }
+    const sel = $('lobby-duration');
+    sel.value = String(room.settings.durationMin);
+    sel.disabled = !isHost;
+    const mapSel = $('lobby-map');
+    mapSel.value = room.settings.mapType || 'forest';
+    mapSel.disabled = !isHost;
+    // bots: de 0 hasta llenar la sala con las personas que ya hay
+    const humans = room.players.filter((p) => !p.isBot).length;
+    const botSel = $('lobby-bots');
+    const maxBots = room.max - humans;
+    const opts = [];
+    for (let n = 0; n <= maxBots; n++) opts.push(`<option value="${n}">${n === 0 ? 'Sin bots' : n + ' bot' + (n > 1 ? 's' : '')}</option>`);
+    if (botSel.dataset.max !== String(maxBots)) {
+      botSel.innerHTML = opts.join('');
+      botSel.dataset.max = String(maxBots);
+    }
+    botSel.value = String(Math.min(room.settings.bots || 0, maxBots));
+    botSel.disabled = !isHost;
+    const lvlSel = $('lobby-bot-level');
+    lvlSel.value = room.settings.botLevel || 'normal';
+    lvlSel.disabled = !isHost;
+    const start = $('btn-start');
+    start.hidden = !isHost;
+    start.disabled = missing > 0 || room.state !== 'lobby';
+    $('lobby-wait').hidden = isHost;
+  }
+
+  async copy(text, okMsg) {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.toast(okMsg, 'ok');
+    } catch (e) {
+      // Fallback para http en red local (clipboard API requiere https)
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        this.toast(okMsg, 'ok');
+      } catch (e2) {
+        this.toast(`Copia manualmente: ${text}`);
+      }
+      ta.remove();
+    }
+  }
+
+  async loadStats() {
+    const box = $('stats-box');
+    try {
+      const s = await fetch('/api/stats').then((r) => r.json());
+      const top = s.topHunters.length ? s.topHunters.map((h) => `${esc(h.name)} (${h.captures})`).join(', ') : '—';
+      box.innerHTML = `Partidas jugadas: <b>${s.games}</b><br>Victorias de monstruos: <b>${s.monsterWins}</b> · de supervivientes: <b>${s.survivorWins}</b><br>Duración media: <b>${fmtTime(s.avgDurationMs)}</b><br>Mejores cazadores: <b>${top}</b>`;
+    } catch (e) {
+      box.textContent = 'No se pudieron cargar las estadísticas.';
+    }
+  }
+
+  // -------------------------------------------------------------- final
+  showEnd(summary) {
+    const me = summary.players.find((p) => p.id === Net.playerId);
+    // Se gana según el papel inicial: un superviviente capturado pierde aunque
+    // termine en el equipo de los monstruos.
+    const captured = !!me && me.initialRole === 'survivor' && me.role === 'monster';
+    const win =
+      !!me &&
+      ((summary.winner === 'monsters' && me.initialRole === 'monster') || (summary.winner === 'survivors' && me.role === 'survivor'));
+    const title = $('end-title');
+    title.textContent = summary.winner === 'none' ? 'PARTIDA TERMINADA' : win ? 'VICTORIA' : 'DERROTA';
+    title.className = `end-title ${win ? 'win' : 'lose'}`;
+    const reasons = {
+      all_captured: 'Todos los supervivientes han sido capturados',
+      time_up: '¡Se acabó el tiempo!',
+      players_left: 'No quedan suficientes jugadores',
+      server_error: 'Error en el servidor',
+    };
+    $('end-reason').textContent = reasons[summary.reason] || '';
+    $('end-winner').innerHTML =
+      summary.winner === 'monsters'
+        ? '<i class="ico ico-mon"></i> Ganan los <strong style="color:var(--mon)">MONSTRUOS</strong>'
+        : summary.winner === 'survivors'
+          ? '<i class="ico ico-surv"></i> Ganan los <strong style="color:var(--surv)">SUPERVIVIENTES</strong>'
+          : 'Sin ganador';
+    if (captured) $('end-winner').innerHTML += `<br><small style="color:var(--muted)">Te transformaron${me.capturedBy ? ` (${esc(me.capturedBy)})` : ''}</small>`;
+    const li = (p, extra) => `<li><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}${p.id === Net.playerId ? ' <b>(tú)</b>' : ''}<small>${extra}</small></li>`;
+    const surv = summary.players.filter((p) => p.role === 'survivor');
+    const trans = summary.players.filter((p) => p.role === 'monster').sort((a, b) => (a.capturedAtMs || 0) - (b.capturedAtMs || 0));
+    $('end-survivors').innerHTML = surv.length ? surv.map((p) => li(p, 'sobrevivió')).join('') : '<li class="none">Ninguno</li>';
+    $('end-transformed').innerHTML = trans.length
+      ? trans
+          .map((p) => {
+            const caps = (n) => `${n} captura${n === 1 ? '' : 's'}`;
+            if (p.initialRole === 'monster') return li(p, `monstruo inicial · ${caps(p.captures)}`);
+            const by = p.capturedBy ? `por ${esc(p.capturedBy)}` : 'reemplazo';
+            return li(p, `${by} · ${fmtTime(p.capturedAtMs || 0)}${p.captures ? ` · ${caps(p.captures)}` : ''}`);
+          })
+          .join('')
+      : '<li class="none">Ninguno</li>';
+    $('end-duration').textContent = fmtTime(summary.durationMs);
+    this.history = [];
+    this.show('screen-end');
+    if (win) Sound.win();
+    else Sound.lose();
+  }
+
+  toast(msg, type = '') {
+    const box = $('toasts');
+    const d = document.createElement('div');
+    d.className = `toast ${type}`;
+    d.textContent = msg;
+    box.appendChild(d);
+    setTimeout(() => d.remove(), 3500);
+  }
+
+  loading(on) {
+    $('loading').hidden = !on;
+  }
+}

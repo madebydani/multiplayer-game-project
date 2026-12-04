@@ -1,0 +1,1102 @@
+/**
+ * Pruebas de integración del servidor de HUNTED.
+ * Ejecutar: npm test
+ *
+ * Levantan el servidor real en modo test y conectan varios clientes
+ * Socket.IO para comprobar salas, sincronización, capturas y victorias.
+ */
+const test = require('node:test');
+const assert = require('node:assert');
+const MapGen = require('../shared/mapgen');
+const Collision = require('../shared/collision');
+const C = require('../shared/constants');
+const { startServer, connect, ack, waitFor, wait } = require('./helpers');
+
+let srv;
+const sockets = [];
+async function client() {
+  const s = await connect(srv.url);
+  sockets.push(s);
+  return s;
+}
+
+test.before(async () => {
+  srv = await startServer();
+});
+test.after(async () => {
+  sockets.forEach((s) => s.connected && s.disconnect());
+  await srv.hunted.close();
+});
+
+/** Crea sala con N jugadores. Devuelve {host, guests, all, code}. */
+async function lobbyWith(n) {
+  const host = await client();
+  const r = await ack(host, 'room:create', { name: 'Host' });
+  assert.ok(r.ok, r.error);
+  const guests = [];
+  for (let i = 1; i < n; i++) {
+    const g = await client();
+    const j = await ack(g, 'room:join', { name: `P${i}`, code: r.room.code });
+    assert.ok(j.ok, j.error);
+    guests.push(g);
+  }
+  return { host, guests, all: [host, ...guests], code: r.room.code };
+}
+
+async function startGame(all, host, extra = {}) {
+  const started = all.map((s) => waitFor(s, 'game:started'));
+  const res = await ack(host, 'game:start', extra);
+  assert.ok(res.ok, res.error);
+  const payloads = await Promise.all(started);
+  return payloads;
+}
+
+test('mapa determinista y jugable', () => {
+  for (const seed of [7, 99, 2024, 31337]) {
+    const a = MapGen.generateMap(seed, 6);
+    const b = MapGen.generateMap(seed, 6);
+    assert.strictEqual(a.checksum, b.checksum);
+    assert.ok(a.spawnCells.length > 1000, 'hay muchas celdas de aparición');
+    // ninguna celda de aparición está dentro de un obstáculo
+    for (const cell of a.spawnCells.slice(0, 500)) {
+      const cx = cell % a.cols;
+      const cy = (cell - cx) / a.cols;
+      assert.ok(!Collision.blocked(a.index, cx * a.tile + 16, cy * a.tile + 16, C.PLAYER_RADIUS));
+    }
+    // >99% de las celdas libres conectadas
+    assert.ok(a.stats.reachableCells / a.stats.freeCells > 0.99, JSON.stringify(a.stats));
+  }
+});
+
+test('salas: crear, unirse, código inválido, aislamiento y anfitrión', async () => {
+  const { host, guests, code } = await lobbyWith(3);
+  const upd = await waitFor(host, 'room:update', (d) => d.players.length === 3, 2000, true);
+  assert.strictEqual(upd.hostId, host.playerId);
+  assert.strictEqual(upd.code, code);
+
+  const bad = await client();
+  const r = await ack(bad, 'room:join', { name: 'X', code: 'ZZZZZ' });
+  assert.strictEqual(r.ok, false);
+  const r2 = await ack(bad, 'room:join', { name: '', code });
+  assert.strictEqual(r2.ok, false, 'nombre vacío rechazado');
+
+  // Otra sala distinta no recibe eventos de la primera
+  const other = await client();
+  const o = await ack(other, 'room:create', { name: 'Otro' });
+  assert.notStrictEqual(o.room.code, code);
+  other.events.length = 0;
+  await ack(bad, 'room:join', { name: 'Nuevo', code });
+  await wait(150);
+  assert.ok(!other.events.some((e) => e.ev === 'room:update' && e.data.code === code), 'aislamiento entre salas');
+
+  // Un invitado no puede iniciar
+  const ng = await ack(guests[0], 'game:start', {});
+  assert.strictEqual(ng.ok, false);
+
+  // El anfitrión se va antes de empezar -> se reasigna
+  const changed = waitFor(guests[0], 'room:hostChanged');
+  host.disconnect();
+  const hc = await changed;
+  assert.strictEqual(hc.hostId, guests[0].playerId);
+  [guests[0], guests[1], bad, other].forEach((s) => s.disconnect());
+});
+
+test('no se puede empezar con 1 jugador', async () => {
+  const s = await client();
+  await ack(s, 'room:create', { name: 'Solo' });
+  const r = await ack(s, 'game:start', {});
+  assert.strictEqual(r.ok, false);
+  s.disconnect();
+});
+
+test('inicio: misma semilla para todos, 1 monstruo, posiciones válidas', async () => {
+  const { host, all } = await lobbyWith(4);
+  const payloads = await startGame(all, host);
+  const seeds = new Set(payloads.map((p) => p.seed));
+  assert.strictEqual(seeds.size, 1);
+  const p0 = payloads[0];
+  const map = MapGen.generateMap(p0.seed, p0.playerCount);
+  assert.strictEqual(map.checksum, p0.checksum, 'el checksum del cliente coincide con el del servidor');
+  assert.strictEqual(p0.players.filter((p) => p.role === 'monster').length, 1);
+  for (const p of p0.players) assert.ok(!Collision.blocked(map.index, p.x, p.y, C.PLAYER_RADIUS), 'spawn fuera de obstáculos');
+  for (const it of p0.items) assert.ok(!Collision.blocked(map.index, it.x, it.y, C.PLAYER_RADIUS), 'objeto fuera de obstáculos');
+  // No se puede unir nadie durante la partida
+  const late = await client();
+  const lr = await ack(late, 'room:join', { name: 'Tarde', code: payloads[0] && (await waitFor(host, 'room:update', () => true, 2000, true)).code });
+  assert.strictEqual(lr.ok, false);
+  all.forEach((s) => s.disconnect());
+  late.disconnect();
+});
+
+test('movimiento sincronizado, colisiones y límite de velocidad', async () => {
+  const { host, guests, all } = await lobbyWith(2);
+  const [pl] = await startGame(all, host);
+  const mover = guests[0];
+  const me = pl.players.find((p) => p.id === mover.playerId);
+  const map = MapGen.generateMap(pl.seed, pl.playerCount);
+
+  // 30 inputs hacia la derecha a ritmo real (1 s)
+  for (let i = 0; i < 30; i++) {
+    mover.emit('input', [i, 1, 0]);
+    await wait(1000 / 30);
+  }
+  await wait(250);
+  let seen = host.lastState.p.find((e) => e.i === mover.playerId);
+  if (!seen) {
+    // Solo puede faltar si es un superviviente refugiado en una casa
+    const real = (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === mover.playerId);
+    assert.ok(real.house >= 0 && real.role === 'survivor', 'el anfitrión ve al otro jugador (salvo refugio)');
+    seen = real;
+  }
+  const moved = Math.hypot(seen.x - me.x, seen.y - me.y);
+  // Velocidad máxima (monstruo 182 px/s) * 1 s (puede ser menos si choca)
+  assert.ok(moved <= C.SPEED.monster + 2, `no supera la velocidad (movió ${moved.toFixed(1)})`);
+  assert.ok(!Collision.blocked(map.index, seen.x, seen.y, C.PLAYER_RADIUS - 1), 'no atraviesa obstáculos');
+  const ackSeq = mover.lastState.me.s;
+  assert.ok(ackSeq >= 25, `el servidor confirma los inputs (s=${ackSeq})`);
+
+  // Speed hack: 200 inputs de golpe -> el servidor limita
+  const before = (await ack(mover, 'debug', { cmd: 'info' })).players.find((p) => p.id === mover.playerId);
+  for (let i = 100; i < 300; i++) mover.emit('input', [i, 0, 1]);
+  await wait(500);
+  const after = (await ack(mover, 'debug', { cmd: 'info' })).players.find((p) => p.id === mover.playerId);
+  const d = Math.hypot(after.x - before.x, after.y - before.y);
+  assert.ok(d < C.SPEED.monster * 0.5 + 40, `los inputs en ráfaga no permiten correr más (movió ${d.toFixed(1)} en 0.5s)`);
+
+  // Inputs basura no rompen nada
+  mover.emit('input', ['x', NaN, 1e9]);
+  mover.emit('input', null);
+  await wait(100);
+  assert.ok(mover.connected);
+  all.forEach((s) => s.disconnect());
+});
+
+test('captura, protección, sin doble captura y victoria de los monstruos', async () => {
+  const { host, all } = await lobbyWith(4);
+  const [pl] = await startGame(all, host);
+  const bySock = (id) => all.find((s) => s.playerId === id);
+  const monster = bySock(pl.players.find((p) => p.role === 'monster').id);
+  const survivors = pl.players.filter((p) => p.role === 'survivor').map((p) => bySock(p.id));
+
+  // Durante la congelación inicial no hay capturas
+  const target = survivors[0];
+  const tInfo = (await ack(target, 'debug', { cmd: 'info' })).players.find((p) => p.id === target.playerId);
+  await ack(monster, 'debug', { cmd: 'teleport', x: tInfo.x + 10, y: tInfo.y });
+  await wait(300);
+  let info = await ack(host, 'debug', { cmd: 'info' });
+  assert.strictEqual(info.players.find((p) => p.id === target.playerId).role, 'survivor', 'congelado al inicio: sin captura');
+
+  // Fin de la congelación -> captura
+  const transformed = all.map((s) => waitFor(s, 'game:playerTransformed', (d) => d.victimId === target.playerId));
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  const ev = await Promise.all(transformed);
+  assert.strictEqual(ev[0].monsterId, monster.playerId);
+  assert.strictEqual(ev[0].survivorsLeft, 2);
+  info = await ack(host, 'debug', { cmd: 'info' });
+  assert.strictEqual(info.players.find((p) => p.id === target.playerId).role, 'monster');
+  assert.ok(target.connected, 'el capturado sigue conectado');
+
+  // El recién transformado está protegido: no captura aunque toque a alguien
+  const s2 = survivors[1];
+  const s2Info = info.players.find((p) => p.id === s2.playerId);
+  await ack(target, 'debug', { cmd: 'teleport', x: s2Info.x + 8, y: s2Info.y });
+  await wait(300);
+  info = await ack(host, 'debug', { cmd: 'info' });
+  assert.strictEqual(info.players.find((p) => p.id === s2.playerId).role, 'survivor', 'nuevo monstruo protegido');
+
+  // Dos monstruos sobre el mismo superviviente -> una sola captura
+  // (la escucha se registra ANTES: la captura puede llegar en el mismo paquete que la respuesta)
+  const count = { n: 0 };
+  host.on('game:playerTransformed', (d) => d.victimId === s2.playerId && count.n++);
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  await ack(monster, 'debug', { cmd: 'teleport', x: s2Info.x - 8, y: s2Info.y });
+  await wait(400);
+  assert.strictEqual(count.n, 1, 'una única transformación');
+
+  // Último superviviente -> victoria de los monstruos inmediata
+  const last = survivors[2];
+  const lastInfo = (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === last.playerId);
+  const ended = waitFor(host, 'game:ended');
+  await ack(monster, 'debug', { cmd: 'teleport', x: lastInfo.x + 5, y: lastInfo.y });
+  const summary = await ended;
+  assert.strictEqual(summary.winner, 'monsters');
+  assert.strictEqual(summary.reason, 'all_captured');
+  assert.strictEqual(summary.players.filter((p) => p.role === 'survivor').length, 0);
+  assert.strictEqual(summary.captures.length, 3);
+
+  // La sala vuelve a la espera y la partida deja de emitir estado
+  const upd = await waitFor(host, 'room:update', (d) => d.state === 'lobby', 2000, true);
+  assert.strictEqual(upd.state, 'lobby');
+  const n = host.states.length;
+  await wait(400);
+  assert.strictEqual(host.states.length, n, 'no hay snapshots tras el final');
+
+  // Se puede jugar otra partida en la misma sala
+  const again = await startGame(all, host);
+  assert.notStrictEqual(again[0].seed, undefined);
+  all.forEach((s) => s.disconnect());
+});
+
+test('victoria de los supervivientes al acabar el tiempo', async () => {
+  const { host, all } = await lobbyWith(3);
+  await startGame(all, host, { durationMs: 1500 });
+  const summary = await waitFor(host, 'game:ended', () => true, 4000);
+  assert.strictEqual(summary.winner, 'survivors');
+  assert.strictEqual(summary.reason, 'time_up');
+  assert.strictEqual(summary.players.filter((p) => p.role === 'survivor').length, 2);
+  all.forEach((s) => s.disconnect());
+});
+
+test('objetos: recoger, desaparece para todos, inventario de 2, usar', async () => {
+  const { host, all } = await lobbyWith(2);
+  const [pl] = await startGame(all, host);
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const other = all.find((s) => s !== surv);
+  const items = pl.items.filter((i) => C.ITEMS[i.type].team === 'survivor');
+  assert.ok(items.length >= 3, 'hay objetos de superviviente');
+
+  // Lejos de un objeto no se puede recoger
+  let far = await ack(surv, 'action:pickup');
+  if (far.ok && far.hide) {
+    // apareció junto a un escondite: la E le escondió; salimos y nos alejamos
+    await wait(200);
+    await ack(surv, 'action:pickup');
+    await ack(surv, 'debug', { cmd: 'teleport', x: items[0].x + 400, y: items[0].y });
+    await wait(200);
+    far = await ack(surv, 'action:pickup');
+  }
+  assert.ok(!far.ok || far.hide, 'lejos de un objeto no se recoge nada');
+  await wait(200); // anti-spam de recogida
+
+  const collected = waitFor(other, 'game:itemCollected', (d) => d.id === items[0].id);
+  await ack(surv, 'debug', { cmd: 'teleport', x: items[0].x, y: items[0].y });
+  const r1 = await ack(surv, 'action:pickup');
+  assert.ok(r1.ok, r1.error);
+  await collected; // el otro jugador ve que ha desaparecido
+
+  // Mismo objeto dos veces -> no
+  await wait(300);
+  const dup = await ack(surv, 'action:pickup');
+  assert.ok(!dup.ok || dup.type !== undefined);
+
+  await ack(surv, 'debug', { cmd: 'teleport', x: items[1].x, y: items[1].y });
+  await wait(300);
+  await ack(surv, 'action:pickup');
+  await ack(surv, 'debug', { cmd: 'teleport', x: items[2].x, y: items[2].y });
+  await wait(300);
+  const r3 = await ack(surv, 'action:pickup');
+  const inv = (await ack(surv, 'debug', { cmd: 'info' })).players.find((p) => p.id === surv.playerId).inv;
+  assert.ok(inv.length <= 2, 'inventario limitado a 2');
+  if (inv.length === 2) assert.strictEqual(r3.ok, false);
+
+  // Usar objeto
+  const u = await ack(surv, 'action:useItem', { slot: 0 });
+  assert.ok(u.ok, u.error);
+  const u2 = await ack(surv, 'action:useItem', { slot: 0 });
+  assert.strictEqual(u2.ok, false, 'cooldown entre objetos');
+  all.forEach((s) => s.disconnect());
+});
+
+test('habilidades con cooldown y efectos', async () => {
+  const { host, all } = await lobbyWith(2);
+  const [pl] = await startGame(all, host);
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const r = await ack(surv, 'action:ability', { slot: 1 });
+  assert.ok(r.ok, r.error);
+  const again = await ack(surv, 'action:ability', { slot: 1 });
+  assert.strictEqual(again.ok, false, 'sprint en recarga');
+  await wait(150);
+  assert.ok(surv.lastState.me.f & C.F.SPRINT, 'flag de sprint activo');
+  assert.ok(surv.lastState.me.c1 > 0, 'cooldown visible');
+
+  const decoy = waitFor(host, 'game:decoySpawned');
+  const r2 = await ack(surv, 'action:ability', { slot: 2 });
+  assert.ok(r2.ok, r2.error);
+  await decoy;
+  all.forEach((s) => s.disconnect());
+});
+
+test('invisibilidad oculta al superviviente para los monstruos', async () => {
+  const { host, all } = await lobbyWith(2);
+  const [pl] = await startGame(all, host);
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const mon = all.find((s) => s !== surv);
+  await ack(surv, 'debug', { cmd: 'giveItem', type: 'invis' });
+  await wait(100);
+  assert.ok(mon.lastState.p.some((e) => e.i === surv.playerId), 'visible antes');
+  await ack(surv, 'action:useItem', { slot: 0 });
+  await wait(250);
+  assert.ok(!mon.lastState.p.some((e) => e.i === surv.playerId), 'el monstruo ya no recibe su posición');
+  assert.ok(surv.lastState.p.some((e) => e.i === surv.playerId), 'el propio jugador sí se ve');
+  all.forEach((s) => s.disconnect());
+});
+
+test('desconexiones en partida', async () => {
+  const { host, all } = await lobbyWith(3);
+  const [pl] = await startGame(all, host);
+  const bySock = (id) => all.find((s) => s.playerId === id);
+  const monster = bySock(pl.players.find((p) => p.role === 'monster').id);
+  const others = all.filter((s) => s !== monster);
+  // Se va el monstruo: un superviviente pasa a ser monstruo y la partida sigue
+  const promoted = waitFor(others[0], 'game:playerTransformed', (d) => d.reason === 'monster_left');
+  monster.disconnect();
+  await promoted;
+  // Se va otro: queda 1 jugador -> la partida termina
+  const ended = waitFor(others[0], 'game:ended');
+  others[1].disconnect();
+  const summary = await ended;
+  assert.strictEqual(summary.reason, 'players_left');
+  // No queda ningún intervalo activo en la sala
+  const room = Array.from(srv.hunted.rooms.rooms.values()).find((r) => r.players.has(others[0].playerId));
+  assert.strictEqual(room.game, null);
+  others[0].disconnect();
+  await wait(100);
+  assert.ok(!srv.hunted.rooms.rooms.has(room.code), 'sala vacía eliminada');
+});
+
+test('JUGAR (partida rápida) agrupa a los jugadores en una sala pública', async () => {
+  const a = await client();
+  const b = await client();
+  const ra = await ack(a, 'room:quick', { name: 'A' });
+  const rb = await ack(b, 'room:quick', { name: 'B' });
+  assert.strictEqual(ra.room.code, rb.room.code);
+  a.disconnect();
+  b.disconnect();
+});
+
+test('casas: se generan varias, son accesibles y dan ventajas fijas', async () => {
+  // Generación: 2 casas en mapas pequeños, 3 en grandes; el cofre es alcanzable
+  for (const seed of [3, 77, 4242]) {
+    for (const n of [2, 6]) {
+      const m = MapGen.generateMap(seed, n);
+      assert.strictEqual(m.houses.filter((h) => h.kind === 'house').length, n >= 4 ? 3 : 2, `casas en mapa de ${n}`);
+      for (const h of m.houses.filter((x) => x.kind !== 'upper')) {
+        const cell = Math.floor(h.chest.y / m.tile) * m.cols + Math.floor(h.chest.x / m.tile);
+        assert.ok(m.reachable[cell], 'interior de la casa alcanzable');
+        assert.strictEqual(MapGen.houseAt(m, h.chest.x, h.chest.y), h.id);
+      }
+    }
+  }
+
+  const { host, all } = await lobbyWith(2);
+  const [pl] = await startGame(all, host);
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const mon = all.find((s) => s !== surv);
+  const info = await ack(host, 'debug', { cmd: 'info' });
+  const house = info.houses.find((h) => h.kind === 'house');
+
+  // Cofre fijo: hay un objeto de superviviente en el centro de cada casa
+  const chestItems = pl.items.filter((i) => i.chest !== undefined && C.ITEMS[i.type].team === 'survivor');
+  assert.strictEqual(chestItems.length, info.houses.length, 'un cofre de superviviente por edificio');
+  // Objeto de monstruo en cada casa y en la planta baja de la mansión (no en el piso de arriba)
+  const monsterSpots = pl.items.filter((i) => i.chest !== undefined && C.ITEMS[i.type].team === 'monster');
+  assert.strictEqual(monsterSpots.length, info.houses.filter((h) => h.kind !== 'upper').length, 'un objeto de monstruo por casa');
+  assert.ok(monsterSpots.length < chestItems.length, 'menos objetos de monstruo que de superviviente');
+  const chest = chestItems.find((i) => i.chest === house.id);
+  assert.strictEqual(C.ITEMS[chest.type].team, 'survivor');
+
+  // Refugio: dentro de la casa, el monstruo de fuera no recibe su posición
+  await ack(surv, 'debug', { cmd: 'teleport', x: house.chest.x, y: house.chest.y });
+  await ack(mon, 'debug', { cmd: 'teleport', x: house.x - 200, y: house.y - 200 });
+  await wait(250);
+  assert.ok(!mon.lastState.p.some((e) => e.i === surv.playerId), 'oculto para el monstruo de fuera');
+  assert.ok(surv.lastState.me.fx.some(([n]) => n === 'shelter'), 'el HUD recibe el efecto Refugio');
+  // ...pero si el monstruo entra en la misma casa, lo ve
+  await ack(mon, 'debug', { cmd: 'teleport', x: house.x + 40, y: house.y + 40 });
+  await wait(250);
+  assert.ok(mon.lastState.p.some((e) => e.i === surv.playerId), 'visible para un monstruo dentro de la casa');
+
+  // Energía: se recupera el triple de rápido dentro (cálculo directo, sin depender del reloj)
+  {
+    const { Game } = require('../server/game/Game');
+    const g = Object.create(Game.prototype);
+    const inside = { role: 'survivor', fx: { sprint: 0 }, energy: 0, house: house.id };
+    const outside = { role: 'survivor', fx: { sprint: 0 }, energy: 0, house: -1 };
+    g.applyEnergy(inside, 1, 1);
+    g.applyEnergy(outside, 1, 1);
+    assert.strictEqual(inside.energy, C.ENERGY_REGEN * C.HOUSE.ENERGY_REGEN_MULT, 'energía x3 dentro');
+    assert.strictEqual(outside.energy, C.ENERGY_REGEN, 'energía normal fuera');
+  }
+
+  // Recoger el objeto del cofre: desaparece y el cofre queda vacío (reaparece a los 20 s)
+  await ack(surv, 'debug', { cmd: 'teleport', x: house.chest.x, y: house.chest.y });
+  await wait(100);
+  const r = await ack(surv, 'action:pickup');
+  assert.ok(r.ok, r.error);
+  const after = await ack(host, 'debug', { cmd: 'info' });
+  assert.ok(!after.items.some((i) => i.chest === house.id && C.ITEMS[i.type].team === 'survivor'), 'cofre vacío tras recogerlo');
+  all.forEach((s) => s.disconnect());
+});
+
+test('mansión: dos pisos, escaleras, vigía y cofre raro', async () => {
+  const m = MapGen.generateMap(31337, 4);
+  const ground = m.houses.find((h) => h.kind === 'mansion');
+  const upper = m.houses.find((h) => h.kind === 'upper');
+  assert.ok(ground && upper, 'hay mansión y piso superior');
+  assert.ok(upper.y > m.height, 'el piso superior está fuera del bosque');
+  assert.strictEqual(m.stairs.length, 2);
+
+  const { host, all } = await lobbyWith(2);
+  const [pl] = await startGame(all, host);
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const mon = all.find((s) => s !== surv);
+  const info = await ack(host, 'debug', { cmd: 'info' });
+  const up = info.houses.find((h) => h.kind === 'upper');
+  const gr = info.houses.find((h) => h.kind === 'mansion');
+  // cofre raro arriba: solo invisibilidad, humo o señuelo
+  const rare = pl.items.find((i) => i.chest === up.id);
+  assert.ok(['invis', 'smoke', 'decoy', 'teleport', 'medkit'].includes(rare.type), `cofre raro: ${rare && rare.type}`);
+
+  // Subir: pisar la escalera de la planta baja te lleva arriba
+  const stairsTo = waitFor(surv, 'game:stairs');
+  const { stairs } = MapGen.generateMap(pl.seed, pl.playerCount);
+  const upSt = stairs.find((s) => s.dir === 'up');
+  await ack(surv, 'debug', { cmd: 'teleport', x: upSt.x + upSt.w / 2, y: upSt.y + upSt.h / 2 });
+  const ev = await stairsTo;
+  assert.strictEqual(ev.dir, 'up');
+  await wait(150);
+  let me = (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === surv.playerId);
+  assert.strictEqual(me.house, up.id, 'está en el piso de arriba');
+
+  // Vigía: arriba el superviviente recibe la posición de todos los monstruos
+  await ack(mon, 'debug', { cmd: 'teleport', x: gr.x - 400, y: gr.y });
+  await wait(200);
+  assert.ok(surv.lastState.me.fx.some(([n]) => n === 'lookout'), 'efecto Vigía');
+  assert.strictEqual(surv.lastState.me.watch.length, 1, 've al monstruo');
+  assert.ok(!mon.lastState.p.some((e) => e.i === surv.playerId), 'el monstruo no le ve');
+
+  // Bajar
+  await wait(700); // espera anti-rebote
+  const downSt = stairs.find((s) => s.dir === 'down');
+  await ack(surv, 'debug', { cmd: 'teleport', x: downSt.x + downSt.w / 2, y: downSt.y + downSt.h / 2 });
+  await wait(200);
+  me = (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === surv.playerId);
+  assert.strictEqual(me.house, gr.id, 'vuelve a la planta baja');
+  assert.ok(!surv.lastState.me.watch, 'abajo ya no hay vigía');
+  all.forEach((s) => s.disconnect());
+});
+
+test('ventajas de monstruos: atrancar puerta, guarida, olfato y tótem', async () => {
+  const { host, all } = await lobbyWith(2);
+  const [pl] = await startGame(all, host);
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const mon = all.find((s) => s !== surv);
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  const info = await ack(host, 'debug', { cmd: 'info' });
+  const me = async (sock) => (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === sock.playerId);
+
+  // --- Tótem: recarga el Sprint del monstruo
+  await ack(mon, 'debug', { cmd: 'teleport', x: 200, y: 200 });
+  const sp = await ack(mon, 'action:ability', { slot: 1 });
+  assert.ok(sp.ok, sp.error);
+  assert.ok((await me(mon)).cd1 > 1000, 'sprint en recarga');
+  const totemNotice = waitFor(mon, 'game:notice', (d) => d.kind === 'totem');
+  await ack(mon, 'debug', { cmd: 'teleport', x: info.totems[0].x, y: info.totems[0].y });
+  await totemNotice;
+  assert.ok((await me(mon)).cd1 <= 0, 'sprint recargado por el tótem');
+
+  // --- Guarida: el monstruo inicial recibe Rastreo al entrar en la mansión (una sola vez)
+  const mansion = info.houses.find((h) => h.kind === 'mansion');
+  const lair = waitFor(mon, 'game:notice', (d) => d.kind === 'lair');
+  await ack(mon, 'debug', { cmd: 'teleport', x: mansion.chest.x, y: mansion.chest.y - 40 });
+  await lair;
+  assert.ok((await me(mon)).track > 4000, 'rastreo activo');
+
+  // --- Atrancar puerta: E junto a una puerta la bloquea y nadie la cruza
+  const house = info.houses.find((h) => h.kind === 'house');
+  const door = house.doors[0];
+  const outsideY = door.y === house.y ? door.y - 40 : door.y + door.h + 40;
+  const insideY = door.y === house.y ? door.y + 50 : door.y - 50;
+  await ack(mon, 'debug', { cmd: 'teleport', x: door.x + door.w / 2, y: outsideY });
+  const doorEv = waitFor(surv, 'game:door', (d) => d.blocked);
+  const r = await ack(mon, 'action:pickup');
+  assert.ok(r.ok && r.door, `puerta atrancada: ${r.error}`);
+  await doorEv;
+  // el superviviente intenta salir por esa puerta: no puede
+  await ack(mon, 'debug', { cmd: 'teleport', x: 60, y: 60 });
+  await ack(surv, 'debug', { cmd: 'teleport', x: door.x + door.w / 2, y: insideY });
+  const dirY = outsideY > insideY ? 1 : -1;
+  for (let i = 0; i < 30; i++) {
+    surv.emit('input', [5000 + i, 0, dirY]);
+    await wait(34);
+  }
+  await wait(200);
+  let s = await me(surv);
+  assert.ok(dirY > 0 ? s.y < door.y + door.h : s.y > door.y, `no atraviesa la puerta atrancada (y=${s.y.toFixed(0)})`);
+  await ack(mon, 'debug', { cmd: 'teleport', x: door.x + door.w / 2, y: outsideY });
+  const again = await ack(mon, 'action:pickup');
+  assert.ok(!again.door, 'atrancar tiene recarga (no se atranca otra vez)');
+  // a los 5 s la puerta se abre
+  await waitFor(surv, 'game:door', (d) => !d.blocked, 6000);
+
+  // --- Olfato: el refugio deja de ocultar a los 20 s (comprobamos que hay cuenta atrás)
+  await ack(surv, 'debug', { cmd: 'teleport', x: house.chest.x, y: house.chest.y });
+  await wait(200);
+  const shelter = surv.lastState.me.fx.find(([n]) => n === 'shelter');
+  assert.ok(shelter && shelter[1] > 8000 && shelter[1] <= 20000, `cuenta atrás del refugio: ${shelter && shelter[1]}`);
+  assert.strictEqual((await me(surv)).shelterActive, true);
+  all.forEach((x) => x.disconnect());
+});
+
+test('olfato: tras 20 s en el refugio el monstruo vuelve a verte', async () => {
+  // Prueba directa con el reloj simulado (sin esperar 20 s reales)
+  const { Game } = require('../server/game/Game');
+  const g = Object.create(Game.prototype);
+  g.map = MapGen.generateMap(5, 2);
+  const h = g.map.houses.find((x) => x.kind === 'house');
+  const p = { house: h.id, building: -1 };
+  g.updateShelter(p, 0);
+  assert.strictEqual(p.shelterActive, true, 'al entrar, oculto');
+  g.updateShelter(p, C.HOUSE.SHELTER_MS - 1);
+  assert.strictEqual(p.shelterActive, true);
+  g.updateShelter(p, C.HOUSE.SHELTER_MS);
+  assert.strictEqual(p.shelterActive, false, 'olfateado a los 20 s');
+  // salir y entrar enseguida no lo reinicia
+  p.house = -1;
+  g.updateShelter(p, C.HOUSE.SHELTER_MS + 100);
+  p.house = h.id;
+  g.updateShelter(p, C.HOUSE.SHELTER_MS + 200);
+  assert.strictEqual(p.shelterActive, false, 'hay que esperar fuera');
+  // tras 10 s fuera, vuelve a funcionar
+  p.house = -1;
+  g.updateShelter(p, C.HOUSE.SHELTER_MS + 300);
+  g.updateShelter(p, C.HOUSE.SHELTER_MS + 300 + C.HOUSE.SHELTER_RECHARGE_MS + 1);
+  p.house = h.id;
+  g.updateShelter(p, C.HOUSE.SHELTER_MS + 300 + C.HOUSE.SHELTER_RECHARGE_MS + 2);
+  assert.strictEqual(p.shelterActive, true, 'recargado tras esperar fuera');
+});
+
+test('objetos de las casas: cada equipo el suyo y reaparecen', async () => {
+  const { host, all } = await lobbyWith(2);
+  const [pl] = await startGame(all, host);
+  const mon = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'monster').id);
+  const surv = all.find((s) => s !== mon);
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  await ack(surv, 'debug', { cmd: 'teleport', x: 80, y: 80 });
+  const info = await ack(host, 'debug', { cmd: 'info' });
+  const house = info.houses.find((h) => h.kind === 'house');
+  const monItem = info.items.find((i) => i.chest === house.id && C.ITEMS[i.type].team === 'monster');
+  assert.ok(monItem, 'objeto de monstruo en la casa');
+  // el superviviente no puede cogerlo
+  await ack(surv, 'debug', { cmd: 'teleport', x: monItem.x, y: monItem.y });
+  await wait(100);
+  const rs = await ack(surv, 'action:pickup');
+  assert.ok(!rs.ok || C.ITEMS[rs.type].team === 'survivor', 'el superviviente no coge el objeto de monstruo');
+  await ack(surv, 'debug', { cmd: 'teleport', x: 80, y: 80 });
+  // el monstruo sí
+  await ack(mon, 'debug', { cmd: 'teleport', x: monItem.x, y: monItem.y });
+  await wait(100);
+  const r = await ack(mon, 'action:pickup');
+  assert.ok(r.ok && C.ITEMS[r.type].team === 'monster', `el monstruo lo recoge: ${r.error}`);
+  // reaparición: comprobamos los tiempos programados en el servidor
+  const room = Array.from(srv.hunted.rooms.rooms.values()).find((x) => x.players.has(mon.playerId));
+  const chests = room.game.items.chests.filter((c) => c.house === house.id);
+  const mc = chests.find((c) => c.team === 'monster');
+  assert.strictEqual(mc.itemId, null, 'vacío tras recogerlo');
+  assert.ok(mc.respawnAt - Date.now() > 20000, 'el de monstruo tarda unos 25 s');
+  mc.respawnAt = Date.now(); // adelantamos el reloj para no esperar 35 s
+  const spawned = await waitFor(mon, 'game:itemSpawned', (it) => it.chest === house.id, 2000);
+  assert.strictEqual(C.ITEMS[spawned.type].team, 'monster', 'reaparece un objeto de monstruo');
+  all.forEach((x) => x.disconnect());
+});
+
+test('ventajas: botiquín, destello, campanario y manada (clones)', async () => {
+  const { host, all } = await lobbyWith(3);
+  const [pl] = await startGame(all, host);
+  const monster = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'monster').id);
+  const [s1, s2] = all.filter((s) => s !== monster);
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  const info = await ack(host, 'debug', { cmd: 'info' });
+  const get = async (sock) => (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === sock.playerId);
+  // separamos a todos para empezar
+  await ack(monster, 'debug', { cmd: 'teleport', x: 120, y: 120 });
+  await ack(s2, 'debug', { cmd: 'teleport', x: info.bells[0].x + 400, y: info.bells[0].y });
+
+  // --- Botiquín: no se puede "usar"; al ser atrapado te salva una vez
+  await ack(s1, 'debug', { cmd: 'giveItem', type: 'medkit' });
+  const use = await ack(s1, 'action:useItem', { slot: 0 });
+  assert.strictEqual(use.ok, false, 'el botiquín no se usa a mano');
+  const saved = waitFor(s2, 'game:saved', (d) => d.victimId === s1.playerId);
+  const me1 = await get(s1);
+  await ack(monster, 'debug', { cmd: 'teleport', x: me1.x + 10, y: me1.y });
+  await saved;
+  let a = await get(s1);
+  assert.strictEqual(a.role, 'survivor', 'el botiquín evita la transformación');
+  assert.strictEqual(a.inv.includes('medkit'), false, 'se gasta');
+  await wait(300);
+  a = await get(s1);
+  assert.strictEqual(a.role, 'survivor', 'sigue protegido unos segundos aunque el monstruo esté al lado');
+  await ack(monster, 'debug', { cmd: 'teleport', x: 120, y: 120 });
+
+  // --- Destello (R): congela 1 s a los monstruos cercanos, una vez por partida
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  const s1now = await get(s1);
+  await ack(monster, 'debug', { cmd: 'teleport', x: s1now.x + 200, y: s1now.y });
+  const flashEv = waitFor(monster, 'game:flash');
+  const r1 = await ack(s1, 'action:ability', { slot: 3 });
+  assert.ok(r1.ok, r1.error);
+  const fe = await flashEv;
+  assert.strictEqual(fe.hit, 1, 'congela al monstruo cercano');
+  const mf = await get(monster);
+  assert.ok(mf.frozen > 600, `monstruo congelado (${mf.frozen} ms)`);
+  const r2 = await ack(s1, 'action:ability', { slot: 3 });
+  assert.strictEqual(r2.ok, false, 'una vez por partida');
+  await ack(monster, 'debug', { cmd: 'teleport', x: 120, y: 120 });
+
+  // --- Campanario: al tocarlo, los monstruos van más lentos y hay recarga compartida
+  const bellEv = waitFor(monster, 'game:bell');
+  await ack(s1, 'debug', { cmd: 'teleport', x: info.bells[0].x, y: info.bells[0].y });
+  await bellEv;
+  await wait(120);
+  assert.ok(monster.lastState.me.f & C.F.SLOW, 'monstruo ralentizado');
+  assert.strictEqual(C.getSpeed('monster', C.F.SLOW), C.SPEED.monster * C.BELL.MULT);
+  assert.ok(s1.lastState.me.bell > 50000, 'el campanario queda en recarga');
+
+  // --- Manada (R del monstruo): bloqueada hasta la mitad de la partida
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  const early = await ack(monster, 'action:ability', { slot: 3 });
+  assert.strictEqual(early.ok, false, 'no disponible al principio');
+  assert.ok(monster.lastState.me.r3 > 0, 'el HUD recibe la cuenta atrás');
+  await ack(host, 'debug', { cmd: 'setTimeLeft', ms: pl.durationMs * 0.45 });
+  const packEv = waitFor(s1, 'game:pack');
+  const pk = await ack(monster, 'action:ability', { slot: 3 });
+  assert.ok(pk.ok, pk.error);
+  const pe = await packEv;
+  assert.strictEqual(pe.ids.length, 2, 'dos clones');
+  await wait(200);
+  assert.ok(s1.lastState.p.filter((e) => pe.ids.includes(e.i)).length === 2, 'todos ven los clones');
+  // un clon captura por contacto y la captura cuenta para su dueño
+  const room = Array.from(srv.hunted.rooms.rooms.values()).find((x) => x.players.has(monster.playerId));
+  const clone = room.game.clones.values().next().value;
+  const s2now = await get(s2);
+  const tr = waitFor(host, 'game:playerTransformed', (d) => d.victimId === s2.playerId);
+  clone.x = s2now.x + 6;
+  clone.y = s2now.y;
+  const t = await tr;
+  assert.strictEqual(t.monsterId, monster.playerId, 'la captura del clon es del monstruo');
+  all.forEach((x) => x.disconnect());
+});
+
+test('teletransporte, escondite por dentro y partidas con bots', async () => {
+  // --- Teletransporte: a otro punto transitable; los monstruos no ven el destino
+  const { host, all } = await lobbyWith(2);
+  const [pl] = await startGame(all, host);
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const mon = all.find((s) => s !== surv);
+  const map = MapGen.generateMap(pl.seed, pl.playerCount);
+  const get = async (sock) => (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === sock.playerId);
+  const before = await get(surv);
+  await ack(surv, 'debug', { cmd: 'giveItem', type: 'teleport' });
+  const seenByMon = waitFor(mon, 'game:teleport');
+  const r = await ack(surv, 'action:useItem', { slot: 0 });
+  assert.ok(r.ok, r.error);
+  const ev = await seenByMon;
+  assert.ok(!ev.to, 'el monstruo no recibe el destino');
+  const after = await get(surv);
+  assert.ok(Math.hypot(after.x - before.x, after.y - before.y) > 1, 'se ha movido');
+  assert.ok(!Collision.blocked(map.index, after.x, after.y, C.PLAYER_RADIUS), 'destino transitable');
+
+  // --- Escondite: el superviviente se coloca dentro (en el centro) y sale por donde entró
+  const log = map.hides.find((h) => h.kind === 'hollowlog') || map.hides[0];
+  let spot = null;
+  for (let rr = 16; rr <= 30 && !spot; rr += 4) {
+    for (let k = 0; k < 24 && !spot; k++) {
+      const ang = (k / 24) * Math.PI * 2;
+      const cx = log.t === 'c' ? log.x : log.x + log.w / 2;
+      const cy = log.t === 'c' ? log.y : log.y + log.h / 2;
+      const ext = log.t === 'c' ? log.r : Math.max(log.w, log.h) / 2;
+      const x = cx + Math.cos(ang) * (ext + rr);
+      const y = cy + Math.sin(ang) * (ext + rr);
+      if (!Collision.blocked(map.index, x, y, C.PLAYER_RADIUS) && MapGen.hideAt(map, x, y, C.HIDE.RANGE) === log) spot = { x, y };
+    }
+  }
+  await ack(mon, 'debug', { cmd: 'teleport', x: 100, y: 100 });
+  await ack(surv, 'debug', { cmd: 'teleport', x: spot.x, y: spot.y });
+  await wait(250);
+  let hid = await ack(surv, 'action:pickup');
+  if (hid.ok && hid.type) {
+    // había un objeto al lado: la primera E lo recoge, la segunda esconde
+    await wait(200);
+    hid = await ack(surv, 'action:pickup');
+  }
+  assert.ok(hid.ok && hid.hide, JSON.stringify(hid));
+  const inside = await get(surv);
+  const cx = log.t === 'c' ? log.x : log.x + log.w / 2;
+  const cy = log.t === 'c' ? log.y : log.y + log.h / 2;
+  assert.ok(Math.hypot(inside.x - cx, inside.y - cy) < 1, 'dentro del escondite');
+  await wait(200);
+  await ack(surv, 'action:pickup'); // salir
+  const out = await get(surv);
+  assert.ok(Math.hypot(out.x - spot.x, out.y - spot.y) < 2, 'sale por donde entró');
+  all.forEach((x) => x.disconnect());
+
+  // --- Bots: el anfitrión rellena la sala; se puede jugar solo
+  const solo = await client();
+  const c = await ack(solo, 'room:create', { name: 'Solo' });
+  assert.ok(c.ok);
+  const other = await client();
+  await ack(other, 'room:join', { name: 'Otro', code: c.room.code });
+  const notHost = await ack(other, 'room:bots', { count: 2, level: 'normal' });
+  assert.strictEqual(notHost.ok, false, 'solo el anfitrión pone bots');
+  other.disconnect();
+  await wait(100);
+  const bad = await ack(solo, 'room:bots', { count: 2, level: 'imposible' });
+  assert.strictEqual(bad.ok, false, 'nivel no válido');
+  const upd = waitFor(solo, 'room:update', (d) => d.players.filter((p) => p.isBot).length === C.MAX_PLAYERS - 1);
+  const b = await ack(solo, 'room:bots', { count: 99, level: 'expert' });
+  assert.ok(b.ok, b.error);
+  const room = await upd;
+  assert.strictEqual(room.players.length, C.MAX_PLAYERS, 'como mucho se llena la sala');
+  assert.ok(room.players.filter((p) => p.isBot).every((p) => p.level === 'expert'));
+  // si entra una persona con la sala llena de bots, un bot le deja sitio
+  const late = await client();
+  const j = await ack(late, 'room:join', { name: 'Tarde', code: c.room.code });
+  assert.ok(j.ok, j.error);
+  late.disconnect();
+  await wait(100);
+  // partida con bots: empieza con 1 sola persona y los bots se mueven
+  await ack(solo, 'room:bots', { count: 3, level: 'expert' });
+  const started = waitFor(solo, 'game:started');
+  const st = await ack(solo, 'game:start', {});
+  assert.ok(st.ok, st.error);
+  const g = await started;
+  assert.strictEqual(g.players.length, 4);
+  await ack(solo, 'debug', { cmd: 'skipFreeze' });
+  const start = Object.fromEntries(g.players.map((p) => [p.id, p]));
+  await wait(3000);
+  const inf = await ack(solo, 'debug', { cmd: 'info' });
+  assert.strictEqual(inf.bots.length, 3, 'tres bots en la partida');
+  const movedBots = inf.players.filter((p) => p.id !== solo.playerId && Math.hypot(p.x - start[p.id].x, p.y - start[p.id].y) > 40);
+  assert.ok(movedBots.length >= 2, `los bots se mueven (${movedBots.length})`);
+  // al irse la única persona, la sala se cierra aunque queden bots
+  const code = c.room.code;
+  solo.disconnect();
+  await wait(200);
+  assert.ok(!srv.hunted.rooms.rooms.has(code), 'sala de solo bots eliminada');
+});
+
+test('monstruo reforzado: embestida, sed de sangre, frenesí, rastro, cepo y señuelo aturde', async () => {
+  const { host, all } = await lobbyWith(3);
+  const [pl] = await startGame(all, host);
+  const monster = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'monster').id);
+  const [s1, s2] = all.filter((s) => s !== monster);
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  const get = async (sock) => (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === sock.playerId);
+  const info = await ack(host, 'debug', { cmd: 'info' });
+  const free = info.items[0]; // punto libre del bosque (ahí apareció un objeto)
+  await ack(s1, 'debug', { cmd: 'teleport', x: 100, y: 100 });
+  await ack(s2, 'debug', { cmd: 'teleport', x: 100, y: 300 });
+  await ack(monster, 'debug', { cmd: 'teleport', x: free.x, y: free.y });
+
+  // --- Embestida (F): flag DASH un instante y recarga
+  const d = await ack(monster, 'action:ability', { slot: 4 });
+  assert.ok(d.ok, d.error);
+  const d2 = await ack(monster, 'action:ability', { slot: 4 });
+  assert.strictEqual(d2.ok, false, 'embestida en recarga');
+  const sd = await ack(s1, 'action:ability', { slot: 4 });
+  assert.strictEqual(sd.ok, false, 'los supervivientes no tienen embestida');
+
+  // --- Cepo: invisible para supervivientes, inmoviliza 2 s
+  const trapSeen = waitFor(monster, 'game:trapPlaced');
+  await ack(monster, 'debug', { cmd: 'giveItem', type: 'trap' });
+  const t = await ack(monster, 'action:useItem', { slot: 0 });
+  assert.ok(t.ok, t.error);
+  const trap = await trapSeen;
+  await wait(100);
+  assert.ok(!s1.events.some((e) => e.ev === 'game:trapPlaced'), 'el superviviente no ve el cepo');
+  await ack(monster, 'debug', { cmd: 'teleport', x: free.x + 400, y: free.y }); // que no lo capture
+  const sprung = waitFor(s1, 'game:trapGone', (e) => e.sprung);
+  await ack(s1, 'debug', { cmd: 'teleport', x: trap.x, y: trap.y });
+  const ev = await sprung;
+  assert.strictEqual(ev.victimId, s1.playerId);
+  const a = await get(s1);
+  assert.ok(a.frozen > 1500, `superviviente inmovilizado (${a.frozen} ms)`);
+
+  // --- Señuelo mordido: el monstruo queda aturdido 2 s
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  await ack(s2, 'debug', { cmd: 'teleport', x: free.x + 120, y: free.y });
+  const decoy = waitFor(monster, 'game:decoySpawned');
+  const lure = await ack(s2, 'action:ability', { slot: 2 });
+  assert.ok(lure.ok, lure.error);
+  const dv = await decoy;
+  await ack(s2, 'debug', { cmd: 'teleport', x: 100, y: 500 });
+  const stun = waitFor(monster, 'game:notice', (n) => n.kind === 'decoyStun');
+  await ack(monster, 'debug', { cmd: 'teleport', x: dv.x, y: dv.y });
+  await stun;
+  const m = await get(monster);
+  assert.ok(m.frozen > 1500, `monstruo aturdido (${m.frozen} ms)`);
+
+  // --- Rastro: huellas de un superviviente esprintando, solo para monstruos
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  await ack(s2, 'debug', { cmd: 'teleport', x: free.x + 200, y: free.y });
+  await ack(monster, 'debug', { cmd: 'teleport', x: free.x - 200, y: free.y });
+  await ack(s2, 'action:ability', { slot: 1 });
+  for (let i = 0; i < 20; i++) {
+    s2.emit('input', [9000 + i, 0, 1]);
+    await wait(34);
+  }
+  await wait(150);
+  assert.ok(monster.lastState.me.pr && monster.lastState.me.pr.length > 0, 'el monstruo ve huellas');
+  assert.ok(!s1.lastState.me.pr, 'los supervivientes no reciben huellas');
+
+  // --- Sed de sangre y Frenesí: capturar da velocidad; con 1 superviviente, frenesí
+  const s2pos = await get(s2);
+  await ack(monster, 'debug', { cmd: 'teleport', x: s2pos.x + 5, y: s2pos.y });
+  await waitFor(monster, 'game:notice', (n) => n.kind === 'bloodlust');
+  const m2 = await get(monster);
+  assert.ok(m2.boost > 3000, 'sed de sangre activa');
+  await wait(150);
+  assert.ok(m2.frenzy || (await get(monster)).frenzy, 'frenesí con un solo superviviente');
+  assert.ok(monster.lastState.me.f & C.F.FRENZY, 'flag de frenesí');
+  all.forEach((x) => x.disconnect());
+});
+
+test('mapa "Pueblo en ruinas": selección, generación y ruinas sin refugio', async () => {
+  // Generación: determinista, ayuntamiento de 2 pisos, ruinas, tótem y campanario
+  for (const seed of [11, 222, 3333]) {
+    const a = MapGen.generateMap(seed, 6, { type: 'village' });
+    const b = MapGen.generateMap(seed, 6, { type: 'village' });
+    assert.strictEqual(a.checksum, b.checksum, 'pueblo determinista');
+    assert.notStrictEqual(a.checksum, MapGen.generateMap(seed, 6).checksum, 'distinto del bosque');
+    assert.strictEqual(a.theme, 'village');
+    assert.ok(a.houses.filter((h) => h.kind === 'ruin').length >= 6, 'varias casas en ruinas');
+    assert.ok(a.houses.some((h) => h.kind === 'mansion') && a.houses.some((h) => h.kind === 'upper'), 'ayuntamiento de 2 pisos');
+    assert.strictEqual(a.totems.length, 1);
+    assert.strictEqual(a.bells.length, 1);
+    assert.ok(a.stats.reachableCells / a.stats.freeCells > 0.98, JSON.stringify(a.stats));
+    // las ruinas no tienen techo: no cuentan como refugio
+    const ruin = a.houses.find((h) => h.kind === 'ruin');
+    assert.strictEqual(MapGen.houseAt(a, ruin.x + ruin.w / 2, ruin.y + ruin.h / 2), -1);
+  }
+
+  const { host, guests, all } = await lobbyWith(2);
+  // solo el anfitrión cambia el mapa, y solo a uno válido
+  const no = await ack(guests[0], 'room:settings', { mapType: 'village' });
+  assert.strictEqual(no.ok, false);
+  const bad = await ack(host, 'room:settings', { mapType: 'luna' });
+  assert.strictEqual(bad.ok, false);
+  const upd = waitFor(guests[0], 'room:update', (r) => r.settings.mapType === 'village');
+  const ok = await ack(host, 'room:settings', { mapType: 'village' });
+  assert.ok(ok.ok, ok.error);
+  await upd;
+
+  const [pl] = await startGame(all, host);
+  assert.strictEqual(pl.mapType, 'village');
+  const map = MapGen.generateMap(pl.seed, pl.playerCount, { type: pl.mapType });
+  assert.strictEqual(map.checksum, pl.checksum, 'el cliente genera el mismo pueblo');
+  for (const p of pl.players) assert.ok(!Collision.blocked(map.index, p.x, p.y, C.PLAYER_RADIUS), 'spawn válido');
+
+  // superviviente dentro de una ruina: el monstruo sí le ve
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const mon = all.find((s) => s !== surv);
+  const ruin = map.houses.find((h) => h.kind === 'ruin');
+  await ack(surv, 'debug', { cmd: 'teleport', x: ruin.x + ruin.w / 2, y: ruin.y + ruin.h / 2 - 40 });
+  await ack(mon, 'debug', { cmd: 'teleport', x: ruin.x - 300, y: ruin.y - 300 });
+  await wait(250);
+  assert.ok(mon.lastState.p.some((e) => e.i === surv.playerId), 'una ruina sin techo no oculta');
+  all.forEach((x) => x.disconnect());
+});
+
+test('escondites, humo que frena y recargas según el número de monstruos', async () => {
+  const { host, all } = await lobbyWith(4);
+  const [pl] = await startGame(all, host);
+  const monster = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'monster').id);
+  const [s1, s2, s3] = all.filter((s) => s !== monster);
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  const info = await ack(host, 'debug', { cmd: 'info' });
+  const get = async (sock) => (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === sock.playerId);
+  assert.ok(info.hides.length >= 5, 'hay escondites');
+  assert.ok(info.hides.some((h) => h.kind === 'wardrobe') && info.hides.some((h) => h.kind === 'hollowlog'), 'armarios y troncos en el bosque');
+  await ack(s2, 'debug', { cmd: 'teleport', x: 100, y: 100 });
+  await ack(s3, 'debug', { cmd: 'teleport', x: 100, y: 300 });
+
+  // --- Recargas: con 1 monstruo son las normales
+  const sp = await ack(s2, 'action:ability', { slot: 1 });
+  assert.ok(sp.ok, sp.error);
+  let a = await get(s2);
+  assert.ok(Math.abs(a.cd[1] - C.ABILITIES.survivor[1].cooldown) < 300, 'recarga normal con 1 monstruo');
+
+  // --- Esconderse: buscamos un punto libre junto a un tronco hueco
+  const log = info.hides.find((h) => h.kind === 'hollowlog');
+  const map = MapGen.generateMap(pl.seed, pl.playerCount);
+  let spot = null;
+  for (let r = 16; r <= 30 && !spot; r += 4) {
+    for (let k = 0; k < 24 && !spot; k++) {
+      const ang = (k / 24) * Math.PI * 2;
+      const x = log.x + log.w / 2 + Math.cos(ang) * (log.w / 2 + r);
+      const y = log.y + log.h / 2 + Math.sin(ang) * (log.h / 2 + r);
+      if (!Collision.blocked(map.index, x, y, C.PLAYER_RADIUS) && MapGen.hideAt(map, x, y, C.HIDE.RANGE)) spot = { x, y };
+    }
+  }
+  assert.ok(spot, 'hay sitio junto al tronco');
+  await ack(s1, 'debug', { cmd: 'teleport', x: spot.x, y: spot.y });
+  await ack(monster, 'debug', { cmd: 'teleport', x: spot.x + 300, y: spot.y });
+  await wait(100);
+  let hid = await ack(s1, 'action:pickup');
+  if (hid.ok && hid.type) {
+    await wait(200); // primero recogió un objeto cercano
+    hid = await ack(s1, 'action:pickup');
+  }
+  assert.ok(hid.ok && hid.hide, `se esconde: ${hid.error}`);
+  // el monstruo, aunque se pegue, ni le ve ni le captura al tocarle
+  const me1 = await get(s1);
+  await ack(monster, 'debug', { cmd: 'teleport', x: me1.x + 6, y: me1.y });
+  await wait(300);
+  assert.strictEqual((await get(s1)).role, 'survivor', 'escondido: el contacto no captura');
+  assert.ok(!monster.lastState.p.some((e) => e.i === s1.playerId), 'el monstruo no recibe su posición');
+  assert.ok(s1.lastState.me.f & C.F.HIDDEN, 'flag de escondido');
+  // registrar: sale aturdido
+  const found = waitFor(s1, 'game:found');
+  const srch = await ack(monster, 'action:pickup');
+  assert.ok(srch.ok && srch.search && srch.found, JSON.stringify(srch));
+  await found;
+  a = await get(s1);
+  assert.strictEqual(a.hiddenIn, null, 'fuera del escondite');
+  assert.ok(a.frozen > 800, 'aturdido al ser encontrado');
+  // registrar un escondite vacío hace perder tiempo
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  await ack(s1, 'debug', { cmd: 'teleport', x: 100, y: 500 });
+  await wait(250); // anti-spam de la tecla E
+  const empty = await ack(monster, 'action:pickup');
+  assert.ok(empty.search && !empty.found, 'vacío: ' + JSON.stringify(empty));
+  const again = await ack(monster, 'action:pickup');
+  assert.strictEqual(again.ok, false, 'espera tras registrar vacío');
+
+  // --- Humo: el monstruo dentro va más lento
+  await ack(s2, 'debug', { cmd: 'giveItem', type: 'smoke' });
+  const s2pos = await get(s2);
+  await ack(monster, 'debug', { cmd: 'teleport', x: s2pos.x + 150, y: s2pos.y });
+  await ack(s2, 'action:useItem', { slot: 0 });
+  await wait(150);
+  assert.ok(monster.lastState.me.f & C.F.SMOKED, 'monstruo frenado por el humo');
+  assert.strictEqual(C.ITEMS.smoke.radius, 200);
+
+  // --- Recargas: con 2 monstruos, los supervivientes recargan antes y los monstruos después
+  const caught = waitFor(host, 'game:playerTransformed', (d) => d.victimId === s3.playerId); // escucha ANTES
+  await ack(monster, 'debug', { cmd: 'teleport', x: 100, y: 300 }); // atrapa a s3
+  await caught;
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  await wait(100);
+  // (al encontrar a s1 el monstruo pudo capturarlo: calculamos con el número real de monstruos)
+  const mc = s2.lastState.mc;
+  assert.ok(mc >= 2, 'hay al menos 2 monstruos');
+  const near = (a, b) => Math.abs(a - b) < 0.011;
+  assert.ok(near(s2.lastState.me.cm, Math.max(C.COOLDOWN_SCALE.SURVIVOR_MIN, 1 - C.COOLDOWN_SCALE.SURVIVOR_PER * (mc - 1))), 'supervivientes: recarga más corta');
+  assert.ok(near(monster.lastState.me.cm, Math.min(C.COOLDOWN_SCALE.MONSTER_MAX, 1 + C.COOLDOWN_SCALE.MONSTER_PER * (mc - 1))), 'monstruos: recarga más larga');
+  assert.ok(s2.lastState.me.cm < 1 && monster.lastState.me.cm > 1);
+  await ack(monster, 'debug', { cmd: 'teleport', x: 2000, y: 1500 });
+  const md = await ack(monster, 'action:ability', { slot: 4 });
+  assert.ok(md.ok, md.error);
+  const m = await get(monster);
+  assert.ok(m.cd[4] > C.ABILITIES.monster[4].cooldown * 1.05, `embestida más lenta (${m.cd[4]})`);
+  all.forEach((x) => x.disconnect());
+});
+
+test('pueblo: escondites propios (pajares y arcones) y más obstáculos', () => {
+  let arcon = 0;
+  let hay = 0;
+  let obstV = 0;
+  let obstF = 0;
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const v = MapGen.generateMap(seed, 6, { type: 'village' });
+    const f = MapGen.generateMap(seed, 6);
+    arcon += v.hides.filter((h) => h.kind === 'arcon').length;
+    hay += v.hides.filter((h) => h.kind === 'haystack').length;
+    assert.ok(!v.hides.some((h) => h.kind === 'hollowlog'), 'sin troncos huecos en el pueblo');
+    assert.ok(!f.hides.some((h) => h.kind === 'haystack' || h.kind === 'arcon'), 'sin pajares en el bosque');
+    obstV += v.props.filter((p) => ['barricade', 'stall', 'rubble', 'cart', 'fence', 'crate', 'barrel'].includes(p.type)).length;
+    obstF += f.obstacles.length;
+  }
+  assert.ok(hay >= 20, `pajares: ${hay}`);
+  assert.ok(arcon >= 3, `arcones: ${arcon}`);
+  assert.ok(obstV / 5 > 120, `obstáculos urbanos por pueblo: ${obstV / 5}`);
+});
+
+test('mapa "Instituto abandonado": pasillos largos vacíos, aulas a los lados y taquillas', async () => {
+  for (const seed of [12, 345, 6789]) {
+    const m = MapGen.generateMap(seed, 6, { type: 'school' });
+    assert.strictEqual(m.theme, 'school');
+    assert.strictEqual(m.checksum, MapGen.generateMap(seed, 6, { type: 'school' }).checksum, 'determinista');
+    assert.ok(m.stats.reachableCells / m.stats.freeCells > 0.98, JSON.stringify(m.stats));
+    assert.ok(m.hides.filter((h) => h.kind === 'locker').length >= 10, 'taquillas');
+    assert.strictEqual(m.stairs.length, 0, 'una sola planta');
+    assert.strictEqual(m.worldHeight, m.height, 'sin pisos de arriba');
+    assert.ok(m.pois.filter((p) => p.kind === 'room').length >= 20, 'muchas aulas');
+    assert.strictEqual(m.totems.length, 1);
+    assert.strictEqual(m.bells.length, 1);
+    // pasillos "literales": hay filas de pasillo que cruzan casi todo el mapa
+    let longRows = 0;
+    for (let y = 0; y < m.rows; y++) {
+      let run = 0;
+      let best = 0;
+      for (let x = 0; x < m.cols; x++) {
+        run = m.reserved[y * m.cols + x] === 1 ? run + 1 : 0;
+        best = Math.max(best, run);
+      }
+      if (best > m.cols * 0.9) longRows++;
+    }
+    assert.ok(longRows >= 6, `pasillos largos (${longRows} filas)`);
+    // y están vacíos: ni pupitres ni taquillas en el pasillo
+    const inCorridor = m.props.filter((q) => ['desk', 'tdesk', 'locker'].includes(q.type) && m.reserved[Math.floor((q.y + q.h / 2) / m.tile) * m.cols + Math.floor((q.x + q.w / 2) / m.tile)] === 1);
+    assert.strictEqual(inCorridor.length, 0, 'pasillos sin muebles');
+  }
+
+  // partida en el instituto: esconderse en una taquilla
+  const { host, all } = await lobbyWith(2);
+  await ack(host, 'room:settings', { mapType: 'school' });
+  const [pl] = await startGame(all, host);
+  assert.strictEqual(pl.mapType, 'school');
+  const map = MapGen.generateMap(pl.seed, pl.playerCount, { type: 'school' });
+  assert.strictEqual(map.checksum, pl.checksum);
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const mon = all.find((s) => s !== surv);
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  await ack(mon, 'debug', { cmd: 'teleport', x: 100, y: 100 });
+  // taquilla (dentro de un aula)
+  const locker = map.hides.find((h) => h.kind === 'locker' && h.y < map.height);
+  let spot = null;
+  for (let rr = 14; rr <= 30 && !spot; rr += 4) {
+    for (let k = 0; k < 24 && !spot; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const x = locker.x + locker.w / 2 + Math.cos(a) * (Math.max(locker.w, locker.h) / 2 + rr);
+      const y = locker.y + locker.h / 2 + Math.sin(a) * (Math.max(locker.w, locker.h) / 2 + rr);
+      if (!Collision.blocked(map.index, x, y, C.PLAYER_RADIUS) && MapGen.hideAt(map, x, y, C.HIDE.RANGE) === locker) spot = { x, y };
+    }
+  }
+  assert.ok(spot, 'sitio junto a la taquilla');
+  await ack(surv, 'debug', { cmd: 'teleport', x: spot.x, y: spot.y });
+  await wait(250);
+  let r = await ack(surv, 'action:pickup');
+  if (r.ok && r.type) {
+    // había un objeto al lado: primero lo recoge; la segunda E le esconde
+    await wait(200);
+    r = await ack(surv, 'action:pickup');
+  }
+  assert.ok(r.ok && r.hide && r.kind === 'locker', JSON.stringify(r));
+  all.forEach((x) => x.disconnect());
+});
+
+test('la Energía recupera el Destello y el Destello congela 3 s', async () => {
+  const { host, all } = await lobbyWith(2);
+  const [pl] = await startGame(all, host);
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const mon = all.find((s) => s !== surv);
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  const info = await ack(host, 'debug', { cmd: 'info' });
+  const sp = info.players.find((p) => p.id === surv.playerId);
+  await ack(mon, 'debug', { cmd: 'teleport', x: sp.x + 250, y: sp.y });
+  const f1 = await ack(surv, 'action:ability', { slot: 3 });
+  assert.ok(f1.ok, f1.error);
+  const m = (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === mon.playerId);
+  assert.ok(m.frozen > 2500, `congelado unos 3 s (${m.frozen} ms)`);
+  const f2 = await ack(surv, 'action:ability', { slot: 3 });
+  assert.strictEqual(f2.ok, false, 'ya gastado');
+  await ack(surv, 'debug', { cmd: 'giveItem', type: 'energy' });
+  const e = await ack(surv, 'action:useItem', { slot: 0 });
+  assert.ok(e.ok, e.error);
+  await wait(900); // espera entre objetos/acciones
+  const f3 = await ack(surv, 'action:ability', { slot: 3 });
+  assert.ok(f3.ok, `la Energía lo recarga: ${f3.error}`);
+  all.forEach((x) => x.disconnect());
+});

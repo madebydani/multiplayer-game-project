@@ -1,0 +1,4 @@
+{
+  "_info": "Pon aquí imágenes reales para sustituir sprites generados. Clave = nombre de la textura (ver client/js/art/textures.js), valor = ruta. Ejemplo: \"canopy0\": \"assets/environment/canopy0.png\"",
+  "images": {}
+}

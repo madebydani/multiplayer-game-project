@@ -1,0 +1,136 @@
+# Diario de desarrollo – HUNTED
+
+### 2026-11-24 — Fase 1: versión completa jugable (servidor + cliente)
+- **Objetivo**: construir desde cero HUNTED (multijugador por salas, infección, mapa procedural, objetos, habilidades, HUD, móvil). Ver `PROMPT_EVIDENCE.md`.
+- **Herramienta**: Claude Code (aplicación de escritorio), modelo Claude Opus 5.5 (`claude-opus-5-5`), según la información de la sesión.
+- **Entorno**: Node.js no estaba instalado; con permiso del usuario se instaló Node 26.13.1 LTS con winget y se ejecutó `npm install` (express 4.22, socket.io 4.8, phaser 3.90).
+- **Hecho**: código compartido (`shared/`), servidor autoritativo (`server/`), cliente Phaser + HTML (`client/`), pruebas (`tests/`), README.
+- **Pruebas automáticas** (`npm test`): 12/12 superadas. En la primera ejecución falló 1 por un problema del propio test (el anti-spam de recogida saltaba al pulsar E dos veces seguidas); se bajó el anti-spam de 250 a 150 ms y se añadió una espera al test.
+- **Pruebas en navegador** (navegador integrado de Claude, dos pestañas en el mismo PC): menú, crear sala, unirse por enlace, iniciar, movimiento con teclado (la predicción coincidía con el servidor), sincronización entre pestañas, captura real persiguiendo, pantalla final, "Jugar otra partida", aviso de girar el móvil, partida en horizontal 812×375 con joystick y botón táctil de Sprint.
+- **Problemas encontrados y arreglados**:
+  - Phaser fallaba con "Framebuffer status: Incomplete Attachment" al cargar con el panel del navegador oculto (ventana 0×0). Ahora el juego espera a que la ventana tenga tamaño y comprueba WebGL antes de usarlo (si falla, usa Canvas). Con el panel visible funcionó en WebGL.
+  - En móvil horizontal los botones táctiles quedaban encima del joystick (CSS): corregido.
+  - El joystick no reaccionaba a punteros sintéticos porque `setPointerCapture` lanzaba un error: se protegió con try/catch.
+  - La pantalla final no salía en una pestaña en segundo plano (usaba el reloj de Phaser, que se pausa): ahora usa `setTimeout`.
+  - Textos: "1 capturas" → "1 captura"; "DISTRACCIÓN" no cabía en el botón → "SEÑUELO".
+- **Sin probar todavía**: varios dispositivos reales en la red local, móviles reales (Android/iOS), 3–6 jugadores en navegador (el servidor sí se probó con 4 clientes automáticos), el sonido (no se puede escuchar desde la herramienta), la revisión visual de humo, radar y señuelo en navegador (su lógica de servidor sí está cubierta por los tests).
+
+### 2026-11-27 — Primera partida con compañeros en la red local + corrección de la pantalla final
+- **Contexto**: el usuario jugó con compañeros conectados a la misma red (servidor en su PC, dirección de su red local). Partida de 3 jugadores terminada con victoria de los monstruos (captura de pantalla aportada por el usuario).
+- **Problema detectado por el usuario**: los supervivientes capturados veían "VICTORIA" porque la victoria se calculaba con el equipo final (monstruo).
+- **Decisión del usuario**: un superviviente capturado debe ver "DERROTA".
+- **Cambio**: `client/js/ui/Screens.js` calcula la victoria con el papel inicial (`initialRole`) y añade "Te transformaron (por X)". README actualizado.
+- **Prueba**: pantalla final comprobada en el navegador con 4 resultados simulados: capturado y ganan los monstruos → DERROTA ("Te transformaron (Tejón28)"); monstruo inicial y ganan los monstruos → VICTORIA; superviviente vivo y ganan los supervivientes → VICTORIA; capturado y ganan los supervivientes → DERROTA. Pendiente confirmarlo en una partida real con compañeros.
+
+### 2026-11-27 — Casas en las que se puede entrar + mansión de dos pisos
+- **Petición del usuario** (resumen): casas en las que se pueda entrar, varias por mapa, con ventajas fijas; después, decoración interior "sin que esté petado" y una casa grande con pisos, decoración y ventajas fijas. También pidió sugerencias de ventajas para ambos equipos y mejoras.
+- **Hecho**:
+  - `shared/mapgen.js`: 2–3 casas (8×6 casillas, puertas en esquinas opuestas) y 1 mansión (12×9) con piso superior. El piso de arriba está fuera del bosque (debajo) y se llega por una escalera que teletransporta. Pocos muebles con colisión, pegados a la pared, y decoración sin colisión.
+  - Servidor: refugio (los monstruos de fuera no reciben tu posición), energía ×3, cofres fijos (normal y raro), escaleras con anti-rebote, Vigía (monstruos en el minimapa desde el piso de arriba).
+  - Cliente: texturas nuevas (suelo, paredes de troncos, tejado a cuatro aguas, muebles, escaleras), tejado transparente al entrar, cambio de cámara entre pisos, minimapa con Vigía.
+- **Fallos encontrados durante las pruebas**:
+  - Las dos puertas de las casas quedaban casi alineadas y se cruzaba en línea recta: se movieron a esquinas opuestas.
+  - Al cambiar el tamaño de la ventana, la capa de oscuridad dejaba de mostrar la luz del jugador: ahora se recrea al redimensionar (afectaba también a girar el móvil).
+  - Un test antiguo de movimiento fallaba al azar porque el jugador entraba en una casa (refugio): se adaptó.
+- **Pruebas**: `npm test` 14/14, dos veces seguidas. En el navegador (servidor en modo test, con teletransporte): interior de una casa, planta baja de la mansión, subir, piso de arriba con Refugio y Vigía en el HUD, monstruo marcado en el minimapa, y bajar.
+- **Sin probar**: entrar y subir andando con teclado o joystick en el navegador (el panel estaba oculto y el juego no avanzaba; el servidor sí está probado), y el equilibrio en partidas reales.
+
+### 2026-11-27 — Ventajas de los monstruos
+- **Petición del usuario**: implementar las ventajas de monstruos que Claude había sugerido ("Las de los monstruos").
+- **Hecho**:
+  - **Atrancar puerta** (E junto a una puerta, 5 s, recarga 20 s). Para ello, `shared/collision.js` admite obstáculos temporales (`index.dynamic`), que el cliente también aplica para que la predicción no atraviese la puerta.
+  - **Guarida**: Rastreo gratis para el monstruo inicial al entrar en la mansión (1 vez).
+  - **Olfato**: el refugio oculta 20 s seguidos; luego hay que salir 10 s. Los dos pisos de la mansión cuentan como un edificio, para que no se pueda reiniciar el contador subiendo y bajando.
+  - **Tótem del bosque**: en el centro del círculo de piedras (ahora hay siempre uno por mapa); recarga el Sprint (una vez cada 30 s).
+  - HUD: cuenta atrás del Refugio, aviso "¡Olfateado!", pista "E Atrancar la puerta" y avisos de Guarida y Tótem.
+- **Pruebas**: `npm test` 16/16, dos veces. El primer intento falló por un umbral mal puesto en el test nuevo (el superviviente ya llevaba unos 5 s en la casa); el comportamiento del juego era correcto. En el navegador (servidor de pruebas): la pista de E, el bloqueo de la puerta y los tablones visibles sobre la puerta. Los tablones quedaban tapados por el borde del tejado y se subieron de capa.
+- **Sin probar**: el equilibrio en partidas reales; jugarlo andando (el panel del navegador estaba oculto).
+
+### 2026-11-27 — Objetos de las casas por equipo y separación de la mansión
+- **Petición del usuario** (resumen): que los objetos de las casas reaparezcan; que en cada casa el superviviente vea un objeto y el monstruo otro distinto, con menos objetos de monstruo que de superviviente; la mansión ocupa mucho, pero el problema era que quedaba pegada a otras casetas. También pidió sugerencias de nuevas ventajas antes de implementarlas.
+- **Hecho**:
+  - Cada casa y la planta baja de la mansión tienen un punto de monstruo (`mchest`) junto a la puerta de abajo, con un objeto que solo ven los monstruos y que reaparece a los 35 s (el de superviviente, a los 20 s). El piso de arriba solo tiene cofre de superviviente.
+  - La mansión queda al menos a 720 px de cualquier otra construcción (antes 500). Comprobado en 600 mapas: todos completos.
+  - Nadie aparece al empezar dentro de un edificio (lo detectó un test que fallaba al azar).
+  - El cálculo de energía pasa a `Game.applyEnergy()` para poder probarlo sin depender del reloj.
+- **Pruebas**: `npm test` 17/17 en 4 ejecuciones seguidas, después de corregir 3 tests que fallaban al azar.
+- **Pendiente**: el usuario debe elegir qué ventajas nuevas se implementan (propuesta en la conversación).
+
+### 2026-11-27 — Botiquín, Silbato, Campanario y Aullido
+- **Petición del usuario**: implementar la recomendación de Claude entre las ventajas propuestas: Botiquín, Silbato y Campanario para los supervivientes, y Aullido para los monstruos (más ventajas para supervivientes que para monstruos, como pidió).
+- **Hecho**: tercera habilidad de un solo uso por partida (tecla R y botón táctil): Silbato o Aullido según el equipo. El Botiquín es un objeto pasivo que solo sale en el cofre raro de la mansión. El Campanario se coloca junto a la última hoguera, en un hueco libre buscado sin azar para no romper el determinismo del mapa. Nuevo flag `SLOW` que usan tanto el servidor como la predicción del cliente.
+- **Problemas**: al editar con la shell se rompieron varias plantillas de texto de JavaScript (`${...}`) y se corrigieron a mano. Dos tests fallaron por expectativas desactualizadas (el cofre raro ya puede dar Botiquín; el monstruo seguía aturdido al aullar).
+- **Pruebas**: `npm test` 18/18 en tres ejecuciones seguidas. En el navegador (servidor de pruebas): la R lanza el Aullido, el campanario se ve junto a la hoguera y, al tocarlo el superviviente, el monstruo recibe el aviso y el efecto de lentitud.
+- **Sin probar en el navegador**: el aspecto visual del rescate con Botiquín y del Silbato (la lógica del servidor sí está cubierta por los tests). Equilibrio pendiente de partidas reales: los monstruos transformados también tienen su Aullido, lo que puede hacerlo fuerte al final.
+
+### 2026-11-27 — Refuerzo del monstruo tras jugar con compañeros
+- **Problema detectado jugando** (palabras del usuario, resumidas): el monstruo estaba "súper limitado" y el superviviente podía "torearle"; no conseguían pillarse. Pidió más perks y más objetos para el monstruo, y que el monstruo que muerde un señuelo quede aturdido unos 2 s.
+- **Decisión**: subir los valores base además de añadir perks, porque el problema de fondo era de velocidad y alcance.
+- **Hecho**: velocidad 170→182, alcance de captura 32→38 px, Sprint del monstruo 2,5 s/9 s → 3 s/7 s; Embestida (F, flag `DASH`); Sed de sangre; Frenesí (flag `FRENZY`); Rastro (huellas que solo reciben los monstruos); Cepo (objeto, invisible para supervivientes); 50 % de objetos sueltos de monstruo; objeto de monstruo de las casas a 25 s; señuelo mordido = 2 s de aturdimiento.
+- **Pruebas**: `npm test` 19/19, dos veces. Hubo que actualizar tests que tenían los valores antiguos escritos (velocidad máxima, 35 s). En el navegador (servidor de pruebas): el botón F está oculto para los supervivientes, el monstruo recibe las huellas y la Embestida activa su efecto y su recarga.
+- **Pendiente**: comprobar el equilibrio en una partida real; reiniciar el servidor principal cuando no haya nadie jugando.
+
+### 2026-11-27 — Segundo mapa: Pueblo en ruinas
+- **Petición del usuario**: un mapa de un pueblo destruido, de noche, con casas destruidas sin techo, que se pueda seleccionar; le dio a Claude libertad creativa.
+- **Decisiones de Claude**: calles empedradas en cuadrícula, plaza con fuente y braseros, ruinas de ladrillo con brechas (sin techo: no son refugio, pero dan cobertura), un único edificio intacto (el Ayuntamiento, que reutiliza la mansión de dos pisos), tótem en un cráter lejano, campanario en la plaza, árboles quemados, carros, vallas, brasas que suben y una noche más oscura con tono azul.
+- **Hecho**: rama `village` en `shared/mapgen.js`; selector de mapa en la sala (`room:settings {mapType}`, solo el anfitrión); `game:started` incluye `mapType`; texturas y render nuevos; el fondo del menú alterna entre los dos mapas.
+- **Fallos encontrados y arreglados**:
+  - Vallas y barriles del patio que caían dentro de la ruina y tapaban los objetos.
+  - Árboles o escombros justo delante de una brecha que la bloqueaban. Ahora se reserva una zona libre delante de cada puerta (también en el bosque).
+  - El Frenesí se activaba al empezar en partidas de 2 jugadores (ya había "1 superviviente"); ahora solo cuenta así con 3 o más.
+- **Pruebas**: generador validado con 600 pueblos y 300 bosques (todo alcanzable, ningún objeto tapado); `npm test` 20/20; en el navegador se eligió el pueblo con el selector, empezó la partida y se revisaron las ruinas, las calles y la plaza de noche.
+- **Pendiente**: jugarlo en grupo para ver si las calles rectas favorecen demasiado a uno de los dos equipos.
+
+### 2026-11-27 — Escondites, recargas según el número de monstruos, humo y pueblo más denso
+- **Petición del usuario** (resumen): cuantos más monstruos, que suban las recargas de las habilidades de los monstruos y mejoren las de los supervivientes; humo más grande y que frene al monstruo; escondites en los dos mapas (un armario, por ejemplo) que el monstruo tenga que revisar o descubrir con una habilidad, adaptados a cada mapa; el pueblo tenía "demasiada movilidad". Dio libertad creativa.
+- **Interpretación (dicha al usuario)**: "sube la de los supervivientes" se ha entendido como mejorarles las recargas (más cortas).
+- **Hecho**: `Game.cooldownMult()` (+12 %/-10 % por monstruo extra, con límites); humo de radio 200 y flag `SMOKED` (monstruo al 70 %); escondites (`map.hides`): troncos huecos y armarios en el bosque, pajares, arcones y el armario del Ayuntamiento en el pueblo; la tecla E sirve para esconderse, salir o registrar; el escondido no se envía a los monstruos ni se le captura por contacto. Pueblo: barricadas, escombros también en la calle, puestos de mercado y patios más llenos (unos 450 obstáculos de media, antes unos 335).
+- **Problemas**:
+  - En el generador: escombros u objetos que tapaban brechas por dentro, y un caso en que el relleno de zonas alcanzables empezaba en un trozo de calle encerrado por una barricada. Ahora se elige la zona conectada más grande. Validado con 1200 mapas.
+  - Tests intermitentes por reglas nuevas (la E ahora esconde; encontrar a alguien al lado del monstruo acaba en captura) y por una condición de carrera en un test antiguo de capturas. Se corrigieron los tests.
+- **Pruebas**: `npm test` 22/22 en 4 ejecuciones seguidas. En el navegador: el pueblo con barricadas, puestos y pajares; en el bosque, esconderse en un tronco hueco (la pista de E y la transparencia funcionan).
+- **Pendiente**: equilibrio en partida real (la duración máxima del escondite y el aturdimiento al ser encontrado).
+
+### 2026-12-01 — Bots, Teletransporte, Destello, Manada y escondite por dentro
+- **Petición del usuario** (resumen): un objeto de teletransporte aleatorio para el superviviente; quitar el Aullido y el Silbato por inútiles (el del superviviente debe congelar 1 s al monstruo); opción de rellenar con bots, con modos normal y experto; a mitad de partida, una habilidad del monstruo para multiplicarse por 3 durante 10 s; ver al superviviente dentro del pajar.
+- **Decisiones de Claude, explicadas al usuario**: el Destello congela a todos los monstruos y clones a menos de 500 px; la Manada ocupa la tecla R del monstruo (donde estaba el Aullido) y crea 2 clones que capturan para su dueño; los bots no hacen trampas de visibilidad.
+- **Hecho**: `server/game/Nav.js` (búsqueda de caminos por la rejilla) y `server/game/BotBrain.js` (comportamiento según nivel); `room:bots` y los selectores en la sala de espera; clones en el servidor y su dibujo en el cliente; objeto Teletransporte; al esconderse, el jugador se coloca dentro del escondite y al salir vuelve a su sitio; paja encima del jugador en el pajar.
+- **Ajuste por simulación**: el bot monstruo normal no capturaba a nadie en 60 s, ni siquiera a un humano quieto; se le subió la vista y la habilidad. Tras el ajuste: normal, 2 capturas en unos 70 s; experto, partida ganada en 55 s.
+- **Pruebas**: `npm test` 23/23 en 3 ejecuciones seguidas (se corrigió otra condición de carrera en un test). En el navegador: sala con 3 bots expertos; partida en el pueblo; esconderse en un pajar y verse dentro.
+- **Errores propios durante la prueba**: se creó por error una sala en el servidor principal (pestaña equivocada) y se cerró enseguida.
+- **Pendiente**: jugar partidas reales contra bots y ajustar su dificultad si hace falta.
+
+### 2026-12-01 — Mapa "Instituto abandonado" y ajustes del Destello
+- **Petición del usuario**: que la Energía recargue la habilidad R del superviviente (la llamó "silbato", que ahora es el Destello) y que su aturdimiento dure 3 s; un mapa nuevo de un instituto abandonado con taquillas para esconderse, aulas, "más pasillero, rollo medio laberinto" y con pisos.
+- **Hecho**:
+  - Energía: `p.used.flash = false`. Destello: 3000 ms.
+  - Instituto: `planSchool()` (laberinto de pasillos sobre una rejilla de cruces + atajos, aulas entre pasillos con puertas), `rectsFromSolid()` para los muros, planta baja + primera planta (70 % del tamaño) unidas por 3 escaleras, taquillas como escondite, pupitres, pizarras, fluorescentes que parpadean, señales de salida, timbre (Campanario) y aula maldita (Tótem).
+  - `Nav.js` ahora tiene una rejilla por planta y sabe ir a la escalera adecuada (también sirve para la mansión y el Ayuntamiento).
+- **Fallos encontrados**:
+  - Las aulas caían en la rama del "círculo de piedras" y ponían un tótem en cada una (14-18 tótems); corregido.
+  - Los ids de clones ("c...") y señuelos ("d...") podían confundirse con ids de jugadores; el cliente ahora solo los crea si el servidor los ha anunciado.
+  - Tests intermitentes por objetos junto a los escondites; corregidos.
+- **Pruebas**: 400 institutos generados (todo alcanzable, escaleras válidas, unas 36 taquillas accesibles por mapa, 1 tótem, 1 timbre); `npm test` 25/25 en 3 ejecuciones seguidas. En el navegador: partida en el instituto con 2 bots expertos, vista general de la planta baja y de la primera planta tras subir por una escalera. Los papeles del suelo se veían como puntos blancos; se redujeron y se oscurecieron.
+- **Pendiente**: probar con gente si el laberinto es demasiado difícil para los supervivientes o para los monstruos.
+
+### 2026-12-01 — Teletransporte más frecuente
+- **Observación del usuario jugando**: el Teletransporte casi no aparecía.
+- **Cambio**: pasa de 1 de cada 8 a 3 de cada 10 objetos de superviviente (sueltos y cofres de casas) y entra también en el cofre raro de los pisos de arriba.
+- **Comprobación**: simulación de 200 partidas por mapa (4 jugadores): de unos 1-2 Teletransportes al empezar a unos 4 (bosque), 5 (pueblo) y 3 (instituto), más los que reaparecen. Se actualizó un test que no contaba con el Teletransporte en el cofre raro.
+
+### 2026-12-01 — Instituto rehecho: una planta, pasillos largos y aulas a los lados
+- **Petición del usuario**: quitar la planta de arriba ("el mapa se hace muy grande") y hacerlo "más pasillero, rollo pasillos literales sin nada, y que vayan saliendo aulas".
+- **Cambio**: `planSchool()` nuevo: pasillos horizontales de punta a punta cada 20 filas + 1-2 pasillos verticales por tramo; aulas a ambos lados de cada pasillo, una detrás de otra. Sin primera planta ni escaleras. Las taquillas pasan al fondo de las aulas para dejar los pasillos vacíos (decisión de Claude, explicada al usuario).
+- **Fallos encontrados**:
+  - Un bucle infinito al saltar un pasillo vertical: el aula siguiente volvía a "chocar" con el mismo pasillo. Corregida la condición.
+  - Pulsar E con el inventario lleno junto a un objeto y un escondite te escondía en lugar de avisar de que el inventario está lleno. Ahora solo te escondes si no hay objetos al alcance.
+- **Pruebas**: 400 institutos (todo alcanzable, unas 39 aulas y 25 taquillas de media, ningún mueble en los pasillos); `npm test` 25/25 en 3 ejecuciones seguidas; vista general en el navegador.
+
+### 2026-12-01 — Rendimiento ("va un poco lag")
+- **Medición antes de optimizar**: CPU del cliente unos 2-3 ms por fotograma (no era el cuello de botella en este PC); red unos 700 bytes por snapshot. **Causa real encontrada**: en Windows, `setInterval(33 ms)` se ejecuta cada ~47 ms (21 ticks/s en vez de 30): los inputs se acumulaban y se descartaban, y había tirones de corrección.
+- **Cambios**: bucle de paso fijo guiado por el tiempo real (30,0 ticks/s medidos); capa de oscuridad a media resolución; recorte de objetos fuera de la cámara (unos 650 de 2.550 dibujados en el bosque).
+- **Pruebas**: `npm test` 25/25 dos veces; en el navegador, el recorte no deja huecos al moverse la cámara.
+
+### 2026-12-04 — Subida a GitHub
+- **Petición del usuario**: sustituir el contenido del repositorio `madebydani/multiplayer-game-project` (otra versión anterior de HUNTED, 15 commits en la rama `claude/gracious-edison-cc1myn`) por el juego de esta carpeta, sobrescribiendo también el historial. Aclaró que solo se toca ese repositorio.
+- **Pendiente comentado por el usuario**: en el instituto, un almacén cerrado (hueco negro) queda raro y algunas salas pegadas no parecen de instituto.
