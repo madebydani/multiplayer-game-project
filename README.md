@@ -6,6 +6,18 @@ Videojuego multijugador online de **persecución e infección** para navegador (
 
 ---
 
+## Capturas
+
+| Menú principal | Sala de espera |
+|---|---|
+| ![Menú principal](docs/img/menu.png) | ![Sala de espera con bots](docs/img/sala.png) |
+
+| Partida (como monstruo) | Cómo jugar |
+|---|---|
+| ![Partida](docs/img/partida-2.png) | ![Pantalla Cómo jugar](docs/img/como-jugar.png) |
+
+---
+
 ## 1. Descripción del videojuego
 
 - De 2 a 6 jugadores por sala. Vista 2D cenital (*top-down*) de un bosque oscuro generado al azar en cada partida.
