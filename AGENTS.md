@@ -120,7 +120,7 @@ Solo un modo de inicio a la vez (ambos usan el puerto 3000).
 - **Identidad de los commits** (configurada solo en este repositorio): autor `madebydani <335598442+madebydani@users.noreply.github.com>` y línea `Co-authored-by: manelmolimanso-bit <264246164+manelmolimanso-bit@users.noreply.github.com>`. Sin líneas de coautoría de IA.
 - Etiqueta local `v1-referencia` → commit `a91ee8b` (V1 en GitHub). No está subida.
 - **Copia de la V1** para comparar la identidad visual (presentación): `C:\Users\Dreex\Documents\Codex\hunted-v1-referencia\` (idéntica byte a byte al commit `a91ee8b`) y el zip original en `C:\Users\Dreex\Documents\Codex\hunted-v1-original.zip`. **No se modifica.**
-- Capturas de la V1 en `docs/comparativa/v1/` (menú, sala, partida, cómo jugar). Las capturas equivalentes de la V11 irán en `docs/comparativa/v11/`.
+- **Comparativa visual (antes y después)** para la presentación: `docs/comparativa/v1/` (menú, sala, partida y cómo jugar de la V1) y `docs/comparativa/actual/` (menú, sala, partida en el bosque, instituto nuevo y vista general del instituto, 13-dic, 1280×720).
 
 ---
 
@@ -298,7 +298,7 @@ Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo,
 - **Arte** (`client/js/art/School.js`, reescrito): suelo exterior con la hierba y tierra del bosque, asfalto agrietado con hierbas y charcos, líneas de pista, rayuela, sigilo de tiza; tejados pintados por pabellón (pizarra con claraboyas, agujeros, espadaña y rótulo; bóveda de chapa oxidada; teja a cuatro aguas; cubierta plana con extractores; enfermería con cruz verde); suelos por zona (pasillo de terrazo, tarima, ajedrezado, pista de gimnasio, moqueta) con luz de luna por las ventanas; mobiliario y decoración pintados al doble de resolución. Lluvia, luciérnagas y niebla del bosque también en el recinto.
 - **Limpieza**: eliminado todo el código del campus (`planCampus`, portales, casos especiales en `Game.js`, `Nav.js`, `GameScene.js`, `LightScene.js`). Pisadas por superficie (madera, baldosa, asfalto, hierba, tierra), minimapa propio y troncos con la cara asomando también en el instituto.
 - **Pruebas**: `npm test` 65/65 (prueba del instituto reescrita). 600 institutos generados: alcanzable ≥ 99 %, cofres libres, todos los escondites usables, autobús siempre colocado. Bosque, pueblo e instituto de HUNTED 67 generan **exactamente** los mismos mapas que antes (checksums iguales). Revisión visual en el navegador (exterior, cinco pabellones, menú) y ~160 FPS. Bots: recorren el mapa y entran en los cinco pabellones.
-- **Pendiente**: partida real con personas; decidir si el aulario (refugio grande con 4 salidas) favorece demasiado a los supervivientes. No se ha hecho commit.
+- **Pendiente**: partida real con personas; decidir si el aulario (refugio grande con 4 salidas) favorece demasiado a los supervivientes. Commit `8ab7965`, subido a GitHub junto con las capturas de `docs/comparativa/actual/`.
 
 ### 2026-12-13 — Claude Code — Dependencias, git y referencia V1
 - **Petición**: instalar dependencias, usar el git existente (GitHub) y guardar la versión temprana para una presentación de comparación visual.
