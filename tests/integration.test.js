@@ -86,8 +86,94 @@ test('El secreto solo se activa con los ojos y conserva el reparto de HUNTED 67'
       assert.deepEqual(start.players.map(p=>p.monsterName),['Host','P1','Bot Lince','Bot Búho','Bot Zorro','Bot Tejón']);
     }
     assert.ok(starts.every(p=>p.mode==='67' && p.mapType==='school'));
+    const yard = MapGen.generateMap(starts[0].seed, starts[0].playerCount, { type: 'school' });
+    assert.ok(starts.every(p => p.checksum === yard.checksum && !p.ritual));
     assert.equal((await ack(host,'room:settings',{mode:'normal'})).ok,false);
   } finally { all.forEach(s=>s.disconnect()); }
+});
+
+function askSwap(client, room, targetId) {
+  const color = id => room.players.find(p => p.id === id)?.color;
+  return ack(client, 'room:swap', {
+    action: 'request', targetId, ownColor: color(client.playerId), targetColor: color(targetId),
+    mapType: room.settings.mapType, mode: room.settings.mode,
+  });
+}
+
+test('Intercambio privado: solo el destinatario acepta, se puede rechazar y cancelar', async () => {
+  const { host, guests: [a, b], all } = await lobbyWith(3);
+  try {
+    const room = await waitFor(host, 'room:update', r => r.players.length === 3, 2000, true);
+    const [original, other] = room.players;
+    const propose = async () => {
+      const request = waitFor(a, 'room:swap', s => s.status === 'pending');
+      assert.ok((await askSwap(host, room, a.playerId)).ok);
+      return (await request).id;
+    };
+    const respond = (socket, action, id) => ack(socket, 'room:swap', { action, id });
+    const first = await propose();
+    assert.ok(!(await respond(host, 'accept', first)).ok);
+    assert.ok(!(await respond(b, 'accept', first)).ok);
+    assert.ok(!(await askSwap(a, room, host.playerId)).ok);
+    const rejected = waitFor(host, 'room:swap', s => s.status === 'rejected');
+    assert.ok((await respond(a, 'reject', first)).ok);
+    await rejected;
+    assert.ok((await respond(host, 'cancel', await propose())).ok);
+    const last = await propose();
+    assert.ok(!(await respond(a, 'accept', first)).ok);
+    const changed = waitFor(b, 'room:update', r => r.players[0].color === other.color);
+    assert.ok((await respond(a, 'accept', last)).ok);
+    const updated = await changed;
+    assert.equal(updated.players[1].color, original.color);
+    assert.equal(updated.hostId, host.playerId);
+    assert.deepEqual(updated.players.map(p => p.name), ['Host', 'P1', 'P2']);
+    assert.ok(!b.events.some(e => e.ev === 'room:swap'));
+    assert.ok(!(await respond(a, 'accept', last)).ok);
+    const starts = await startGame(all, host);
+    for (const st of starts) assert.deepEqual(st.players.map(p => p.color), updated.players.map(p => p.color));
+    assert.ok(!(await askSwap(a, updated, host.playerId)).ok);
+  } finally { all.forEach(s => s.disconnect()); }
+});
+
+test('Intercambio con bot en 67: inmediato, conserva apodos y evita dos cambios sobre el mismo retrato', async () => {
+  const { host, guests: [guest], all } = await lobbyWith(2);
+  try {
+    unlock67(host);
+    const filled = waitFor(guest, 'room:update', r => r.players.length === 3 && r.settings.mode === '67');
+    await ack(host, 'room:bots', { count: 1, level: 'normal' });
+    const room = await filled;
+    const bot = room.players[2];
+    const pending = waitFor(guest, 'room:swap', s => s.status === 'pending');
+    assert.ok((await askSwap(host, room, guest.playerId)).ok);
+    const { id } = await pending;
+    const update = waitFor(host, 'room:update', r => r.players[1].color === bot.color);
+    assert.ok((await askSwap(guest, room, bot.id)).ok);
+    const changed = await update;
+    assert.ok(!(await askSwap(host, room, bot.id)).ok);
+    assert.ok(!(await ack(guest, 'room:swap', { action: 'accept', id })).ok);
+    assert.deepEqual(changed.players.map(p => p.name), ['Host (Elon Musk)', 'P1 (Mbappé)', 'Bot elXokas']);
+    const [st] = await startGame(all, host);
+    assert.deepEqual(st.players.map(p => p.name), changed.players.map(p => p.name));
+    assert.deepEqual(st.players.map(p => p.monsterName), ['Host', 'P1', 'Bot Lince']);
+  } finally { all.forEach(s => s.disconnect()); }
+});
+
+test('El cambio de mapa y la salida de un jugador invalidan las propuestas', async () => {
+  const { host, guests: [a, b], all } = await lobbyWith(3);
+  try {
+    const room = await waitFor(a, 'room:update', r => r.players.length === 3, 2000, true);
+    const pending = waitFor(b, 'room:swap', s => s.status === 'pending');
+    assert.ok((await askSwap(a, room, b.playerId)).ok);
+    const { id } = await pending;
+    const next = waitFor(a, 'room:update', r => r.settings.mapType === 'school');
+    await ack(host, 'room:settings', { mapType: 'school' });
+    assert.ok(!(await ack(b, 'room:swap', { action: 'accept', id })).ok);
+    assert.ok((await askSwap(a, await next, b.playerId)).ok);
+    const cancelled = waitFor(a, 'room:swap', s => s.status === 'cancelled');
+    b.disconnect();
+    await cancelled;
+    assert.ok(!(await askSwap(a, room, a.playerId)).ok);
+  } finally { all.forEach(s => s.disconnect()); }
 });
 
 test('mapa determinista y jugable', () => {
@@ -1128,10 +1214,13 @@ test('mapa "Instituto abandonado": recinto en el bosque, pabellones con tejado y
       assert.strictEqual(m.totems.length, 1);
       assert.strictEqual(m.bells.length, 1);
       assert.deepEqual(MapGen.deserialize(MapGen.serialize(m), true).yard, m.yard);
-      const legacy = MapGen.generateMap(seed, n, { type: 'school', mode: '67' });
-      assert.ok(!legacy.yard, 'HUNTED 67 conserva su instituto de pasillos');
-      assert.ok(legacy.props.some((p) => p.type === 'swall'));
-      assert.notEqual(legacy.checksum, m.checksum);
+      const odd = MapGen.generateMap(seed, n, { type: 'school', mode: '67' });
+      assert.equal(odd.checksum, m.checksum, 'mismas colisiones en los dos modos');
+      assert.deepEqual(odd.yard, m.yard);
+      assert.deepEqual(odd.houses, m.houses);
+      assert.deepEqual(odd.hides, m.hides);
+      assert.deepEqual(odd.props, m.props);
+      assert.ok(!MapGen.deserialize(MapGen.serialize(odd), true).ritual);
     }
   }
 

@@ -197,7 +197,7 @@ En la sala de espera, el anfitrión elige el mapa (todos reciben la misma semill
 | **Bosque oscuro** | Caminos de tierra entre árboles, casas, mansión de dos pisos, cabañas, hogueras, ruinas y círculo de piedras. |
 | **Pueblo en ruinas** | Noche cerrada con tono azul de luna. Calles empedradas en cuadrícula, con **barricadas y escombros** que cortan el paso, y plaza central con fuente, braseros y **puestos de mercado**. **Casas destruidas sin techo**: muros de ladrillo con brechas por donde se entra, suelo quemado y escombros; algunas siguen ardiendo. **No son refugio** (no tienen techo), pero sus muros dan cobertura y algunas guardan objetos. El único edificio intacto es el **Ayuntamiento**, de dos pisos (equivale a la mansión). El Tótem está en el cráter más alejado de la plaza y el Campanario, en la plaza. Árboles quemados, carros volcados, vallas rotas y brasas que suben. |
 
-| **Instituto abandonado** | Un instituto abandonado que el bosque ha rodeado. Recinto vallado con huecos, dentro de un anillo de bosque, y **todo en un mismo plano**. Los pabellones tienen tejado y, al entrar, el tejado se aclara como en las casas del bosque: **aulario** (pasillo de punta a punta con aulas a los dos lados y cuatro salidas), **gimnasio**, **biblioteca** (las estanterías cortan la visión), **comedor** y **enfermería** (su cofre es el raro: allí sale el Botiquín). Fuera hay una pista con una **hoguera de pupitres**, un patio con farolas, árboles en alcorques, un **autobús escolar oxidado** y la **campana** (Campanario), y el **círculo de pupitres** con el Tótem. **Taquillas** dentro de los pabellones y **troncos huecos** en el bosque. En HUNTED 67 se conserva el instituto antiguo de pasillos. |
+| **Instituto abandonado** | Un instituto abandonado que el bosque ha rodeado. Recinto vallado con huecos, dentro de un anillo de bosque, y **todo en un mismo plano**. Los pabellones tienen tejado y, al entrar, el tejado se aclara como en las casas del bosque: **aulario** (pasillo de punta a punta con aulas a los dos lados y cuatro salidas), **gimnasio**, **biblioteca** (las estanterías cortan la visión), **comedor** y **enfermería** (su cofre es el raro: allí sale el Botiquín). Fuera hay una pista con una **hoguera de pupitres**, un patio con farolas, árboles en alcorques, un **autobús escolar oxidado** y la **campana** (Campanario), y el **círculo de pupitres** con el Tótem. **Taquillas** dentro de los pabellones y **troncos huecos** en el bosque. En HUNTED 67 el plano es el mismo, con las texturas del bosque de 67, tejados de teja y pizarra y el número 67 dibujado junto al Tótem. El autobús no activa el Ritual en este modo. |
 
 Detalle técnico del instituto: `planYard()` fija la composición (aulario en el centro; gimnasio, pista y biblioteca al norte; comedor, patio y enfermería al sur; arboleda al oeste; círculo ritual al este) con pequeñas variaciones por semilla. Los pabellones son edificios `wing` con zonas interiores (`rooms`) y puertas exteriores que el monstruo puede atrancar. Las taquillas solo se pueden usar desde su propia sala. El arte está en `client/js/art/School.js`. Validado con 600 institutos generados: todo alcanzable, cofres libres y escondites usables.
 
@@ -227,7 +227,7 @@ Cada mapa tiene **2 casas** (3 en mapas de 4–6 jugadores) y **1 mansión de do
 
 ### Ritual (objetivo del bosque y del instituto)
 
-Sobrevivir hasta el final sigue dando la victoria, pero en el **bosque** y en el **instituto** los supervivientes también pueden **ganar al momento completando el Ritual**. El pueblo y HUNTED 67 no lo tienen.
+Sobrevivir hasta el final sigue dando la victoria, pero en el **bosque** y en el **instituto** los supervivientes también pueden **ganar al momento completando el Ritual**. El pueblo y el instituto de HUNTED 67 no lo tienen. En el bosque también está activo en HUNTED 67.
 
 | Mapa | Reliquias | Altar | Al completarlo |
 |---|---|---|---|
@@ -326,6 +326,8 @@ Detalle técnico: el piso de arriba está dibujado fuera del bosque (debajo del 
 | `room:leave` | – | Abandona la sala |
 | `room:settings` | `{durationMin}` | Solo anfitrión |
 | `room:bots` | `{count, level}` | Solo anfitrión: rellenar con bots (normal / experto) |
+| `room:swap` | `{action: 'request', targetId, ownColor, targetColor, mapType, mode}` | Pedir intercambio en la sala de espera. Con un bot se aplica al momento. El servidor comprueba que los personajes siguen siendo los elegidos. |
+| `room:swap` | `{action, id}` | El destinatario puede aceptar (`accept`) o rechazar (`reject`). El solicitante puede cancelar (`cancel`). La petición caduca a los 30 s. |
 | `game:start` | – | Solo anfitrión y con ≥ 2 jugadores (los bots cuentan) |
 | `input` | `[seq, dx, dy]` | Dirección normalizada, ~30 por segundo **solo mientras te mueves** |
 | `action:ability` | `{slot: 1\|2}` | Usar habilidad |
@@ -339,6 +341,7 @@ Detalle técnico: el piso de arriba está dibujado fuera del bosque (debajo del 
 |---|---|
 | `hello` | Identificador único del jugador |
 | `room:update` | Estado de la sala (jugadores, anfitrión, ajustes) |
+| `room:swap` | Solo para los implicados. `{id, from, to, status}` con estado `pending`, `accepted`, `rejected`, `cancelled` o `expired`. Al cambiar los personajes se envía `room:update` a toda la sala. |
 | `room:hostChanged`, `room:playerLeft` | Cambios en la sala |
 | `game:started` | Semilla del mapa, checksum, roles, posiciones iniciales y objetos |
 | `state` | Snapshot (15/s) **personalizado** para cada jugador |

@@ -24,6 +24,7 @@ import { Interpolation } from '../systems/Interpolation.js';
 import { buildWorld, DEPTH } from '../systems/WorldRenderer.js';
 import { PlayerView } from '../entities/PlayerView.js';
 import { textureDataURL } from '../art/textures.js';
+import { playCapture } from '../art/Capture.js';
 import { RitualView, RITUAL_TEXT } from '../systems/RitualView.js';
 
 const { C, MapGen, Collision } = window.HuntedShared;
@@ -56,6 +57,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   cleanup() {
+    Sound.setMapAmbience(null);
+    this.stopCapture?.();
+    this.stopCapture = null;
     this.unsubs.forEach((u) => u());
     this.unsubs = [];
     this.map = null;
@@ -575,15 +579,24 @@ export class GameScene extends Phaser.Scene {
     const monster = d.monsterId ? this.roster.get(d.monsterId) : null;
     const dist = Phaser.Math.Distance.Between(this.meView.x, this.meView.y, d.x, d.y);
     const pan = (d.x - this.meView.x) / 500;
-    Sound.capture(dist, pan);
+    const caught = d.victimId === this.meId;
+    const hunter = d.monsterId === this.meId;
+    const cinematic = victim && (caught || hunter) && d.reason !== 'monster_left' &&
+      !Settings.get('reducedMotion') && !document.hidden;
+    if (cinematic) {
+      this.stopCapture?.();
+      this.stopCapture = playCapture(this.actorTheme, Math.max(0, C.COLORS.indexOf(victim.color)), hunter && d.survivorsLeft > 0);
+      if (this.secret67) Sound.oddStrike();
+      else Sound.clawStrike();
+    } else Sound.capture(dist, pan);
     this.burst(d.x, d.y, [0xff3d64, 0xb44dff, 0xffffff], 36);
     if (!Settings.get('reducedMotion') && dist < 500) this.cameras.main.shake(260, 0.008 * (1 - dist / 500));
 
-    if (d.victimId === this.meId) {
+    if (caught) {
       this.setMyRole('monster');
-      Sound.transformed();
+      if (!cinematic) Sound.transformed();
       store.hud.showBanner('¡TE HAN ATRAPADO!<small>Ahora eres un MONSTRUO. Caza a los que quedan.</small>', 'mon', 3500);
-    } else if (d.monsterId === this.meId) {
+    } else if (hunter) {
       store.hud.showBanner(`¡CAPTURA!<small>${victim ? victim.name : 'Un superviviente'} se une a los monstruos</small>`, 'mon', 2000);
     }
     if (d.reason === 'monster_left') store.hud.feed(`${victim ? victim.name : '?'} se convierte en monstruo (el anterior abandonó)`);
@@ -698,6 +711,7 @@ export class GameScene extends Phaser.Scene {
   onEnded(summary) {
     if (this.ended) return;
     this.ended = true;
+    Sound.setMapAmbience(null);
     Input.setEnabled(false);
     this.prediction.enabled = false;
     store.inGame = false;
@@ -909,6 +923,7 @@ export class GameScene extends Phaser.Scene {
   updateFoliage(x, y) {
     // tejado de la casa en la que estás: casi transparente para ver el interior
     const inHouse = MapGen.houseAt(this.map, x, y);
+    if (!this.ended) Sound.setMapAmbience(this.map.theme, inHouse >= 0);
     this.world.roofs.forEach((r, i) => {
       if (!r) return; // el piso superior no tiene tejado
       const target = i === inHouse ? .12 : 1;

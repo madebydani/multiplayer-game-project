@@ -1,4 +1,5 @@
 import { paintYardGround, prepareSchool, schoolBuilding, yardProp, yardWall } from '../art/School.js';
+import { oddIndoor } from '../art/School67.js';
 import { prepareForest } from '../art/Forest.js';
 import { weather } from './Weather.js';
 import { schoolWall } from '../art/Structure.js';
@@ -48,8 +49,8 @@ export function buildWorld(scene, map) {
   const school = map.theme === 'school';
 
   const forest = map.theme === 'forest' && !scene.secret67;
-  const yard = !!map.yard && !scene.secret67; // instituto del modo normal
-  const grove = forest || yard;
+  const yard = !!map.yard;
+  const grove = forest || (yard && !scene.secret67);
   if (grove) prepareForest(scene);
   if (yard) prepareSchool(scene);
   const art = key => grove && scene.textures.exists('grove_' + key) ? 'grove_' + key : key;
@@ -122,8 +123,9 @@ export function buildWorld(scene, map) {
   });
   const INDOOR_DEPTH = { rug: 0.55, rug_big: 0.55, candle: 0.8, scorch: 0.52 };
   (map.indoor || []).forEach((d) => {
-    const img = scene.add.image(d.x, d.y, d.type).setRotation(d.rot).setDepth(DEPTH.DECOR + (INDOOR_DEPTH[d.type] || 0.65));
-    if (d.type.startsWith('sch_')) img.setScale(0.5); // el instituto pinta sus piezas al doble de resolución
+    const key = (yard && scene.secret67 && oddIndoor[d.type]) || d.type;
+    const img = scene.add.image(d.x, d.y, key).setRotation(d.rot).setDepth(DEPTH.DECOR + (INDOOR_DEPTH[d.type] || 0.65));
+    if (key.startsWith('sch_')) img.setScale(0.5); // el instituto pinta sus piezas al doble de resolución
     if (d.type === 'candle' || d.type === 'lamp') img.setBlendMode(Phaser.BlendModes.ADD);
     if (d.type === 'candle') img.setDepth(DEPTH.STRUCT + 0.5);
   });
@@ -180,7 +182,7 @@ export function buildWorld(scene, map) {
         scene.add.image(p.x, p.y, art(p.type)).setDisplaySize(p.r * 2.4, p.r * 2.4).setRotation(p.type === 'well' ? 0 : rot).setDepth(DEPTH.STRUCT);
         break;
       case 'campfire': {
-        scene.add.image(p.x, p.y, p.school && yard ? 'sch_pyre' : 'campfire').setDisplaySize(p.r * 3.3, p.r * 3.3).setDepth(DEPTH.STRUCT);
+        scene.add.image(p.x, p.y, p.school && grove ? 'sch_pyre' : 'campfire').setDisplaySize(p.r * 3.3, p.r * 3.3).setDepth(DEPTH.STRUCT);
         const flame = scene.add.image(p.x, p.y, 'flame').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.FX).setScale(1.3);
         flames.push(flame);
         break;
@@ -203,7 +205,7 @@ export function buildWorld(scene, map) {
         const rotBy = { down: 0, up: Math.PI, right: -Math.PI / 2, left: Math.PI / 2 }[p.dir] || 0;
         const vertical = p.h > p.w;
         scene.add
-          .image(p.x + p.w / 2, p.y + p.h / 2, yard ? 'sch_locker' + ((p.x + p.y) % 3 === 0 ? 1 : 0) : 'locker')
+          .image(p.x + p.w / 2, p.y + p.h / 2, grove ? 'sch_locker' + ((p.x + p.y) % 3 === 0 ? 1 : 0) : 'locker')
           .setDisplaySize(vertical ? p.h : p.w, vertical ? p.w : p.h)
           .setRotation(rotBy)
           .setDepth(DEPTH.STRUCT + 0.2);

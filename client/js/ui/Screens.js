@@ -18,12 +18,27 @@ const fmtTime = (ms) => {
 };
 const CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.5-10-4.5 4-3-7-3 7-4.5-4z"/></svg>';
 const RANDOM_NAMES = ['Zorro', 'Búho', 'Lince', 'Ciervo', 'Cuervo', 'Tejón', 'Liebre', 'Halcón'];
+const SWAP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h17l-5-5M21 16H4l5 5"/></svg>';
+
+function swapControls(player, proposal) {
+  const name = esc(player.name);
+  const button = (action, text, label) =>
+    `<button type="button" class="swap-button" data-swap="${action}" data-peer="${esc(player.id)}" aria-label="${label}" title="${label}">${text}</button>`;
+  if (!proposal) {
+    const label = player.isBot ? 'Cambiar personaje con ' : 'Pedir cambio de personaje a ';
+    return button('request', SWAP_ICON + '<span>' + (player.isBot ? 'Cambiar' : 'Pedir cambio') + '</span>', label + name);
+  }
+  if (proposal.from === Net.playerId) return button('cancel', 'Cancelar', 'Cancelar petición a ' + name);
+  return button('accept', 'Aceptar', 'Aceptar cambio con ' + name) +
+    button('reject', 'Rechazar', 'Rechazar cambio con ' + name);
+}
 
 export class Screens {
   constructor() {
     this.current = 'screen-menu';
     this.history = [];
     this.busy = false;
+    this.swaps = new Map(); // propuestas propias, indexadas por el otro jugador
 
     // nombre guardado
     const nameInput = $('input-name');
@@ -52,6 +67,26 @@ export class Screens {
       this.action(btn.dataset.action);
     });
 
+    $('lobby-players').addEventListener('click', async (e) => {
+      const button = e.target.closest('[data-swap]');
+      if (!button || button.disabled || !store.room) return;
+      const { swap: action, peer } = button.dataset;
+      const { players, settings } = store.room;
+      const me = players.find(p => p.id === Net.playerId);
+      const other = players.find(p => p.id === peer);
+      if (!me || !other) return;
+      Sound.unlock();
+      Sound.click();
+      button.disabled = true;
+      const data = action === 'request' ? {
+        action, targetId: peer, targetColor: other.color, ownColor: me.color,
+        mode: settings.mode, mapType: settings.mapType,
+      } : { action, id: this.swaps.get(peer)?.id };
+      const r = await Net.request('room:swap', data);
+      button.disabled = false;
+      if (!r.ok && this.current === 'screen-lobby') this.toast(r.error, 'err');
+    });
+
     // ajustes
     const vol = $('set-volume');
     vol.value = Settings.get('volume');
@@ -69,6 +104,7 @@ export class Screens {
       });
     };
     bindToggle('set-menu-music', 'menuMusic');
+    bindToggle('set-map-ambience', 'mapAmbience');
     bindToggle('set-reduced', 'reducedMotion');
     bindToggle('set-labels', 'bigLabels');
     bindToggle('set-touch', 'forceTouch');
@@ -106,6 +142,7 @@ export class Screens {
       status.className = 'conn-status ok';
     });
     Net.on('disconnect', () => {
+      this.swaps.clear();
       status.textContent = 'Sin conexión: reintentando…';
       status.className = 'conn-status err';
       if (store.room) {
@@ -121,8 +158,25 @@ export class Screens {
 
     // eventos de sala
     Net.on('room:update', (room) => {
+      if (room.code !== store.room?.code || room.state !== 'lobby') this.swaps.clear();
       store.room = room;
       if (this.current === 'screen-lobby') this.renderLobby();
+    });
+    Net.on('room:swap', (swap) => {
+      const sent = swap.from === Net.playerId;
+      const peer = sent ? swap.to : swap.from;
+      const player = store.room?.players.find(p => p.id === peer);
+      if (!player) return;
+      if (swap.status === 'pending') this.swaps.set(peer, swap);
+      else this.swaps.delete(peer);
+      if (this.current !== 'screen-lobby') return;
+      if (swap.status === 'accepted') {
+        this.toast('Personaje cambiado con ' + player.name + '.', 'ok', 1800);
+        return; // room:update trae los retratos nuevos
+      }
+      if (swap.status === 'rejected' && sent) this.toast(player.name + ' ha rechazado el cambio.');
+      if (swap.status === 'expired') this.toast('Ha caducado la petición de cambio con ' + player.name + '.');
+      this.renderLobby();
     });
     Net.on('room:hostChanged', (d) => {
       this.toast(d.hostId === Net.playerId ? 'Ahora eres el anfitrión de la sala.' : `${d.name} es el nuevo anfitrión.`);
@@ -206,6 +260,7 @@ export class Screens {
       case 'leave':
       case 'to-menu':
         await Net.request('room:leave', {});
+        this.swaps.clear();
         store.room = null;
         this.history = [];
         if (this.onLeave) this.onLeave();
@@ -255,14 +310,20 @@ export class Screens {
       if (p.isBot) badges.push(`<span class="badge badge-bot">BOT · ${esc((C.BOT_LEVELS[p.level] || {}).name || '')}</span>`);
       const index = Math.max(0, C.COLORS.indexOf(p.color));
       const skin = secret ? '' : ' <small class="skin-name">' + esc(cast[theme][index][0]) + '</small>';
-      return `<li><span class="dot" style="background:${esc(p.color)}"><img alt="" src="${secret ? `assets/skins/v8/surv${index}_down_i0.png` : portrait(theme,index)}"></span><span class="pname${secret ? ' with-character' : ''}">${esc(p.name)}${skin}</span>${badges.join('')}</li>`;
+      const controls = p.id === me || room.state !== 'lobby' ? '' : swapControls(p, this.swaps.get(p.id));
+      return `<li><span class="dot" style="background:${esc(p.color)}"><img alt="" src="${secret ? `assets/skins/v8/surv${index}_down_i0.png` : portrait(theme,index)}"></span><span class="pname${secret ? ' with-character' : ''}">${esc(p.name)}${skin}</span>${badges.join('')}${controls}</li>`;
     });
     for (let i = room.players.length; i < room.max; i++) items.push('<li class="empty"><span class="dot" style="background:#2a3a33"></span><span class="pname">Esperando jugador…</span></li>');
     $('lobby-players').innerHTML = items.join('');
 
     const missing = room.min - room.players.length;
     const miss = $('lobby-missing');
-    if (missing > 0) {
+    const incoming = room.players.filter(p => this.swaps.get(p.id)?.from === p.id);
+    if (incoming.length || this.swaps.size) {
+      miss.textContent = incoming.length > 1 ? 'Tienes varias peticiones de cambio de personaje.' :
+        incoming.length ? incoming[0].name + ' quiere intercambiar personaje contigo.' : 'Cambio solicitado. Esperando respuesta…';
+      miss.classList.remove('ready');
+    } else if (missing > 0) {
       miss.textContent = `Falta${missing > 1 ? 'n' : ''} ${missing} jugador${missing > 1 ? 'es' : ''} para comenzar (mínimo ${room.min}).`;
       miss.classList.remove('ready');
     } else {

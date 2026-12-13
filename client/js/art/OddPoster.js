@@ -1,3 +1,13 @@
+// La sala y el primer plano de captura comparten la misma máscara.
+export function usherMask(cut) {
+  const plum = '#180e2d', paper = '#fff6db', acid = '#dbff52';
+  cut(plum,'M-66 -15L-105 -120 -88 -185 -32 -218 44 -211 92 -142 66 -55 19 10 -30 16Z');
+  cut(paper,'M-56 -27L-92 -121 -75 -175 -31 -205 35 -196 79 -140 55 -66 12 -3 -20 2Z');
+  cut('#b7a8d7','M-31 -205L35 -196 79 -140 55 -66 12 -3 32 -78 32 -146Z');
+  cut(plum,'M-58 -189L-16 -96 -29 -69 12 -3 -15 -73 1 -97Z');
+  cut(acid,'M-43 -168L-8 -98 -22 -74 7 -14 -15 -73 1 -97Z');
+}
+
 // Cartel secreto. El astro y el ujier se dibujan en capas independientes.
 export function oddPoster() {
   const plum = '#180e2d', acid = '#dbff52', pink = '#ff4e97', paper = '#fff6db';
@@ -96,11 +106,7 @@ export function oddPoster() {
     usher.restore();
   }
   cut(pink,'M-21 20L0 6 22 20 9 44 14 125 0 155 -15 121 -9 44Z');
-  cut(plum,'M-66 -15L-105 -120 -88 -185 -32 -218 44 -211 92 -142 66 -55 19 10 -30 16Z');
-  cut(paper,'M-56 -27L-92 -121 -75 -175 -31 -205 35 -196 79 -140 55 -66 12 -3 -20 2Z');
-  cut('#b7a8d7','M-31 -205L35 -196 79 -140 55 -66 12 -3 32 -78 32 -146Z');
-  cut(plum,'M-58 -189L-16 -96 -29 -69 12 -3 -15 -73 1 -97Z');
-  cut(acid,'M-43 -168L-8 -98 -22 -74 7 -14 -15 -73 1 -97Z');
+  usherMask(cut);
   for(let i=0;i<33000;i++) {
     grain.fillStyle = i%2 ? '#ffebc41c' : '#11072532';
     grain.fillRect(random()*1200,random()*1000,random()*3+1,random()*3+1);

@@ -6,6 +6,7 @@ const LIMITS = {
   input: { rate: 45, burst: 60 }, // movimiento: ~30/s esperados
   action: { rate: 8, burst: 12 }, // habilidades, objetos
   room: { rate: 3, burst: 6 }, // crear/unirse/iniciar
+  swap: { rate: 1, burst: 4 }, // pedir intercambios sin bloquear las respuestas
   debug: { rate: 50, burst: 100 },
 };
 

@@ -5,6 +5,7 @@ const KEY = 'hunted.settings.v1';
 const DEFAULTS = {
   volume: 80,
   menuMusic: true,
+  mapAmbience: true,
   reducedMotion: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   bigLabels: false,
   forceTouch: false,

@@ -20,6 +20,7 @@ class Room {
     this.hostId = null;
     this.state = 'lobby'; // 'lobby' | 'playing'
     this.eyeStep = 0;
+    this.swaps = new Map(); // propuestas entre personas, solo en la sala de espera
     this.settings = { durationMin: C.DEFAULT_DURATION_MIN, mapType: 'forest', mode: 'normal', bots: 0, botLevel: 'normal' };
     this.game = null;
     this.lastResult = null;
@@ -76,6 +77,7 @@ class Room {
   removePlayer(playerId, socket) {
     const player = this.players.get(playerId);
     if (!player) return;
+    this.clearSwaps(playerId);
     this.players.delete(playerId);
     if (socket) socket.leave(this.channel);
     if (this.game) this.game.removePlayer(playerId);
@@ -118,6 +120,74 @@ class Room {
     return { ok: true };
   }
 
+  // Solo los dos implicados reciben la propuesta. El resto verá el resultado
+  // en room:update si el intercambio llega a realizarse.
+  notifySwap(swap, status) {
+    const { id, from, to } = swap;
+    for (const peer of [from, to]) {
+      if (!peer.isBot) this.io.to(peer.socketId).emit('room:swap', {
+        id, from: from.id, to: to.id, status,
+      });
+    }
+  }
+
+  closeSwap(swap, status) {
+    clearTimeout(swap.timer);
+    this.swaps.delete(swap.id);
+    this.notifySwap(swap, status);
+  }
+
+  clearSwaps(playerId) {
+    for (const s of this.swaps.values()) {
+      if (!playerId || s.from.id === playerId || s.to.id === playerId) this.closeSwap(s, 'cancelled');
+    }
+  }
+
+  exchange(swap) {
+    const { from, to } = swap;
+    this.closeSwap(swap, 'accepted');
+    // Las otras propuestas de ambos jugadores ya ofrecerían otro personaje.
+    this.clearSwaps(from.id);
+    this.clearSwaps(to.id);
+    [from.color, to.color] = [to.color, from.color];
+    this.broadcastUpdate();
+  }
+
+  swapCharacter(byId, data) {
+    const from = this.players.get(byId);
+    if (this.state !== 'lobby' || !from || from.isBot) return { error: 'Solo se puede cambiar en la sala de espera.' };
+    if (data?.action === 'request') {
+      const to = this.players.get(data.targetId);
+      if (!to || from === to) return { error: 'Jugador no válido.' };
+      // Si dos personas pulsan el mismo bot, la segunda no debe recibir
+      // un personaje diferente del que vio al pulsar.
+      if (data.ownColor !== from.color || data.targetColor !== to.color ||
+          data.mapType !== this.settings.mapType || data.mode !== this.settings.mode) {
+        return { error: 'El reparto ha cambiado. Vuelve a elegir.' };
+      }
+      for (const s of this.swaps.values()) {
+        if ((s.from === from && s.to === to) || (s.from === to && s.to === from)) {
+          return { error: 'Ya hay una petición pendiente entre vosotros.' };
+        }
+      }
+      const swap = { id: crypto.randomUUID(), from, to };
+      if (to.isBot) this.exchange(swap);
+      else {
+        this.swaps.set(swap.id, swap);
+        swap.timer = setTimeout(() => this.closeSwap(swap, 'expired'), 30000);
+        this.notifySwap(swap, 'pending');
+      }
+      return { ok: true };
+    }
+    const swap = this.swaps.get(data?.id);
+    if (!swap) return { error: 'La petición ya no está disponible.' };
+    if (data.action === 'cancel' && swap.from === from) this.closeSwap(swap, 'cancelled');
+    else if (data.action === 'accept' && swap.to === from) this.exchange(swap);
+    else if (data.action === 'reject' && swap.to === from) this.closeSwap(swap, 'rejected');
+    else return { error: 'Respuesta no válida.' };
+    return { ok: true };
+  }
+
   setDuration(byId, minutes) {
     if (byId !== this.hostId) return { error: 'Solo el anfitrión puede cambiar los ajustes.' };
     if (this.state !== 'lobby') return { error: 'La partida ya ha comenzado.' };
@@ -133,6 +203,7 @@ class Room {
     else if (eye === 1) this.eyeStep = this.eyeStep >= 6 ? this.eyeStep + 1 : 0;
     else return;
     if (this.eyeStep === 13) {
+      this.clearSwaps();
       this.settings.mode = '67';
       this.broadcastUpdate();
     }
@@ -142,6 +213,7 @@ class Room {
     if (byId !== this.hostId) return { error: 'Solo el anfitrión puede cambiar los ajustes.' };
     if (this.state !== 'lobby') return { error: 'La partida ya ha comenzado.' };
     if (!C.MAP_TYPES[type]) return { error: 'Mapa no válido.' };
+    if (this.settings.mapType !== type) this.clearSwaps();
     this.settings.mapType = type;
     this.broadcastUpdate();
     return { ok: true };
@@ -152,6 +224,7 @@ class Room {
     if (this.state !== 'lobby') return { error: 'La partida ya está en marcha.' };
     if (this.players.size < C.MIN_PLAYERS) return { error: `Se necesitan al menos ${C.MIN_PLAYERS} jugadores.` };
     this.eyeStep = 0;
+    this.clearSwaps();
     this.state = 'playing';
     const durationMs = opts.durationMs || this.settings.durationMin * 60 * 1000;
     this.game = new Game({
@@ -203,6 +276,7 @@ class Room {
   }
 
   destroy() {
+    this.clearSwaps();
     if (this.game) this.game.destroy();
     this.game = null;
   }

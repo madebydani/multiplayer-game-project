@@ -1,7 +1,8 @@
-// Instituto del modo normal: un recinto escolar abandonado que el bosque ha
+// Instituto de ambos modos: un recinto escolar abandonado que el bosque ha
 // rodeado. Usa el mismo lenguaje que Forest.js (tinta oscura, tres planos de
 // luz y acentos cálidos). Toda la geometría procede de mapgen (map.yard).
 import { forestGround } from './Forest.js';
+import { chalk67, oddFloor, oddFurniture, oddRoof, oddSurfaces, patina } from './School67.js';
 import { box, canvas, dot, fade, glow, leaf, path, seed, turn } from './NightArt.js';
 
 const ink = '#0a1725';
@@ -426,6 +427,10 @@ const SIZES = {
 
 /** Clave de la textura de una pieza (se crea la primera vez que se necesita). */
 function propTexture(scene, p) {
+  if (scene.secret67) {
+    const atlas = oddFurniture(p);
+    if (atlas && scene.textures.exists(atlas)) return atlas;
+  }
   const w = p.w || p.r * 2;
   const h = p.h || p.r * 2;
   const v = p.v || 0;
@@ -468,13 +473,20 @@ function propTexture(scene, p) {
 
 /** Dibuja una pieza 'sch' del mapa. */
 export function yardProp(scene, p, depth) {
-  const key = propTexture(scene, p);
+  let key = propTexture(scene, p);
   if (!key) return;
   const round = p.r !== undefined;
   const cx = round ? p.x : p.x + p.w / 2;
   const cy = round ? p.y : p.y + p.h / 2;
   const w = round ? (p.kind === 'flag' ? 30 : p.r * 2 + 2) : p.w;
   const h = round ? (p.kind === 'flag' ? 30 : p.r * 2 + 2) : p.h;
+  if (scene.secret67 && key.startsWith('sch_') && p.kind !== 'fence') {
+    const original = scene.textures.get(key).getSourceImage();
+    key = make(scene, key + '_67', w, h, (c) => {
+      c.drawImage(original, 0, 0, w, h);
+      patina(scene, c, w, h);
+    }, { cast: scene.textures.exists('cast_' + key), keep: false });
+  }
   const outdoor = { bus: 1, shed: 1, bin: 1, bench: 1, hoop: 1, lamp: 1, fountain: 1, ritual: 1 }[p.kind];
   if (p.kind !== 'fence' && p.kind !== 'flag') {
     scene.add.image(cx + 5, cy + 6, 'shadow').setDisplaySize(w * 1.35 + 8, h * 1.45 + 8).setDepth(3).setAlpha(outdoor ? 0.62 : 0.45);
@@ -600,7 +612,10 @@ export function yardWall(scene, p, depth) {
     const r = seed(len * 131 + (brick ? 7 : 3));
     box(c, ink, 0, 0, len, 16);
     if (brick) {
-      for (let x = 1, k = 0; x < len - 1; x += 14, k++) {
+      if (scene.secret67) {
+        const brickwork = scene.textures.get('brickwall').getSourceImage();
+        box(c, c.createPattern(brickwork, 'repeat'), 0, 0, len, 16);
+      } else for (let x = 1, k = 0; x < len - 1; x += 14, k++) {
         rbox(c, r() < 0.5 ? P.brick[2] : P.brick[3], x, 2 + (k % 2), Math.min(13, len - 1 - x), 6, 1);
         rbox(c, r() < 0.5 ? P.brick[1] : P.brick[2], x + 6 - (k % 2) * 6, 8, Math.min(13, len - 1 - x), 6, 1);
       }
@@ -789,14 +804,16 @@ function chimney(c, x, y) {
   box(c, P.bone[3], x + 2, y + 1, 36, 5);
 }
 
-function roofAulario(c, w, h, r, hs) {
-  gable(c, w, h, P.slate, r);
+function roofAulario(c, w, h, r, hs, atlas) {
+  if (!atlas) gable(c, w, h, P.slate, r);
   const ridge = h / 2;
-  for (let x = 90; x < w - 90; x += 150) {
+  if (!atlas) for (let x = 90; x < w - 90; x += 150) {
     for (const y of [ridge - 120, ridge + 70]) if (r() < 0.75) skylight(c, x + r() * 30, y, 54, 42);
   }
-  chimney(c, 60, ridge - 70);
-  chimney(c, w - 100, ridge + 28);
+  if (!atlas) {
+    chimney(c, 60, ridge - 70);
+    chimney(c, w - 100, ridge + 28);
+  }
   for (let k = 0; k < 3; k++) hole(c, r, 120 + r() * (w - 240), 50 + r() * (h - 100), 22 + r() * 18);
   mossy(c, r, 10, 10, w - 20, h - 20, Math.round(w / 6));
   // Espadaña con la campana sobre el vestíbulo
@@ -818,7 +835,7 @@ function roofAulario(c, w, h, r, hs) {
   c.font = '800 15px Georgia, serif';
   c.textAlign = 'center';
   c.fillStyle = '#2c4a7a';
-  c.fillText('INSTITUTO', cx, h - 19.5);
+  c.fillText(atlas ? 'INSTITUTO 67' : 'INSTITUTO', cx, h - 19.5);
   dot(c, '#7a3a2f66', cx + 40, h - 24, 9, 5);
 }
 
@@ -927,8 +944,8 @@ function roofFlat(c, w, h, r) {
   mossy(c, r, 12, 12, w - 24, h - 24, Math.round(w / 8));
 }
 
-function roofInfirmary(c, w, h, r) {
-  gable(c, w, h, P.clay, r);
+function roofInfirmary(c, w, h, r, atlas) {
+  if (!atlas) gable(c, w, h, P.clay, r);
   mossy(c, r, 10, 10, w - 20, h - 20, 26);
   const x = 40;
   const y = h / 2 + 30;
@@ -951,7 +968,10 @@ export function schoolBuilding(scene, hs, DEPTH) {
     box(c, '#0a1218', 0, 0, w, h);
     c.save();
     c.translate(-x, -y);
-    for (const room of hs.rooms) paintRoomFloor(c, room, r);
+    for (const room of hs.rooms) {
+      paintRoomFloor(c, room, r);
+      if (scene.secret67) oddFloor(scene, c, room);
+    }
     moonShafts(c, hs, r);
     c.restore();
   }, { keep: false, k: 1 });
@@ -976,11 +996,14 @@ export function schoolBuilding(scene, hs, DEPTH) {
   const rh = h + 20;
   const roof = make(scene, 'sch_roof_' + hs.type + '_' + hs.id + '_' + w + 'x' + h + '_' + x, rw, rh, (c) => {
     const r = seed(w * 127 + h * 61 + hs.id * 7 + x);
-    if (hs.type === 'aulario') roofAulario(c, rw, rh, r, { ...hs, x: x - 10 });
-    else if (hs.type === 'gym') roofGym(c, rw, rh, r);
-    else if (hs.type === 'library') roofLibrary(c, rw, rh, r);
-    else if (hs.type === 'canteen') roofFlat(c, rw, rh, r);
-    else roofInfirmary(c, rw, rh, r);
+    const atlas = scene.secret67 && hs.type !== 'gym' && oddRoof(scene, c, hs.type, rw, rh);
+    if (hs.type === 'aulario') roofAulario(c, rw, rh, r, { ...hs, x: x - 10 }, atlas);
+    else if (hs.type === 'gym') {
+      roofGym(c, rw, rh, r);
+      if (scene.secret67) patina(scene, c, rw, rh);
+    } else if (hs.type === 'infirmary') roofInfirmary(c, rw, rh, r, atlas);
+    else if (!atlas && hs.type === 'library') roofLibrary(c, rw, rh, r);
+    else if (!atlas && hs.type === 'canteen') roofFlat(c, rw, rh, r);
   }, { keep: false, k: 1 });
   return scene.add.image(x + w / 2, y + h / 2, roof).setDepth(DEPTH.CANOPY + 1);
 }
@@ -1055,8 +1078,9 @@ export function paintYardGround(scene, map) {
   prepareSchool(scene);
   const Y = map.yard;
   const { width, height } = map;
-  const [grass, dirt] = forestGround();
-  const { asphalt, concrete } = yardSurfaces();
+  const classic = scene.secret67 && scene.game.registry.get('materials')?.forest;
+  const [grass, dirt] = classic || forestGround();
+  const { asphalt, concrete } = scene.secret67 ? oddSurfaces(scene, yardSurfaces()) : yardSurfaces();
   const rnd = seed((map.seed ^ 0x5c4f3a) >>> 0 || 7);
   const cracks = [];
   for (const rect of Y.paved) {
@@ -1126,7 +1150,8 @@ export function paintYardGround(scene, map) {
           glow(c, R.x, R.y, R.r + 40, '#3a0d1a55');
           c.restore();
           for (const [x, y] of rim) for (let s = 0; s < 3; s++) leaf(c, x, y, -1.6 + (s - 1) * 0.6 + edge() * 0.4, 5 + s * 3, 1.8, s % 2 ? '#558546' : '#2f5a3f', ink);
-          chalkSigil(c, R.x, R.y);
+          if (scene.secret67) chalk67(c, R.x, R.y);
+          else chalkSigil(c, R.x, R.y);
         }
         // Caminos de hormigón entre las puertas
         for (const wk of Y.walks) {

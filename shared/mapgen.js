@@ -97,96 +97,9 @@
   }
 
   /**
-   * Planta del instituto en casillas: pasillos LARGOS y rectos que cruzan el
-   * edificio de lado a lado (vacíos, sin muebles), unidos por algunos pasillos
-   * verticales, y aulas a los dos lados de cada pasillo, una detrás de otra,
-   * cada una con su puerta.
-   */
-  function planSchool(rng, cols, rows) {
-    const solid = new Uint8Array(cols * rows).fill(1);
-    const corridor = new Uint8Array(cols * rows);
-    const carve = (x, y, isCorr) => {
-      if (x < 1 || y < 1 || x >= cols - 1 || y >= rows - 1) return;
-      const i = y * cols + x;
-      solid[i] = 0;
-      if (isCorr) corridor[i] = 1;
-    };
-    const DEPTH = 7; // fondo de un aula, en casillas
-    const SPACING = 2 * DEPTH + 6; // pasillo + aula + muro de fondo compartido + aula (= 20)
-    const xL = 2;
-    const xR = cols - 3;
-    // pasillos horizontales (3 casillas de ancho) de punta a punta
-    const hy = [];
-    for (let y = DEPTH + 4; y + 2 <= rows - 2; y += SPACING) hy.push(y);
-    hy.forEach((y) => {
-      for (let x = xL; x <= xR; x++) for (let o = -1; o <= 1; o++) carve(x, y + o, true);
-    });
-    // pasillos verticales que unen cada par de pasillos horizontales (1 o 2)
-    const verts = [];
-    for (let k = 0; k < hy.length - 1; k++) {
-      const n = rng.int(1, 2);
-      const used = [];
-      for (let j = 0; j < n; j++) {
-        let vx = rng.int(6, cols - 7);
-        for (let t = 0; t < 20 && used.some((u) => Math.abs(u - vx) < 16); t++) vx = rng.int(6, cols - 7);
-        used.push(vx);
-        for (let y = hy[k]; y <= hy[k + 1]; y++) for (let o = -1; o <= 1; o++) carve(vx + o, y, true);
-        verts.push({ x: vx, y0: hy[k], y1: hy[k + 1] });
-      }
-    }
-    // aulas a cada lado de cada pasillo horizontal
-    const rooms = [];
-    hy.forEach((cy) => {
-      for (const side of ['up', 'down']) {
-        const iy0 = side === 'up' ? cy - 2 - DEPTH : cy + 3; // interior (filas)
-        const iy1 = side === 'up' ? cy - 2 : cy + 3 + DEPTH; // exclusivo
-        if (iy0 < 2 || iy1 > rows - 2) continue;
-        let x = xL + 1;
-        while (x < xR - 6) {
-          let x1 = Math.min(x + rng.int(8, 11), xR - 1);
-          // si un pasillo vertical cruza esta franja, el aula termina antes (con su muro)
-          // choca si el aula [x, x1) o su muro derecho (x1) pisa el pasillo vertical o su muro (v.x-2 ... v.x+2)
-          const v = verts.find((q) => x <= q.x + 2 && x1 > q.x - 2 && !(q.y1 < iy0 || q.y0 > iy1));
-          if (v) {
-            if (v.x - 2 - x >= 6) x1 = v.x - 2;
-            else {
-              x = v.x + 3;
-              continue;
-            }
-          }
-          if (x1 - x < 6) break;
-          if (rng.chance(0.12)) {
-            x = x1 + 1; // almacén cerrado
-            continue;
-          }
-          for (let y = iy0; y < iy1; y++) for (let xx = x; xx < x1; xx++) carve(xx, y, false);
-          // puerta de 3 casillas hacia el pasillo
-          const dx = rng.int(x, x1 - 3);
-          const wy = side === 'up' ? iy1 : iy0 - 1;
-          for (let xx = dx; xx < dx + 3; xx++) carve(xx, wy, false);
-          rooms.push({
-            x0: x, y0: iy0, x1, y1: iy1, side,
-            doors: [{ side: side === 'up' ? 'bottom' : 'top', x: dx, y: wy, w: 3, h: 1 }],
-            cx: (x + x1) / 2, cy: (iy0 + iy1) / 2,
-          });
-          x = x1 + 1; // muro de 1 casilla entre aulas
-        }
-      }
-    });
-    // puntos de referencia en los pasillos (luces, timbre)
-    const junctions = [];
-    hy.forEach((y) => {
-      for (let x = xL + 4; x < xR - 2; x += 11) junctions.push({ x, y });
-    });
-    verts.forEach((v) => junctions.push({ x: v.x, y: Math.round((v.y0 + v.y1) / 2) }));
-    return { solid, corridor, rooms, junctions, hy, verts, cols, rows };
-  }
-
-  /**
-   * Instituto del modo normal: un recinto escolar abandonado que el bosque ha
-   * rodeado. Composición fija (como un nivel diseñado a mano) con variaciones
-   * por semilla. Todo en un único plano: los pabellones tienen tejado y se entra
-   * por sus puertas, igual que en las casas del bosque.
+   * Instituto de ambos modos. Un recinto escolar abandonado rodeado de bosque.
+   * Composición fija con variaciones por semilla. Todo en un único plano.
+   * Los pabellones tienen tejado y se entra por sus puertas.
    */
   function planYard(rng, cols, rows, big) {
     const M = 7; // anillo de bosque alrededor de la valla (casillas)
@@ -226,35 +139,14 @@
     return { compound: { x: x0, y: y0, w, h }, aul, gym, lib, din, inf, court, patio, ritual, grove, gates };
   }
 
-  /** Convierte las casillas macizas en pocos rectángulos (agrupando por filas y columnas). */
-  function rectsFromSolid(solid, cols, rows) {
-    const used = new Uint8Array(cols * rows);
-    const out = [];
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        const i = y * cols + x;
-        if (!solid[i] || used[i]) continue;
-        let w = 1;
-        while (x + w < cols && solid[i + w] && !used[i + w]) w++;
-        let h = 1;
-        grow: while (y + h < rows) {
-          for (let k = 0; k < w; k++) if (!solid[(y + h) * cols + x + k] || used[(y + h) * cols + x + k]) break grow;
-          h++;
-        }
-        for (let yy = 0; yy < h; yy++) for (let k = 0; k < w; k++) used[(y + yy) * cols + x + k] = 1;
-        out.push({ x, y, w, h });
-      }
-    }
-    return out;
-  }
 
   function generateMap(seed, playerCount, opts) {
     opts = opts || {};
     const rng = RNG.createRng(seed);
     const big = playerCount >= 4;
-    const isYard = opts.type === 'school' && opts.mode !== '67';
-    const cols = isYard ? (big ? 96 : 84) : big ? 100 : 80;
-    const rows = isYard ? (big ? 72 : 64) : big ? 75 : 60;
+    const school = opts.type === 'school';
+    const cols = school ? (big ? 96 : 84) : big ? 100 : 80;
+    const rows = school ? (big ? 72 : 64) : big ? 75 : 60;
     const W = cols * T;
     const H = rows * T;
 
@@ -263,30 +155,13 @@
     const ground = new Uint8Array(cols * rows);
     for (let i = 0; i < ground.length; i++) ground[i] = rng.int(0, 3);
 
-    // Tipo de mapa: 'forest' (bosque oscuro) o 'village' (pueblo en ruinas)
     const village = opts.type === 'village';
-    const school = opts.type === 'school';
-    const yard = isYard ? planYard(rng, cols, rows, big) : null; // instituto del modo normal
+    const yard = school ? planYard(rng, cols, rows, big) : null;
     const pois = [];
     const pathCells = [];
-    let schoolPlans = null;
 
     if (yard) {
       // el recinto, sus caminos y sus pabellones se construyen más abajo
-    } else if (school) {
-      // ---------- Instituto de HUNTED 67: pasillos largos y aulas ----------
-      const plan0 = planSchool(rng, cols, rows);
-      schoolPlans = { plan0 }; // una sola planta: todo pasillos y aulas
-      for (let i = 0; i < cols * rows; i++) {
-        if (plan0.corridor[i]) {
-          reserved[i] = 1;
-          pathCells.push(i);
-        } else if (plan0.solid[i]) reserved[i] = 3; // dentro de los muros
-      }
-      plan0.rooms.forEach((r) => pois.push({ x: Math.round(r.cx * T), y: Math.round(r.cy * T), kind: 'room', room: r }));
-      const mid = plan0.junctions.slice().sort((a, b) => (a.x - cols / 2) ** 2 + (a.y - rows / 2) ** 2 - ((b.x - cols / 2) ** 2 + (b.y - rows / 2) ** 2))[0];
-      pois.push({ x: mid.x * T + T / 2, y: mid.y * T + T / 2, kind: 'hall' });
-      pois.push({ x: 0, y: 0, kind: 'school' });
     } else if (village) {
       // ---------- Pueblo: calles en cuadrícula y manzanas ----------
       function markCell(cx, cy) {
@@ -448,7 +323,6 @@
     // ---------- 4. Claros ----------
     pois.forEach((p) => {
       if (p.kind === 'ruinblock' || p.kind === 'plaza') return; // el pueblo gestiona sus manzanas
-      if (p.kind === 'room' || p.kind === 'hall' || p.kind === 'school') return; // el instituto también
       const rr = p.kind === 'mansion' ? 10 : p.kind === 'house' ? 8 : p.kind === 'cabin' ? 6 : p.kind === 'camp' ? 5 : 4;
       const pcx = Math.floor(p.x / T);
       const pcy = Math.floor(p.y / T);
@@ -920,74 +794,8 @@
     }
 
     pois.forEach((p) => {
-      if (p.kind === 'room' || p.kind === 'hall') return; // aulas y cruces: los construye el bloque 'school'
-      if (p.kind === 'school') {
-        const { plan0 } = schoolPlans;
-        // muros
-        rectsFromSolid(plan0.solid, plan0.cols, plan0.rows).forEach((r) => {
-          const shape = { t: 'r', x: r.x * T, y: r.y * T, w: r.w * T, h: r.h * T };
-          addObstacle(shape, { type: 'swall', x: shape.x, y: shape.y, w: shape.w, h: shape.h, big: r.w >= 3 && r.h >= 3 });
-        });
-        // taquillas al fondo de algunas aulas: los pasillos quedan vacíos
-        const wantedL = big ? 30 : 20;
-        let nLockers = 0;
-        const order = rng.shuffle(plan0.rooms.slice());
-        for (const r of order) {
-          if (nLockers >= wantedL) break;
-          if (!rng.chance(0.6)) continue;
-          const rx = r.x0 * T;
-          const ry = r.y0 * T;
-          const rw = (r.x1 - r.x0) * T;
-          const rh = (r.y1 - r.y0) * T;
-          const k = rng.int(1, 2);
-          for (let j = 0; j < k && nLockers < wantedL; j++) {
-            const lx = Math.round(rx + rw * (k === 1 ? 0.75 : 0.2 + j * 0.6) - 15);
-            const back = r.side === 'up' ? { y: ry, dir: 'down' } : { y: ry + rh - 20, dir: 'up' };
-            const shape = { t: 'r', x: lx, y: back.y, w: 30, h: 20 };
-            addObstacle(shape, { type: 'locker', x: lx, y: back.y, w: 30, h: 20, dir: back.dir });
-            addHide('locker', shape);
-            nLockers++;
-          }
-        }
-        // aulas: pizarra en el fondo, mesa del profesor y pupitres
-        plan0.rooms.forEach((r) => {
-          const rx = r.x0 * T;
-          const ry = r.y0 * T;
-          const rw = (r.x1 - r.x0) * T;
-          const rh = (r.y1 - r.y0) * T;
-          const backTop = r.side === 'up';
-          indoor.push({ type: 'board', x: Math.round(rx + rw / 2), y: backTop ? ry + 10 : ry + rh - 10, rot: backTop ? 0 : Math.PI });
-          const nearDoor = (x, y) => r.doors.some((d) => (x - (d.x * T + (d.w * T) / 2)) ** 2 + (y - (d.y * T + (d.h * T) / 2)) ** 2 < 90 * 90);
-          const tx = Math.round(rx + rw / 2 - 32);
-          const ty = backTop ? ry + 40 : ry + rh - 70;
-          if (!nearDoor(tx + 32, ty + 15)) tryPlace({ t: 'r', x: tx, y: ty, w: 64, h: 30 }, { type: 'tdesk', x: tx, y: ty, w: 64, h: 30 }, 30);
-          for (let row = 0; row < 2; row++) {
-            for (let col = 0; col < 3; col++) {
-              if (rng.chance(0.25)) continue; // pupitres que faltan
-              const dx = Math.round(rx + rw * (0.2 + col * 0.3) - 22);
-              const fy = backTop ? 0.5 + row * 0.26 : 0.24 + row * 0.26;
-              const dy = Math.round(ry + rh * fy - 13);
-              if (nearDoor(dx + 22, dy + 13)) continue;
-              tryPlace({ t: 'r', x: dx, y: dy, w: 44, h: 26 }, { type: 'desk', x: dx, y: dy, w: 44, h: 26, v: rng.int(0, 2) }, 30);
-              if (rng.chance(0.7)) indoor.push({ type: 'chair', x: dx + 22, y: dy + (backTop ? 40 : -14), rot: rng.range(-0.4, 0.4) + (backTop ? 0 : Math.PI) });
-            }
-          }
-          for (let k = 0; k < 2; k++) indoor.push({ type: rng.pick(['paper', 'paper', 'book']), x: Math.round(rx + 20 + rng.next() * (rw - 40)), y: Math.round(ry + 30 + rng.next() * (rh - 50)), rot: rng.range(0, 6) });
-          if (rng.chance(0.3)) lights.push({ x: Math.round(rx + rw / 2), y: Math.round(ry + rh / 2), r: 170, kind: 'fluor' });
-        });
-        // fluorescentes a lo largo de los pasillos (algunos fundidos) y señales de salida
-        plan0.junctions.forEach((j) => {
-          const roll = rng.next();
-          if (roll < 0.55) lights.push({ x: j.x * T + 16, y: j.y * T + 16, r: 210, kind: 'fluor' });
-          else if (roll < 0.7) lights.push({ x: j.x * T + 16, y: j.y * T + 16, r: 90, kind: 'exit' });
-        });
-        // Tótem en el aula más alejada del centro (el "aula maldita")
-        const far = plan0.rooms.slice().sort((a, b) => (b.cx - cols / 2) ** 2 + (b.cy - rows / 2) ** 2 - ((a.cx - cols / 2) ** 2 + (a.cy - rows / 2) ** 2))[0];
-        if (far) {
-          totems.push({ x: Math.round(far.cx * T), y: Math.round(far.cy * T) });
-          lights.push({ x: Math.round(far.cx * T), y: Math.round(far.cy * T), r: 140, kind: 'totem' });
-        }
-      } else if (p.kind === 'house') {
+      if (yard) return; // el bloque del instituto ya ha construido sus puntos de interés
+      if (p.kind === 'house') {
         // Casa de 8x6 casillas con puertas en esquinas opuestas
         const w = 8 * T;
         const h = 6 * T;
@@ -1213,7 +1021,7 @@
       return best;
     }
     // En el pueblo hay pocos árboles y están quemados
-    const treeAttempts = school && !yard ? 0 : Math.floor(cols * rows * (village ? 0.4 : 0.9));
+    const treeAttempts = Math.floor(cols * rows * (village ? 0.4 : 0.9));
     for (let a = 0; a < treeAttempts; a++) {
       const x = Math.round(rng.range(30, W - 30));
       const y = Math.round(rng.range(30, H - 30));
@@ -1226,7 +1034,7 @@
       if (roll > 0.3 + groveDensity(x, y) * 0.7) continue;
       tryPlace({ t: 'c', x, y, r }, { type: 'tree', x, y, r, canopy: Math.round(r * 2.5 + extra), v, dead: village });
     }
-    const rockAttempts = yard ? (big ? 140 : 100) : school ? 0 : (big ? 260 : 180) * (village ? 3.5 : 1);
+    const rockAttempts = yard ? (big ? 140 : 100) : (big ? 260 : 180) * (village ? 3.5 : 1);
     for (let a = 0; a < rockAttempts; a++) {
       const x = Math.round(rng.range(30, W - 30));
       const y = Math.round(rng.range(30, H - 30));
@@ -1293,7 +1101,7 @@
 
     // ---------- Arbustos (sin colisión, sirven para esconderse) ----------
     const bushes = schoolBushes;
-    const bushCount = yard ? (big ? 80 : 60) : school ? 0 : Math.round((big ? 170 : 115) * (village ? 0.35 : 1));
+    const bushCount = yard ? (big ? 80 : 60) : Math.round((big ? 170 : 115) * (village ? 0.35 : 1));
     for (let a = 0; a < bushCount * 4 && bushes.length < bushCount; a++) {
       const x = Math.round(rng.range(40, W - 40));
       const y = Math.round(rng.range(40, H - 40));
@@ -1413,7 +1221,7 @@
 
     // Objetivo «Ritual» (bosque e instituto del modo normal). Usa su propia semilla:
     // no cambia nada de lo anterior ni el checksum.
-    if (!village && (!school || yard)) {
+    if (!village && !(school && opts.mode === '67')) {
       const ritual = generateRitual(seed, map);
       if (ritual) map.ritual = ritual;
     }
@@ -1551,14 +1359,6 @@
       const onPath = map.reserved[tile] === 1;
       if (Collision.blocked(map.index, x, y, 6)) continue;
       let type;
-      if (map.theme === 'school' && !map.yard) {
-        // instituto de HUNTED 67: papeles, cristales rotos, libros y algo de polvo
-        if (roll > 0.35 && roll < 0.95 && v !== 0) continue; // menos cosas por el suelo que en el bosque
-        if (onPath) type = roll < 0.5 ? 'paper' : roll < 0.75 ? 'glass' : 'pebble';
-        else type = roll < 0.5 ? 'paper' : roll < 0.7 ? 'book' : roll < 0.85 ? 'glass' : 'pebble';
-        decor.push({ type, x, y, v, s: 1, rot: Math.round(rng.range(0, 628)) / 100 });
-        continue;
-      }
       if (map.theme === 'village') {
         // pueblo: ceniza, ladrillos sueltos, tablones quemados y hierba seca
         if (onPath) type = roll < 0.5 ? 'pebble' : 'brick';
@@ -1589,7 +1389,6 @@
     }
     // Línea de árboles en el borde (marco visual del mapa)
     const border = [];
-    if (map.theme === 'school' && !map.yard) return { decor, moss: moss.slice(0, Math.floor(moss.length / 3)), border, fireflies: fireflies0(rng, W, H) };
     for (let x = -40; x < W + 40; x += 56) {
       border.push({ x: x + rng.int(-10, 10), y: rng.int(-30, 0), c: rng.int(44, 64), v: rng.int(0, 3) });
       border.push({ x: x + rng.int(-10, 10), y: H + rng.int(0, 30), c: rng.int(44, 64), v: rng.int(0, 3) });

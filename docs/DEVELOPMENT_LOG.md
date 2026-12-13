@@ -157,3 +157,33 @@
 - **Hecho**: Ritual con reliquias que despiertan por turnos y se llevan a un altar: muñecos de paja a la Gran Hoguera (bosque) y piezas al autobús (instituto). Quien carga va más lento y late para los monstruos; las reliquias caen al ser atrapado y los monstruos pueden profanarlas; completar el ritual da la victoria inmediata. Bots adaptados. Nueva economía de la embestida. Farolillo.
 - **Problema encontrado al simular**: los bots completaban el ritual en 33 s. Se resolvió con el despertar por turnos, entregas más largas y una entrega final que actúa como clímax.
 - **Pruebas**: `npm test` 67/67; simulaciones con bots; revisión visual en el navegador.
+
+### 2026-12-13 — Captura en primer plano (Codex)
+- El cliente reacciona al aviso de transformación del servidor con una escena de 1,51 s. El superviviente se gira, la máscara se acerca y un zarpazo deja el farolillo en el suelo. Se dibuja el mismo personaje que en la partida. El audio sigue el golpe y el rebote.
+- Pantalla completa para quien cae y viñeta para quien captura. Si era la última víctima ambos ven la escena completa antes del resultado. El modo 67 y la opción de reducir animaciones mantienen los avisos previos.
+- Probado en dos salas locales con bots y capturas provocadas desde el servidor de pruebas. 67/67 pruebas antes y después al repetir una espera agotada de un aviso de juego.
+
+### 2026-12-13 — Instituto de HUNTED 67 (Codex)
+- El generador de ambos institutos comparte el plano de Claude. El instituto 67 conserva la partida sin Ritual. Su decoración usa los mismos atlas que el bosque de 67, con acabados específicos en los cinco pabellones, el patio y la zona del Tótem.
+- Comprobadas 144 combinaciones de mapa, modo, tamaño y semilla frente al código anterior. El nuevo instituto 67 coincide con el normal sin Ritual. Los demás mapas conservan sus datos y decoración. El bosque de 67 ya generaba Ritual y no se ha cambiado.
+- Se comprobó la entrada en los cinco pabellones con una sala local de prueba y bots, la transparencia de los tejados, la carga de las texturas y su retirada al salir. 67/67 pruebas correctas. Queda probar con jugadores reales.
+
+### 2026-12-13 — Motivo musical de captura e intercambio en sala (Codex)
+- Música original por síntesis Web Audio. La frase de cinco notas deja espacio para el zarpazo y termina con el farolillo.
+- Botón de intercambio junto al resto de participantes en ambos modos. Los bots aceptan automáticamente. Las solicitudes entre personas son privadas y permiten aceptar, rechazar o cancelar durante 30 segundos. La sala recibe el reparto actualizado y se mantiene al comenzar la partida.
+- 67/67 pruebas antes y 70/70 después, incluidas las comprobaciones de permisos, cancelación y cambios simultáneos. Prueba en Brave con dos clientes y cuatro bots.
+
+### 2026-12-13 — Portada viva (Codex)
+- Respiración suave de hombros, cuello y máscara en un ciclo de 4,9 segundos. Se mantienen los parpadeos y el viento del bosque. La portada queda quieta al reducir animaciones.
+- Ambiente estéreo original de viento y hojas, sin llamadas de animales. Se activa al primer gesto en el menú principal. Se controla por separado en Ajustes y se desvanece al salir de la portada.
+- 70/70 pruebas. Comprobados en Brave la respiración, ojos, movimiento reducido, mezcla de audio y navegación.
+
+### 2026-12-13 — Ambiente de partida y respiración en la sala (Codex)
+- Corrección de la entrada anterior. Solo suenan viento y hojas mientras se juega, con distinta intensidad según el mapa y atenuación bajo techo. En el menú y la sala se mantiene la música.
+- La criatura de la sala respira al ritmo de la portada. Las garras se apoyan en el panel mientras se mueven hombros, cabeza, ojos y astas.
+- 70/70 pruebas antes y después. Verificados en Brave los tres mapas, la retirada del ambiente al terminar y el acceso a HUNTED 67 pulsando los ojos en movimiento.
+
+### 2026-12-13 — «Pase revocado» en HUNTED 67 (Codex)
+- Cinemática en primera persona con el Ujier de la Luna. Rasga la credencial del superviviente y aparecen las cifras del 67 con dos golpes musicales originales. Se adelantó el tirón para que se distingan las dos mitades antes del estallido.
+- El modo normal conserva «El último farol». Ambas escenas duran 1,51 s y se omiten con movimiento reducido. Se mantienen los tiempos de transformación y las reglas de captura.
+- 70/70 pruebas antes y después. En Brave se comprobaron los dos puntos de vista, la última captura y la retirada del lienzo entre capturas en una partida de prueba con cuatro bots. Pendiente la prueba entre dispositivos.

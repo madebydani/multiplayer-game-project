@@ -54,7 +54,7 @@ Nació como un juego *hyper-casual* de clase ("pilla-pilla con infección") y ha
 - **Refugios** (casas/mansión/ayuntamiento): ocultan 20 s seguidos (Olfato), energía ×3, cofres.
 - **Escondites**: troncos huecos y armarios (bosque), pajares y arcones (pueblo), taquillas y troncos huecos (instituto). Máx. 20 s, el monstruo debe registrarlos.
 - **Ventajas de monstruo**: Atrancar puerta, Guarida, Tótem (rellena embestidas), Sed de sangre, Frenesí, Rastro (huellas).
-- **Ritual** (objetivo, solo bosque e instituto del modo normal): reliquias que despiertan por turnos y se llevan al altar (muñecos de paja → Gran Hoguera; piezas → autobús). Completarlo da la victoria inmediata a los supervivientes. Detalles en README («Ritual») y en el registro (§12).
+- **Ritual** (objetivo en bosque e instituto normal, también activo en bosque 67 según el generador actual): reliquias que despiertan por turnos y se llevan al altar (muñecos de paja → Gran Hoguera; piezas → autobús). Completarlo da la victoria inmediata a los supervivientes. Detalles en README («Ritual») y en el registro (§12).
 - **Farolillo** en la cintura de los supervivientes (no en HUNTED 67).
 - **Campanario**: ralentiza a todos los monstruos 4 s (CD compartido 60 s).
 - **Recargas escaladas** según el número de monstruos (+12 %/monstruo para ellos, −10 % para supervivientes).
@@ -66,12 +66,12 @@ Nació como un juego *hyper-casual* de clase ("pilla-pilla con infección") y ha
 |---|---|
 | **Bosque oscuro** (`forest`) | **Referencia artística.** Ilustración propia (`art/Forest.js`, `art/ForestCast.js`), caminos, casas, mansión de 2 pisos, hogueras, círculo de piedras con tótem, troncos huecos con la cara del personaje asomando (`entities/LogPeek.js`), lluvia. |
 | **Pueblo en ruinas** (`village`) | Calles en cuadrícula, ruinas sin techo, ayuntamiento de 2 pisos, plaza con fuente y braseros. Usa sobre todo los **atlas V10** (`assets/ultra/`) y `textures.js`: **aún no tiene el tratamiento ilustrado del bosque → pendiente de rehacer.** |
-| **Instituto abandonado** (`school`) | **Rehecho desde cero el 13-dic (Claude Code), solo en modo Normal.** «El instituto que se tragó el bosque»: recinto escolar vallado rodeado por un anillo del mismo bosque, **todo en un único plano** (sin teletransportes). Pabellones con tejado propio que se desvanece al entrar, igual que las casas del bosque: **aulario** (pasillo de punta a punta, aulas a ambos lados, vestíbulo con la espadaña y el rótulo INSTITUTO, 4 salidas), **gimnasio**, **biblioteca** (estanterías que cortan la visión), **comedor** y **enfermería** (cofre raro → Botiquín). Fuera: pista con la **hoguera de pupitres**, patio con rayuela, farolas, alcorques, **autobús escolar oxidado** y campana (Campanario), arboleda con cobertizo de bicis y el **círculo de pupitres** con el Tótem sobre un sigilo de tiza de la cornamenta. Escondites: taquillas (solo usables desde su sala) y troncos huecos en el bosque exterior. Generador: `planYard()` + bloque `if (yard)` de `shared/mapgen.js`; arte: `client/js/art/School.js`. En **HUNTED 67** se mantiene el instituto antiguo de pasillos (`planSchool`). |
+| **Instituto abandonado** (`school`) | **Distribución de Claude Code del 13-dic en ambos modos.** «El instituto que se tragó el bosque»: recinto escolar vallado rodeado por un anillo del mismo bosque, **todo en un único plano** (sin teletransportes). Pabellones con tejado propio que se desvanece al entrar, igual que las casas del bosque: **aulario** (pasillo de punta a punta, aulas a ambos lados, vestíbulo con la espadaña y el rótulo INSTITUTO, 4 salidas), **gimnasio**, **biblioteca** (estanterías que cortan la visión), **comedor** y **enfermería** (cofre raro → Botiquín). Fuera: pista con la **hoguera de pupitres**, patio con rayuela, farolas, alcorques, **autobús escolar oxidado** y campana (Campanario), arboleda con cobertizo de bicis y el **círculo de pupitres** con el Tótem sobre un sigilo de tiza de la cornamenta. Escondites: taquillas (solo usables desde su sala) y troncos huecos en el bosque exterior. Generador: `planYard()` + bloque `if (yard)` de `shared/mapgen.js`; arte: `client/js/art/School.js`. En **HUNTED 67** se usa el mismo plano con el acabado clásico de `art/School67.js`, sin Ritual. |
 
 ### 1.4 HUNTED 67 (modo secreto)
 - Se activa **en la sala de espera, solo el anfitrión**: 6 toques en el **ojo izquierdo** del monstruo del cartel y luego 7 en el **derecho** (`Room.tapEye`, evento `room:eye`, `ui/Secret67.js`).
 - Al activarse, `room.settings.mode = '67'` para toda la sala (no se puede volver a normal en esa sala).
-- Cambia: cartel (`art/OddPoster.js`), monstruo "ujier de la luna" (`art/Usher.js`), personajes caricatura (`art/Retro.js` con los PNG V8, `art/Classic.js`), nombres `HUNTED_67_NAMES`, voz `assets/six-seven.wav`, instituto antiguo de pasillos.
+- Cambia: cartel (`art/OddPoster.js`), monstruo "ujier de la luna" (`art/Usher.js`), personajes caricatura (`art/Retro.js` con los PNG V8, `art/Classic.js`), nombres `HUNTED_67_NAMES`, voz `assets/six-seven.wav`, instituto con los atlas del bosque de 67 y el mismo trazado que en Normal.
 - **Debe permanecer separado** de la identidad principal. Cualquier comprobación de modo usa `mode === '67'` / `scene.secret67`.
 
 ---
@@ -134,7 +134,7 @@ hunted/
 │  ├─ constants.js    TODOS los valores de juego, flags de estado y C.getSpeed()
 │  ├─ rng.js          PRNG con semilla (mulberry32)
 │  ├─ collision.js    círculo vs. círculo/rectángulo, rejilla espacial, obstáculos dinámicos
-│  └─ mapgen.js       generador determinista: bosque, pueblo, instituto (planYard; 67: planSchool), decoración
+│  └─ mapgen.js       generador determinista: bosque, pueblo, instituto (planYard en ambos modos), decoración
 ├─ server/
 │  ├─ server.js / app.js          arranque, Express + Socket.IO (app.js también lo usan tests y Electron)
 │  ├─ network/socketHandlers.js   eventos de red, validación y rate-limit
@@ -153,10 +153,10 @@ hunted/
 │     ├─ systems/  Prediction, Interpolation, Input, WorldRenderer, SurfaceLight, Projection,
 │     │            Atmosphere, Weather, Resolution
 │     ├─ entities/ PlayerView, LogPeek
-│     ├─ art/      Title, Lobby (portada/sala), Forest, ForestCast, Cast, School, Structure, Terrain,
+│     ├─ art/      Title, Lobby (portada/sala), Capture, Capture67, Forest, ForestCast, Cast, School, School67, Structure, Terrain,
 │     │            Materials, NightArt (utilidades), textures (legado), Classic/Retro/Usher/OddPoster (67)
 │     ├─ ui/       Screens, Hud, Secret67
-│     └─ audio/    Sound, MenuMusic
+│     └─ audio/    Sound, MenuMusic, MapAmbience
 ├─ tests/            bots, sprint, pack, v6, v7, v8, integration (+ helpers)
 ├─ docs/             ASSET_LIST, DECISIONS, DEVELOPMENT_LOG, PROJECT_STATUS, PROMPT_EVIDENCE
 ├─ desktop-main.js, electron-builder.yml
@@ -290,11 +290,47 @@ Regla de tiempo: a partir del **miércoles 16** solo correcciones y documentaci�
 
 ## 11b. TRABAJO EN CURSO (léelo si retomas la tarea)
 
-> Mientras se trabaja en una tarea larga, aquí se anotan el diseño y el estado paso a paso, para que otro agente pueda continuar. Ahora mismo **no hay ninguna tarea a medias**.
+Sin tareas en curso. El último cambio terminado figura en la sección 12.
 
 ## 12. Registro de trabajo compartido
 
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
+
+### 2026-12-13 — Codex — Captura «Pase revocado» en HUNTED 67
+- Dreex pidió una escena de captura propia de 67. El Ujier acerca la máscara, agarra el pase del color de la víctima y lo parte con las garras. Aparecen el seis y el siete en dos golpes con confeti y música sintetizada original.
+- `art/Capture67.js` usa la máscara de `art/OddPoster.js`. `art/Capture.js` comparte el recorte, los 1510 ms y la limpieza entre escenas. `scenes/GameScene.js` selecciona la escena y `audio/Sound.js` aporta `oddStrike()`. La exclusión de 67 descrita en «El último farol» ya no se aplica. El modo normal conserva su escena. Sin cambios en el servidor.
+- 70/70 pruebas antes y después. Brave, partida de prueba con cuatro bots y capturas provocadas en el servidor local de pruebas. Confirmadas vista completa de la víctima, viñeta del cazador, última captura completa, movimiento reducido sin escena y retirada del lienzo. Vista previa grabada con audio. Queda por probar con personas en varios dispositivos.
+
+### 2026-12-13 — Codex — Ambiente solo en los mapas y respiración en la sala
+- Corrección de Dreex. El ambiente pertenece a las partidas y se retiró de la portada. `audio/MapAmbience.js` sintetiza viento y hojas en estéreo sin búhos. `GameScene.js` y `Sound.js` lo activan en ambos modos, a menor volumen en el pueblo y el instituto, atenuándolo bajo techo. Ajuste independiente «Sonido ambiente de los mapas» en `settings.js`, `Screens.js` e `index.html`.
+- `Lobby.js` comparte el ritmo de respiración de `Title.js`. Los hombros se elevan y la máscara y las astas los siguen. Las garras siguen ancladas y las zonas de pulsación de los ojos se desplazan con la máscara.
+- 70/70 pruebas antes y después. En Brave, menú y sala solo con música, los tres mapas con un único bucle ambiental y silencio del bucle al terminar. Comprobados el movimiento de la máscara y el secreto de los ojos en la sala.
+
+### 2026-12-13 — Codex — Ambiente de bosque en la portada (sustituido por la corrección anterior)
+- Dreex pidió ambiente de bosque sin búhos. Viento y roces de hojas sintetizados en estéreo en `audio/MenuMusic.js`, bucle de 19 s con extremos fundidos. Solo suena en la portada tras el primer gesto, por debajo de la música. Opción independiente en Ajustes. Integración en `audio/Sound.js`, `ui/Screens.js`, `settings.js` y `client/index.html`.
+- En Brave, nivel medio del bosque 11 dB por debajo de la música. Comprobados el encendido y apagado, vuelta de la sala y desbloqueo repetido sin duplicar sonidos. 70/70 pruebas antes y después.
+
+### 2026-12-13 — Codex — Respiración del monstruo de portada
+- En `client/js/art/Title.js` el monstruo inspira durante 1,65 s, suelta el aire durante 2,45 s y reposa 0,8 s. Los hombros suben 7 píxeles como máximo y la máscara y astas los siguen con 0,14 s de retardo. Los ojos permanecen en la máscara. Pájaros y base del manto fijos.
+- 70/70 pruebas antes y después. Verificado en Brave el recorrido de la máscara, el cierre y apertura de los ojos y la imagen fija con movimiento reducido.
+
+### 2026-12-13 — Codex — Música de captura e intercambio de personajes
+- Dreex pidió música para la cinemática y cambios de personaje con bots y personas. Motivo original en re menor en `client/js/audio/Sound.js` (`clawStrike`), sintetizado junto a los efectos y sujeto al volumen general, sin pistas externas.
+- En la sala normal y en 67 cualquier participante puede pedir un intercambio. Los bots aceptan al instante. Entre personas solo acepta o rechaza el destinatario. El remitente puede cancelar. Se intercambia únicamente `player.color`. Las peticiones se invalidan al cambiar el reparto de los implicados, el mapa o modo, al salir uno de los dos, al iniciar partida o a los 30 s.
+- Evento privado `room:swap` documentado en README §10. Servidor en `Room.js`, `socketHandlers.js` y `rateLimiter.js`. Interfaz en `Screens.js` y `lobby.css`.
+- `npm test` 67/67 antes y 70/70 después. Añadidas tres pruebas de integración. Probados dos clientes en Brave con cuatro bots, petición, rechazo, aceptación, cancelación y cambio automático a 1280×720, 812×375 y 360×740. Al probar en LAN se inició el servidor actualizado en el puerto 3001 porque 3000 tenía una sala activa. El puerto predeterminado del proyecto sigue siendo 3000.
+
+### 2026-12-13 — Codex — Instituto de HUNTED 67
+- Dreex pidió llevar el plano de Claude al instituto de 67 con los gráficos de su bosque. En `shared/mapgen.js`, los dos modos usan `planYard` y los mismos cinco pabellones, puertas, taquillas y colisiones. Retirado el generador de pasillos. El autobús en el instituto de 67 se mantiene sin Ritual.
+- `client/js/systems/WorldRenderer.js` separa la elección de texturas de la geometría. `client/js/art/School.js` y `School67.js` aprovechan los atlas clásicos para vegetación, suelos, mobiliario, paredes y cubiertas. Rótulo INSTITUTO 67 y tiza junto al Tótem. Las piezas sin equivalente reciben desgaste y sombras. Los tejados se aclaran como en Normal.
+- `npm test` 67/67 antes y después. Se amplió `tests/integration.test.js` para comprobar el trazado en los dos modos y el arranque en red con bots. 144 comparaciones contra HEAD (12 semillas × 2 tamaños × 3 mapas × 2 modos), incluida decoración. Para el instituto de 67 la referencia fue el normal sin Ritual. El resto coincide con su versión anterior.
+- En Brave con Canvas, sala de 67 con bots. Cinco interiores comprobados, tejados al 12 % al entrar, taquillas visibles, cero texturas faltantes o temporales del instituto tras salir. Falta partida con personas. No se ha hecho commit.
+- Detalle previo. El bosque de 67 ya generaba Ritual a diferencia de lo indicado en la documentación. No se han cambiado sus reglas.
+
+### 2026-12-13 — Codex — Cinemática de captura «El último farol»
+- Dreex pidió una animación en primer plano al capturar. `client/js/art/Capture.js` dibuja el bosque por capas, la carrera con el personaje asignado, máscara y garras articuladas, cortes de tinta y caída del farol. Integración en `scenes/GameScene.js`, sonido en `audio/Sound.js` y estilos en `client/css/night.css`.
+- Dura 1510 ms dentro de los 1600 ms de transformación. La víctima la ve completa y el cazador en viñeta, salvo la última captura, completa para ambos. Se omite para los demás, en 67, con movimiento reducido y al sustituir a un monstruo que abandona. Sin cambios de red ni de reglas.
+- `npm test` 67/67 antes y al repetir después. Una ejecución intermedia agotó la espera de `game:notice` en la prueba de monstruo reforzado. Revisión en Brave con Canvas, ocho fotogramas y dos salas de prueba con bots forzando capturas en el servidor. Comprobados ambos roles, retirada del lienzo y resultado final.
 
 ### 2026-12-13 — Claude Code — Sistema de objetivos «Ritual», nueva embestida y farolillo
 - **Petición**: un objetivo más allá de sobrevivir (exploración, cooperación, riesgo, identidad por mapa), sin tocar el pueblo ni HUNTED 67; quitar la Recarga (G): +1 embestida por captura y el Tótem rellena hasta 3 cargas por monstruo; farolillo en el cinturón de los supervivientes (después: «en la cintura y desapercibido»).

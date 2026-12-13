@@ -8,6 +8,7 @@
  *   room:leave                  abandona la sala
  *   room:settings {durationMin?, mapType?} (anfitrión) duración / mapa -> ack
  *   room:bots {count, level}    (anfitrión) rellenar con bots          -> ack
+ *   room:swap                   pedir o responder un intercambio       -> ack
  *   game:start                  (anfitrión) inicia la partida         -> ack
  *   input [seq, dx, dy]         dirección de movimiento (30/s)
  *   action:ability {slot}       habilidad 1 (ESPACIO), 2 (Q), 3 (R), 4 (F), 5 (G) -> ack
@@ -106,6 +107,16 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       if (!room) return reply(ack, { ok: false, error: 'No estás en una sala.' });
       const res = room.setBots(socket.data.playerId, data && data.count, data && String(data.level || 'normal'));
       return reply(ack, res.error ? { ok: false, error: res.error } : { ok: true });
+    });
+
+    socket.on('room:swap', (data, ack) => {
+      const room = currentRoom();
+      if (!room) return reply(ack, { ok: false, error: 'No estás en una sala.' });
+      if (!allow(data?.action === 'request' ? 'swap' : 'action')) {
+        return reply(ack, { ok: false, error: 'Espera un momento antes de volver a intentarlo.' });
+      }
+      const res = room.swapCharacter(socket.data.playerId, data);
+      reply(ack, res.error ? { ok: false, error: res.error } : res);
     });
 
     socket.on('game:start', (data, ack) => {

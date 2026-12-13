@@ -3,7 +3,7 @@ import { oddPoster } from './OddPoster.js';
 
 // La sala comparte la paleta y los pinos de la portada. Las manos se anclan
 // a los bordes reales del panel para conservar el agarre al cambiar de tamaño.
-export function prepareLobby(canvas, panel, {pine, polygon, random, black, red}) {
+export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, breath}) {
   const box = canvas.getBoundingClientRect();
   const frame = panel.getBoundingClientRect();
   const w = box.width, h = box.height;
@@ -60,48 +60,60 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red})
     }
     if (layer !== 1) forest.push(snapshot());
   }
-  for(const [a,b] of [[-410,-79],[-360,-47],[-389,-18],[-465,-57]]) {
-    const bx=cx+a*scale, by=cy+b*scale;
-    polygon(black,[[bx-19*scale,by-9*scale],[bx,by],[bx+15*scale,by-13*scale],[bx,by+7*scale]]);
-  }
+  let headLift = 0;
+  function drawHunter(time) {
+    headLift = 5 * breath(Math.max(0, time - .14));
+    for(const [a,b] of [[-410,-79],[-360,-47],[-389,-18],[-465,-57]]) {
+      const bx=cx+a*scale, by=cy+b*scale;
+      polygon(black,[[bx-19*scale,by-9*scale],[bx,by],[bx+15*scale,by-13*scale],[bx,by+7*scale]]);
+    }
 
-  ctx.save();
-  ctx.translate(cx,cy);
-  ctx.scale(scale,scale);
-  // Túnica, hombro y antebrazo que sube desde el bosque hasta la tabla.
-  if (portrait) {
-    path(ink,'M48 132L178 84 268 134 234 124 355 233 100 238Z');
-    path('#303a33','M113 131L178 84 268 134 219 115 251 158 174 104Z');
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.scale(scale,scale);
+    // El hombro sube y se abre un poco, con el manto anclado por debajo del panel.
+    const chest = breath(time);
+    ctx.save();
+    ctx.translate(0, 760);
+    ctx.scale(1 + .007 * chest, 1 + .012 * chest);
+    ctx.translate(0, -760);
+    if (portrait) {
+      path(ink,'M48 132L178 84 268 134 234 124 355 233 100 238Z');
+      path('#303a33','M113 131L178 84 268 134 219 115 251 158 174 104Z');
+    }
+    path(ink,'M-156 -80L-286 12 -425 194 -362 173 -612 463 -515 433 -827 1050 435 1400 321 287 120 90Z');
+    path('#303a33','M-110 -57L-267 36 -393 168 -295 118 -443 312 -306 199 -178 170 -272 129 -164 96 -53 132 -127 43Z');
+    path(shade,'M-122 -60L-297 23 -429 194 -316 123 -368 144 -271 42Z');
+    path(bone,'M-294 23L-429 194 -391 162 -341 92Z');
+    path('#303a33','M-270 209L-439 313 -543 456 -471 394 -510 489 -339 317 -392 338Z');
+    path('#1e2824','M-176 166L-233 256 -186 238 -315 484 -227 390 -278 536 -34 232Z');
+    ctx.restore();
+    // El antebrazo y las garras permanecen apoyados en la tabla.
+    path('#101615','M-402 806L-175 440 151 272 241 212 267 278 277 784Z');
+    path('#29332c','M-430 775L-193 438 52 326 -91 436 -36 417 -205 578 -164 496Z');
+    path('#59604e','M-335 638L-193 438 86 305 -21 380 -7 355 -173 459Z');
+    path('#303a33','M-94 719L52 483 19 501 151 351 221 313 71 552 101 485Z');
+    ctx.translate(0, -headLift);
+    path(ink,'M-189 5L-134 -122 -38 -168 84 -133 151 -43 138 70 197 183 69 162 -23 201 -126 129Z');
+    path('#232d28','M-192 7L-134 -122 -38 -168 84 -133 -41 -140 -116 -89Z');
+    path('#222c27','M-153 33L-39 119 35 158 -66 139Z');
+    // Astas desiguales, con las puntas recortadas contra el sol.
+    path(ink,'M-79 -68L-237 -129 -341 -202 -381 -311 -360 -252 -332 -236 -347 -377 -312 -293 -293 -347 -300 -233 -248 -184 -275 -287 -227 -232 -207 -150 -84 -105Z');
+    path(ink,'M-166 -86L-356 -134 -482 -143 -562 -238 -489 -182 -427 -180 -499 -242 -515 -337 -470 -252 -380 -194 -415 -282 -350 -211 -327 -176 -179 -137Z');
+    path('#29332c','M-493 -230L-472 -219 -435 -188 -476 -210 -458 -192 -488 -206Z');
+    path(ink,'M29 -112L104 -224 108 -325 127 -277 162 -409 163 -292 209 -334 243 -407 235 -317 161 -236 139 -186 218 -232 263 -297 249 -212 160 -143 71 -68Z');
+    path(ink,'M119 -197L54 -265 7 -368 61 -300 37 -406 83 -293 122 -247Z');
+    path('#303a33','M45 -334L76 -293 97 -251 70 -279Z');
+    // Máscara tallada. El hocico apunta hacia el borde que sujeta.
+    ctx.rotate(angle);
+    path(bone,'M-110 -27L-8 -86 104 -58 101 21 62 68 45 169 6 163 -29 84 -96 54Z');
+    path('#b5ad8f','M-8 -86L104 -58 101 21 62 68 45 169 33 168 17 26Z');
+    path('#f0e2bd','M-110 -27L-8 -86 17 26 -20 -53Z');
+    path(shade,'M102 -32L101 21 62 68 45 169 51 58 86 18Z');
+    path(shade,'M-96 54L-30 70 -14 42 5 103 -23 82Z');
+    path(ink,'M-91 -12L-17 19 -28 48 -68 36ZM33 2L87 -43 71 13 40 33ZM9 124L13 73 24 126ZM33 125L30 71 43 112Z');
+    ctx.restore();
   }
-  path(ink,'M-156 -80L-286 12 -425 194 -362 173 -612 463 -515 433 -827 1050 435 1400 321 287 120 90Z');
-  path('#303a33','M-110 -57L-267 36 -393 168 -295 118 -443 312 -306 199 -178 170 -272 129 -164 96 -53 132 -127 43Z');
-  path(shade,'M-122 -60L-297 23 -429 194 -316 123 -368 144 -271 42Z');
-  path(bone,'M-294 23L-429 194 -391 162 -341 92Z');
-  path('#303a33','M-270 209L-439 313 -543 456 -471 394 -510 489 -339 317 -392 338Z');
-  path('#1e2824','M-176 166L-233 256 -186 238 -315 484 -227 390 -278 536 -34 232Z');
-  path('#101615','M-402 806L-175 440 151 272 241 212 267 278 277 784Z');
-  path('#29332c','M-430 775L-193 438 52 326 -91 436 -36 417 -205 578 -164 496Z');
-  path('#59604e','M-335 638L-193 438 86 305 -21 380 -7 355 -173 459Z');
-  path('#303a33','M-94 719L52 483 19 501 151 351 221 313 71 552 101 485Z');
-  path(ink,'M-189 5L-134 -122 -38 -168 84 -133 151 -43 138 70 197 183 69 162 -23 201 -126 129Z');
-  path('#232d28','M-192 7L-134 -122 -38 -168 84 -133 -41 -140 -116 -89Z');
-  path('#222c27','M-153 33L-39 119 35 158 -66 139Z');
-  // Astas desiguales, con las puntas recortadas contra el sol.
-  path(ink,'M-79 -68L-237 -129 -341 -202 -381 -311 -360 -252 -332 -236 -347 -377 -312 -293 -293 -347 -300 -233 -248 -184 -275 -287 -227 -232 -207 -150 -84 -105Z');
-  path(ink,'M-166 -86L-356 -134 -482 -143 -562 -238 -489 -182 -427 -180 -499 -242 -515 -337 -470 -252 -380 -194 -415 -282 -350 -211 -327 -176 -179 -137Z');
-  path('#29332c','M-493 -230L-472 -219 -435 -188 -476 -210 -458 -192 -488 -206Z');
-  path(ink,'M29 -112L104 -224 108 -325 127 -277 162 -409 163 -292 209 -334 243 -407 235 -317 161 -236 139 -186 218 -232 263 -297 249 -212 160 -143 71 -68Z');
-  path(ink,'M119 -197L54 -265 7 -368 61 -300 37 -406 83 -293 122 -247Z');
-  path('#303a33','M45 -334L76 -293 97 -251 70 -279Z');
-  // Máscara tallada. El hocico apunta hacia el borde que sujeta.
-  ctx.rotate(-.30);
-  path(bone,'M-110 -27L-8 -86 104 -58 101 21 62 68 45 169 6 163 -29 84 -96 54Z');
-  path('#b5ad8f','M-8 -86L104 -58 101 21 62 68 45 169 33 168 17 26Z');
-  path('#f0e2bd','M-110 -27L-8 -86 17 26 -20 -53Z');
-  path(shade,'M102 -32L101 21 62 68 45 169 51 58 86 18Z');
-  path(shade,'M-96 54L-30 70 -14 42 5 103 -23 82Z');
-  path(ink,'M-91 -12L-17 19 -28 48 -68 36ZM33 2L87 -43 71 13 40 33ZM9 124L13 73 24 126ZM33 125L30 71 43 112Z');
-  ctx.restore();
 
   const edge = Math.max(2,unit*5);
   rect(red,x-edge*1.6,y+edge*1.5,pw+edge*3,ph);
@@ -152,7 +164,7 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red})
   const eyes = [[-50,20,-1],[61,-2,1]];
   bindEyes((clientX,clientY) => {
     const bounds = canvas.getBoundingClientRect();
-    const dx = clientX-bounds.left-cx, dy = clientY-bounds.top-cy;
+    const dx = clientX-bounds.left-cx, dy = clientY-bounds.top-cy + headLift*scale;
     const px = dx*Math.cos(angle)+dy*Math.sin(angle);
     const py = dy*Math.cos(angle)-dx*Math.sin(angle);
     let best = Math.max(19,scale*39), side = 0;
@@ -196,11 +208,12 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red})
       ctx.drawImage(forest[i],-margin,0,w+2*margin,h);
       ctx.restore();
     }
+    drawHunter(animate ? time : 0);
     ctx.drawImage(foreground,0,0,w,h);
     ctx.save();
-    ctx.translate(cx,cy);
+    ctx.translate(cx,cy - headLift*scale);
     ctx.scale(scale,scale);
-    ctx.rotate(-.30);
+    ctx.rotate(angle);
     const {side,amount,stare} = reaction();
     for (const [ex,center,id] of eyes) {
       if (stare) {

@@ -3,6 +3,7 @@
  * La voz de la transición 67 se reproduce desde un WAV local.
  */
 import { createMenuLoop, createOddLoop } from './MenuMusic.js';
+import { createForestLoop } from './MapAmbience.js';
 import { Settings } from '../settings.js';
 
 let ctx = null;
@@ -10,6 +11,8 @@ let master = null;
 let menuMusic = null;
 let menuLoop = null;
 let menuVisible = true;
+let mapTheme = null, indoors = false;
+let forestLoop, forestSound, shelterGain;
 let unlocked = false;
 let remix = false;
 let oddLoop, introTimer;
@@ -28,32 +31,51 @@ function honk(dest, pitch = 1) {
   }
 }
 
-function syncMenuMusic() {
-  const playing = unlocked && !introTimer && menuVisible && Settings.get('menuMusic');
-  const fade = .24;
-  if (menuMusic && (!playing || menuMusic.remix !== remix)) {
-    const { source, gain, startedAt } = menuMusic;
+function syncLoop(track, buffer, level, fade, destination = master) {
+  if (track?.source.buffer === buffer) return track;
+  if (track) {
+    const { source, gain, startedAt } = track;
     const now = ctx.currentTime;
     gain.gain.cancelScheduledValues(now);
-    gain.gain.setValueAtTime(.32 * Math.min(1, (now - startedAt) / fade), now);
-    gain.gain.linearRampToValueAtTime(0, now + fade);
-    source.stop(now + fade);
-    menuMusic = null;
+    gain.gain.setValueAtTime(level * Math.min(1, (now - startedAt) / fade), now);
+    gain.gain.linearRampToValueAtTime(0, now + .24);
+    source.stop(now + .24);
   }
-  if (playing && !menuMusic) {
-    const source = ctx.createBufferSource();
-    source.buffer = remix ? (oddLoop ||= createOddLoop(ctx)) : (menuLoop ||= createMenuLoop(ctx));
-    source.loop = true;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(.32, ctx.currentTime + fade);
-    source.connect(gain).connect(master);
-    source.onended = () => {
-      source.disconnect();
-      gain.disconnect();
-    };
-    source.start();
-    menuMusic = { source, gain, remix, startedAt: ctx.currentTime };
+  if (!buffer) return null;
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  const gain = ctx.createGain();
+  const startedAt = ctx.currentTime;
+  gain.gain.setValueAtTime(0, startedAt);
+  gain.gain.linearRampToValueAtTime(level, startedAt + fade);
+  source.connect(gain).connect(destination);
+  source.onended = () => {
+    source.disconnect();
+    gain.disconnect();
+  };
+  source.start();
+  return { source, gain, startedAt };
+}
+
+function syncMenuMusic() {
+  const active = unlocked && !introTimer && menuVisible;
+  const music = active && Settings.get('menuMusic');
+  const song = music && (remix ? (oddLoop ||= createOddLoop(ctx)) : (menuLoop ||= createMenuLoop(ctx)));
+  menuMusic = syncLoop(menuMusic, song, .32, .24);
+}
+
+// Solo se activa en una partida. El mapa de fondo de los menús es silencioso.
+function syncMapAmbience() {
+  const active = unlocked && mapTheme && Settings.get('mapAmbience');
+  if (active && !shelterGain) {
+    shelterGain = ctx.createGain();
+    shelterGain.connect(master);
+  }
+  forestSound = syncLoop(forestSound, active && (forestLoop ||= createForestLoop(ctx)), .14, 1.1, shelterGain);
+  if (forestSound) {
+    const level = mapTheme === 'village' ? .65 : mapTheme === 'school' ? .85 : 1;
+    shelterGain.gain.setTargetAtTime(level * (indoors ? .32 : 1), ctx.currentTime, .22);
   }
 }
 let noiseBuffer = null;
@@ -132,6 +154,7 @@ export const Sound = {
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     unlocked = true;
     syncMenuMusic();
+    syncMapAmbience();
   },
 
   eyeTap(side) {
@@ -246,6 +269,46 @@ export const Sound = {
     tone({ type: 'square', freq: 90, to: 40, dur: 0.5, vol: 0.2, dest, delay: 0.05 });
     noise({ dur: 0.25, vol: 0.4, filter: 'lowpass', freq: 900, to: 120, dest });
   },
+  /** El Ujier tensa el pase, lo rasga y remata con dos golpes de metal. */
+  oddStrike() {
+    for (const [delay, freq] of [[0, 147], [.14, 220], [.28, 294], [.42, 349]]) {
+      tone({ type: 'triangle', freq, to: freq * .95, dur: .21, vol: .21, delay });
+    }
+    tone({ freq: 295, to: 990, delay: .39, attack: .23, dur: .31, vol: .11 });
+    noise({ filter: 'bandpass', freq: 3800, to: 470, delay: .675, dur: .31, vol: .41 });
+    tone({ freq: 156, to: 37, delay: .69, dur: .45, vol: .46 });
+    for (const [delay, freq] of [[.8, 440], [.96, 587]]) {
+      tone({ type: 'square', freq, to: freq * .75, dur: .27, delay, vol: .044 });
+      tone({ type: 'triangle', freq: freq / 2, to: freq / 3, dur: .43, delay, vol: .26 });
+    }
+  },
+  /** Motivo original en re menor. La última nota cae al apagarse el farol. */
+  clawStrike() {
+    // Cuerda grave en crescendo y quinta que se corta con el zarpazo.
+    for (const freq of [73.42, 110]) {
+      tone({ type: 'triangle', freq, to: freq * .99, attack: .49, dur: .71, vol: .13 });
+    }
+    // Caja de música algo desafinada. El hueco entre frases deja pasar el golpe.
+    for (const [delay, freq, dur] of [
+      [.01, 587.33, .51], [.18, 698.46, .48], [.36, 622.25, .38],
+      [.74, 440, .56], [1.06, 293.66, .46],
+    ]) {
+      tone({ freq, delay, dur, vol: .17, attack: .018 });
+      tone({ freq: freq * 2.013, delay, dur: dur * .64, vol: .045 });
+      tone({ type: 'triangle', freq: freq / 2, delay: delay + .034, dur, vol: .08 });
+    }
+    // Respiración, zarpazo y tintineo del farol contra el suelo.
+    tone({ type: 'triangle', freq: 138, to: 49, dur: .78, attack: .23, vol: .32 });
+    noise({ filter: 'bandpass', freq: 240, to: 1250, q: 1.4, dur: .66, vol: .23 });
+    for (const delay of [.59, .63, .67]) {
+      noise({ filter: 'bandpass', freq: 3900, to: 310, dur: .27, q: .9, vol: .23, delay });
+    }
+    tone({ freq: 130, to: 34, dur: .51, vol: .48, delay: .7 });
+    noise({ filter: 'lowpass', freq: 1100, to: 95, dur: .36, vol: .38, delay: .7 });
+    for (const freq of [1180, 1755, 2830]) {
+      tone({ freq, dur: .34, vol: .05, delay: 1.09 });
+    }
+  },
   transformed() {
     if (remix) return honk(null,.54);
     tone({ type: 'sawtooth', freq: 220, to: 70, dur: 1.2, vol: 0.25 });
@@ -311,6 +374,13 @@ export const Sound = {
     noise({ dur: 1.2, vol: 0.3, filter: 'lowpass', freq: 1800, to: 200, dest });
   },
 
+  setMapAmbience(theme, inside = false) {
+    if (mapTheme === theme && indoors === inside) return;
+    mapTheme = theme;
+    indoors = inside;
+    syncMapAmbience();
+  },
+
   setMenuVisible(visible) {
     menuVisible = visible;
     syncMenuMusic();
@@ -320,4 +390,5 @@ export const Sound = {
 Settings.onChange((k, v) => {
   if (k === 'volume') Sound.setVolume(v);
   if (k === 'menuMusic') syncMenuMusic();
+  if (k === 'mapAmbience') syncMapAmbience();
 });
