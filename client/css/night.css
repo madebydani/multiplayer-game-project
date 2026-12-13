@@ -239,15 +239,6 @@ input::placeholder { color:#7796a2; }
 .player-list .pname.with-character { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 
 /* El botón de recarga ocupa el hueco libre junto a Manada en la cuadrícula táctil. */
-body:not(.monster-team) #act-ab5 {display:none;}
-#act-ab5 {border-color:#ffcb53; font-variant-numeric:tabular-nums;}
-#act-ab5 svg {color:#ffcb53;}
-#act-ab5 .label {font-size:8px;letter-spacing:0;}
-#act-ab5 .cd-text {top:12%;line-height:1.15;}
-#act-ab5.on-cd .label {opacity:.85;}
-#act-ab5:disabled {cursor:default;}
-#act-ab5:disabled:not(.on-cd) {opacity:.55;border-color:#99a9b5;}
-.touch #act-ab5 {grid-column:1;grid-row:2;}
 .touch .actions {z-index:1;pointer-events:none;}
 .touch .actions .act {pointer-events:auto;}
 #hud-toast .trap {color:#ffdc86;background:#211927f5;border:1px solid #ffcb53;font-weight:700;}
@@ -269,10 +260,29 @@ body:not(.monster-team) #act-ab5 {display:none;}
   .touch.monster-team #act-ab2 {grid-column:2;grid-row:2;}
   .touch.monster-team #act-ab1 {grid-column:3;grid-row:3;}
   .touch.monster-team #act-ab4 {grid-column:3;grid-row:2;}
-  .touch.monster-team #act-ab5 {grid-column:2;grid-row:3;}
   .touch.monster-team .stick-base:not(.active) {left:20vw;transform:scale(.82);}
   .touch.monster-team .pickup-hint {
     width:max-content;max-width:94vw;white-space:normal;bottom:211px;
     font-size:12px;border-radius:12px;text-align:center;
   }
 }
+
+/* Objetivo del mapa (Ritual): título, una ranura por reliquia y barra de entrega */
+.ritual {display:inline-flex;align-items:center;gap:8px;margin:6px auto 0;padding:4px 10px;background:#0c1418e6;border:1px solid #6b5a3c;border-radius:4px;color:#f3e2b5;font-size:.72rem;font-weight:800;letter-spacing:.08em;position:relative;}
+.ritual[hidden] {display:none;}
+.ritual-slots {display:inline-flex;gap:4px;}
+.ritual .slot {width:24px;height:24px;display:grid;place-items:center;border:1px solid #3c4a4c;border-radius:3px;background:#121c20;position:relative;}
+.ritual .slot img {width:22px;height:22px;}
+.ritual .slot.dormant img {filter:grayscale(1) brightness(.45);}
+.ritual .slot.rest {border-color:#ffd166;box-shadow:0 0 6px #ffd16655;}
+.ritual .slot.carried {border-color:#fff3c8;background:#3a2a14;box-shadow:0 0 10px #ffb04f;}
+.ritual .slot.done {border-color:#ff8a3a;background:#43200f;}
+.ritual .slot.done::after {content:'';position:absolute;inset:3px;border:2px solid #ff8a3a;border-radius:50%;opacity:.8;}
+.ritual .slot.done img {opacity:.5;}
+.ritual-bar {width:0;height:5px;background:#2a1f17;border-radius:2px;overflow:hidden;transition:width .2s;}
+.ritual.channel .ritual-bar {width:64px;}
+.ritual-bar i {display:block;height:100%;width:0;background:linear-gradient(90deg,#ff8a3a,#ffd166);}
+.ritual.carrying {border-color:#ffd166;box-shadow:0 0 12px #ffb04f66;}
+.ritual.mon {border-color:#7a2f3a;}
+@media (max-width: 720px) {.ritual {font-size:.6rem;gap:5px;padding:3px 6px;} .ritual .slot {width:19px;height:19px;} .ritual .slot img {width:17px;height:17px;}}
+

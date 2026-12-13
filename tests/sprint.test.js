@@ -26,13 +26,27 @@ test('sprint del monstruo sin energía ni límite, con recarga y duración del s
   }
 });
 
-test('el tótem adelanta la recarga sin solapar sprint', () => {
+test('el Tótem rellena embestidas desde una reserva de 3 por monstruo y no toca el Sprint', () => {
   const p = player('m', 'monster');
-  const game = { map: {totems: [{x:100,y:100}]}, io: {to: () => ({emit(){}})}, emitTeam(){} };
+  const notes = [];
+  const game = { map: {totems: [{x:100,y:100}]}, io: {to: () => ({emit:(ev,d)=>notes.push(d.text)})}, emitTeam(){} };
+  const perks = (now) => Game.prototype.monsterPerks.call(game, p, now);
   assert.ok(useAbility(dummy, p, 1, 1000).ok);
-  Game.prototype.monsterPerks.call(game, p, 2000);
-  assert.equal(useAbility(dummy,p,1,2000).ok,false);
-  assert.ok(useAbility(dummy,p,1,4000).ok);
+  p.dashUses = 1; // 2/3
+  perks(2000);
+  assert.equal(p.dashUses, 0, '3/3');
+  assert.equal(p.totemCharges, 2);
+  assert.equal(useAbility(dummy,p,1,2000).ok,false, 'el Tótem ya no recarga el Sprint');
+  p.dashUses = 2; // gasta 2
+  perks(3000);
+  assert.equal(p.dashUses, 0);
+  assert.equal(p.totemCharges, 0, 'reserva agotada: ha devuelto 3 en total');
+  p.dashUses = 1;
+  perks(4000);
+  assert.equal(p.dashUses, 1, 'sin reserva no devuelve más');
+  assert.equal(notes.length, 2);
+  transformToMonster(p, 5000);
+  assert.equal(p.totemCharges, C.MONSTER.TOTEM_CHARGES, 'cada nuevo monstruo tiene su reserva');
 });
 
 test('la transformación da tres embestidas y los intentos fallidos no gastan cargas', () => {
@@ -76,25 +90,18 @@ for (const level of ['easy','normal','expert']) {
   });
 }
 
-test('G devuelve una carga, conserva inventario y respeta ambos tiempos de espera', () => {
-  const p = player('m','monster');
-  p.inventory = ['trap','speed'];
-  const game = { ...dummy, cooldownMult:()=>1.12 };
-  assert.equal(useAbility(game,player('s','survivor'),5,1000).ok,false);
-  assert.equal(useAbility(game,p,5,1000).ok,false);
-  assert.equal(p.cd[5],1000);
-  for(const time of [1000,11000,21000]) assert.ok(useAbility(game,p,4,time).ok);
-  assert.equal(p.dashUses,3);
-  assert.ok(useAbility(game,p,5,21600).ok);
-  assert.equal(p.dashUses,2);
-  assert.equal(p.cd[5],21600+50400);
-  assert.equal(useAbility(game,p,4,22000).ok,false);
-  assert.ok(useAbility(game,p,4,31000).ok);
-  assert.equal(useAbility(game,p,5,71999).ok,false);
-  assert.equal(p.dashUses,3);
-  assert.ok(useAbility(game,p,5,72000).ok);
-  assert.equal(p.dashUses,2);
-  assert.deepEqual(p.inventory,['trap','speed']);
+test('ya no existe la Recarga (G) y cada captura devuelve una embestida', () => {
+  assert.equal(C.ABILITIES.monster[5], undefined);
+  const m = player('m','monster');
+  const s = player('s','survivor');
+  assert.equal(useAbility(dummy,m,5,1000).ok,false);
+  const game = new Game({ room:{channel:'test'}, io:{to:()=>({emit(){}})} });
+  for (const p of [m,s,player('t','survivor')]) game.players.set(p.id,p);
+  game.startedAt = 0;
+  m.dashUses = 2;
+  game.capture(s, m, 2000);
+  assert.equal(m.dashUses, 1, '+1 embestida al capturar');
+  assert.equal(m.captures, 1);
 });
 
 test('El aviso privado del cepo solo identifica el impacto al dueño y no se repite', () => {

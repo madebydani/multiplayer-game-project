@@ -19,6 +19,7 @@ const { ItemSystem } = require('./ItemSystem');
 const { BotBrain } = require('./BotBrain');
 const { Nav, steer } = require('./Nav');
 const { useAbility, useItem } = require('./Abilities');
+const { Ritual } = require('./Ritual');
 
 class Game {
   /**
@@ -48,6 +49,7 @@ class Game {
     this.ended = false;
     this.interval = null;
     this.events = []; // registro de capturas para la pantalla final
+    this.ritual = new Ritual(this); // sin mapa todavía: inactivo hasta start()
   }
 
   // ---------------------------------------------------------------- inicio
@@ -73,6 +75,7 @@ class Game {
       this.players.set(lp.id, ps);
     });
     this.items.spawnInitial();
+    this.ritual = new Ritual(this); // objetivo del mapa (solo bosque e instituto normales)
     // cerebro de los bots (navegación por la rejilla del mapa)
     this.brain = new BotBrain(this);
     this.nav = this.brain.nav;
@@ -81,6 +84,7 @@ class Game {
     this.startedAt = now;
     this.initialCount = lobbyPlayers.length;
     this.endsAt = now + this.durationMs;
+    this.ritual.schedule(now, this.durationMs);
 
     const roster = Array.from(this.players.values()).map((p) => ({
       id: p.id,
@@ -104,6 +108,7 @@ class Game {
         you: p.id,
         players: roster,
         items: this.items.list(),
+        ritual: this.ritual.active ? { kind: this.ritual.kind, relics: this.ritual.list() } : null,
       });
     }
     // Bucle de paso fijo guiado por el tiempo real: en Windows el reloj de
@@ -246,6 +251,8 @@ class Game {
     this.updateClones(now, dt);
     for (const [id, s] of this.smokes) if (now >= s.until) this.smokes.delete(id);
     this.items.update(now);
+    this.ritual.update(now, dt);
+    if (this.ended) return;
 
     // 3. Capturas
     this.checkCaptures(now);
@@ -290,7 +297,7 @@ class Game {
     p.energy = Math.min(C.ENERGY_MAX, p.energy + regen * dt);
   }
 
-  /** Guarida (mansión) y Tótem del bosque. */
+  /** Guarida (mansión) y Tótem: rellena embestidas desde una reserva de 3 por monstruo. */
   monsterPerks(p, now) {
     const M = C.MONSTER;
     // Guarida: el monstruo inicial recibe un Rastreo gratis la primera vez que entra en la mansión
@@ -300,14 +307,15 @@ class Game {
       p.fx.trackRange = M.LAIR_TRACK_RANGE;
       this.io.to(p.socketId).emit('game:notice', { kind: 'lair', text: 'Guarida: Rastreo gratis durante 6 s' });
     }
+    if (!p.dashUses || !(p.totemCharges > 0)) return;
     for (const t of this.map.totems || []) {
-      if (now < (p.totemCd || 0)) break;
-      if ((p.x - t.x) ** 2 + (p.y - t.y) ** 2 <= M.TOTEM_RANGE * M.TOTEM_RANGE) {
-        p.cd[1] = now;
-        p.totemCd = now + M.TOTEM_CD;
-        this.io.to(p.socketId).emit('game:notice', { kind: 'totem', text: 'Tótem: Sprint recargado' });
-        this.emitTeam('monster', 'game:totem', { readyAt: p.totemCd, id: p.id });
-      }
+      if ((p.x - t.x) ** 2 + (p.y - t.y) ** 2 > M.TOTEM_RANGE * M.TOTEM_RANGE) continue;
+      const give = Math.min(p.dashUses, p.totemCharges);
+      p.dashUses -= give;
+      p.totemCharges -= give;
+      const left = p.totemCharges ? `le quedan ${p.totemCharges}` : 'ya no le quedan más';
+      this.io.to(p.socketId).emit('game:notice', { kind: 'totem', text: `Tótem: +${give} embestida${give > 1 ? 's' : ''} (${left})` });
+      return;
     }
   }
 
@@ -492,6 +500,7 @@ class Game {
     }
     if (!to) return;
     if (p.hiddenIn !== null) this.exitHide(p, now, 'teleport');
+    this.ritual.drop(p, 'teleport'); // la reliquia no viaja contigo
     p.x = to.x;
     p.y = to.y;
     p.inputQueue.length = 0;
@@ -525,6 +534,7 @@ class Game {
   tryHide(p, now) {
     const h = MapGen.hideAt(this.map, p.x, p.y, C.HIDE.RANGE);
     if (!h) return null;
+    if (this.ritual.carriedBy(p)) return { ok: false, reason: 'No puedes esconderte con la reliquia (E para soltarla)' };
     if (now < p.hideCd) return { ok: false, reason: `Espera ${Math.ceil((p.hideCd - now) / 1000)} s para volver a esconderte` };
     for (const q of this.players.values()) if (q.hiddenIn === h.id) return { ok: false, reason: 'Ya hay alguien escondido ahí' };
     p.hiddenIn = h.id;
@@ -663,6 +673,7 @@ class Game {
   }
 
   capture(survivor, monster, now) {
+    this.ritual.drop(survivor, 'captured'); // la reliquia cae donde le atrapan
     transformToMonster(survivor, now);
     survivor.capturedBy = monster.name;
     // Sed de sangre: el monstruo que captura gana velocidad unos segundos
@@ -670,6 +681,8 @@ class Game {
     this.io.to(monster.socketId).emit('game:notice', { kind: 'bloodlust', text: 'Sed de sangre: velocidad extra 4 s' });
     survivor.capturedAtMs = now - this.startedAt;
     monster.captures++;
+    // cada captura devuelve una embestida (al monstruo o al dueño del clon)
+    if (monster.dashUses > 0) monster.dashUses = Math.max(0, monster.dashUses - C.MONSTER.CAPTURE_DASH);
     // los señuelos del capturado desaparecen
     for (const [id, d] of this.decoys) {
       if (d.ownerId === survivor.id) {
@@ -863,7 +876,7 @@ class Game {
         dashLeft: viewer.role === 'monster' ? C.ABILITIES.monster[4].maxUses - viewer.dashUses : null,
         c2: Math.max(0, viewer.cd[2] - now),
         c4: viewer.role === 'monster' ? Math.max(0, viewer.cd[4] - now) : 0,
-        c5: viewer.role === 'monster' ? Math.max(0, viewer.cd[5] - now) : 0,
+        tc: viewer.role === 'monster' ? viewer.totemCharges : undefined, // reserva del Tótem
         packBlocked: viewer.role === 'monster' ? this.packBlockReason(viewer) : null,
         r3: viewer.role === 'monster' && !viewer.used.pack && !this.packBlockReason(viewer) ? this.packUnlockIn(now) : 0, // cuenta atrás solo si puede desbloquearse
         cm: Math.round(this.cooldownMult(viewer.role) * 100) / 100, // multiplicador de recarga actual
@@ -882,7 +895,9 @@ class Game {
       if (viewer.role === 'monster' && this.trail.length) me.pr = this.trailFor(viewer, now);
       const tr = viewer.role === 'monster' ? this.trackingFor(viewer, now) : undefined;
       if (tr) me.tr = tr;
-      this.io.to(viewer.socketId).emit('state', { t: timeLeft, sv: survivors, mc: monsters, p: list, me });
+      const state = { t: timeLeft, sv: survivors, mc: monsters, p: list, me };
+      if (this.ritual.active) state.ob = this.ritual.snapshot();
+      this.io.to(viewer.socketId).emit('state', state);
     }
   }
 
@@ -918,8 +933,13 @@ class Game {
       this.exitHide(p, now, 'key');
       return { ok: true, hide: false };
     }
+    // reliquia del ritual: tiene prioridad sobre los objetos
+    const relic = this.ritual.tryTake(p, now);
+    if (relic) return relic;
     const res = this.items.tryPickup(p, now);
     if (res.ok || res.reason === 'Espera un momento') return res;
+    // con una reliquia encima y nada que recoger: soltarla (para pasársela a otro)
+    if (p.role === 'survivor' && res.reason === 'No hay ningún objeto cerca' && this.ritual.drop(p, 'manual')) return { ok: true, relicDrop: true };
     // esconderse solo si no hay ningún objeto al alcance (con el inventario lleno, mejor avisar)
     if (p.role === 'survivor') return res.reason === 'No hay ningún objeto cerca' ? this.tryHide(p, now) || res : res;
     // Monstruo sin objeto cerca: registrar un escondite o atrancar una puerta
@@ -930,6 +950,7 @@ class Game {
   removePlayer(playerId) {
     const p = this.players.get(playerId);
     if (!p || this.ended) return;
+    this.ritual.drop(p, 'left');
     this.players.delete(playerId);
     for (const [id, d] of this.decoys) if (d.ownerId === playerId) this.decoys.delete(id);
     for (const [id, c] of this.clones) if (c.ownerId === playerId) this.clones.delete(id);
@@ -988,6 +1009,7 @@ class Game {
       durationMs,
       players,
       captures: this.events,
+      ritual: this.ritual.active ? { kind: this.ritual.kind, done: this.ritual.done, total: this.ritual.total } : null,
     };
     this.emitAll('game:ended', summary);
     this.decoys.clear();
@@ -1024,12 +1046,16 @@ class Game {
       this.endsAt = now + Number(data.ms);
     } else if (cmd === 'setEnergy') {
       p.energy = Number(data.value);
+    } else if (cmd === 'wakeRelics') {
+      for (const r of this.ritual.relics) r.wakeAt = Math.min(r.wakeAt, now);
+    } else if (cmd === 'ritualSpeed') {
+      this.ritual.speed = Number(data.value) || 1;
     } else if (cmd === 'giveItem') {
       if (C.ITEMS[data.type] && p.inventory.length < C.INVENTORY_SIZE) p.inventory.push(data.type);
     } else if (cmd === 'info') {
       return {
         ok: true,
-        players: Array.from(this.players.values()).map((q) => ({ id: q.id, role: q.role, x: q.x, y: q.y, inv: q.inventory, energy: q.energy, house: q.house, shelterActive: !!q.shelterActive, hiddenIn: q.hiddenIn, cd: { 1: q.cd[1] - now, 2: q.cd[2] - now, 4: q.cd[4] - now }, cd1: q.cd[1] - now, track: q.fx.track - now, frozen: q.frozenUntil - now, boost: q.fx.boost - now, frenzy: !!q.frenzy })),
+        players: Array.from(this.players.values()).map((q) => ({ id: q.id, role: q.role, x: q.x, y: q.y, inv: q.inventory, energy: q.energy, house: q.house, shelterActive: !!q.shelterActive, hiddenIn: q.hiddenIn, cd: { 1: q.cd[1] - now, 2: q.cd[2] - now, 4: q.cd[4] - now }, cd1: q.cd[1] - now, track: q.fx.track - now, frozen: q.frozenUntil - now, boost: q.fx.boost - now, frenzy: !!q.frenzy, dashUses: q.dashUses, totemCharges: q.totemCharges, carrying: q.carrying })),
         traps: this.traps.size,
         houses: this.map.houses,
         totems: this.map.totems,
@@ -1037,6 +1063,7 @@ class Game {
         clones: this.clones.size,
         bots: Array.from(this.players.values()).filter((q) => q.isBot).map((q) => ({ id: q.id, role: q.role, level: q.bot && q.bot.level })),
         bells: this.map.bells,
+        ritual: this.ritual.active ? { altar: this.ritual.altar, done: this.ritual.done, total: this.ritual.total, progress: this.ritual.progress, relics: this.ritual.relics.map((r) => ({ id: r.id, type: r.type, x: r.x, y: r.y, home: r.home, state: r.state, carrier: r.carrier })) } : null,
         blockedDoors: Array.from(this.blockedDoors.keys()),
         items: this.items.list(),
         map: { width: this.map.width, height: this.map.height, checksum: this.map.checksum, spawnCells: this.map.spawnCells.length },

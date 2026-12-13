@@ -29,7 +29,8 @@ function createPlayerState(lobbyPlayer, role, x, y, now) {
     inputBudget: C.INPUT_BUDGET_MAX,
     // recursos y efectos (marcas de tiempo "hasta cuándo")
     energy: C.ENERGY_MAX,
-    dashUses: 0, // cargas de embestida pendientes de recuperar
+    dashUses: 0, // cargas de embestida gastadas (pendientes de recuperar)
+    totemCharges: C.MONSTER.TOTEM_CHARGES, // embestidas que aún puede devolverle el Tótem
     fx: { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0 },
     frozenUntil: 0,
     transformUntil: 0,
@@ -43,10 +44,11 @@ function createPlayerState(lobbyPlayer, role, x, y, now) {
     used: { flash: false, pack: false }, // habilidades de un solo uso por partida (tecla R)
     hideFrom: null, // dónde estaba antes de meterse en el escondite
     // tiempos de reutilización: momento en que vuelve a estar disponible
-    cd: { 1: now, 2: now, 4: now, 5: now, item: now, pickup: now },
+    cd: { 1: now, 2: now, 4: now, item: now, pickup: now },
     frenzy: false, // Frenesí (lo activa la partida)
     lastTrail: 0, // Rastro: última huella dejada
     inventory: [],
+    carrying: null, // reliquia del ritual que lleva (id) o null
     // estadísticas
     captures: 0,
     capturedBy: null,
@@ -68,6 +70,7 @@ function computeFlags(p, now) {
   if (p.frenzy && p.role === 'monster') f |= C.F.FRENZY;
   if (p.smoked && p.role === 'monster') f |= C.F.SMOKED;
   if (p.hiddenIn !== null && p.hiddenIn !== undefined) f |= C.F.HIDDEN;
+  if (p.carrying !== null && p.carrying !== undefined) f |= C.F.CARRY;
   return f;
 }
 
@@ -91,6 +94,7 @@ function transformToMonster(p, now) {
   p.role = 'monster';
   p.inventory = [];
   p.hiddenIn = null;
+  p.carrying = null; // la reliquia ya se ha soltado antes (Game.capture)
   p.fx = { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0 };
   p.shieldUntil = 0;
   p.energy = C.ENERGY_MAX;
@@ -100,8 +104,8 @@ function transformToMonster(p, now) {
   p.cd[1] = now + C.TRANSFORM_FREEZE_MS;
   p.cd[2] = now + C.TRANSFORM_FREEZE_MS;
   p.cd[4] = now + C.TRANSFORM_FREEZE_MS;
-  p.cd[5] = p.cd[4];
   p.dashUses = 0;
+  p.totemCharges = C.MONSTER.TOTEM_CHARGES; // cada monstruo tiene su propia reserva del Tótem
   p.inputQueue.length = 0;
 }
 

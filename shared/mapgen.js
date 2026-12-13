@@ -1411,8 +1411,121 @@
       checksum,
     };
 
+    // Objetivo «Ritual» (bosque e instituto del modo normal). Usa su propia semilla:
+    // no cambia nada de lo anterior ni el checksum.
+    if (!village && (!school || yard)) {
+      const ritual = generateRitual(seed, map);
+      if (ritual) map.ritual = ritual;
+    }
     if (opts.decor) map.decor = generateDecor(seed, map);
     return map;
+  }
+
+  /**
+   * Reliquias que los supervivientes llevan a un altar:
+   *  - bosque: muñecos de paja que se queman en la Gran Hoguera;
+   *  - instituto: piezas del autobús escolar (llaves, batería, gasolina, herramientas).
+   * 3 reliquias (4 con 4-6 jugadores), separadas entre sí y lejos del altar.
+   */
+  function generateRitual(seed, map) {
+    const rng = RNG.createRng((seed ^ 0x52ee17) >>> 0);
+    const count = map.playerCount >= 4 ? 4 : 3;
+    const OFFS = [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    const d2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+    /** Punto libre y transitable cerca de (x, y); opcionalmente dentro de un edificio. */
+    const chests = [];
+    for (const h of map.houses) for (const c of [h.chest, h.mchest]) if (c) chests.push(c);
+    const freeNear = (x, y, house) => {
+      for (let d = 0; d <= 192; d += 16) {
+        for (const [u, v] of OFFS) {
+          const px = Math.round(x + u * d);
+          const py = Math.round(y + v * d);
+          if (px < 40 || py < 40 || px > map.width - 40) continue;
+          if (Collision.blocked(map.index, px, py, PR + 8)) continue;
+          if (house !== undefined && houseAt(map, px, py) !== house) continue;
+          // lejos de los cofres: la E no debe confundir la reliquia con un objeto
+          if (chests.some((c) => (c.x - px) * (c.x - px) + (c.y - py) * (c.y - py) < 96 * 96)) continue;
+          if (py < map.height) {
+            const cell = Math.floor(py / T) * map.cols + Math.floor(px / T);
+            if (!map.reachable[cell]) continue;
+          } else if (house === undefined) continue;
+          return { x: px, y: py };
+        }
+      }
+      return null;
+    };
+    const ground = (pt) => {
+      // las plantas de arriba se proyectan sobre su edificio para medir distancias
+      const up = pt.y > map.height ? map.houses.find((h) => h.kind === 'upper' && pt.x >= h.x && pt.x <= h.x + h.w && pt.y >= h.y && pt.y <= h.y + h.h) : null;
+      return up && up.offsetY ? { x: pt.x, y: pt.y - up.offsetY } : pt;
+    };
+    let altar;
+    let wanted = [];
+    if (map.yard) {
+      const bus = map.props.find((p) => p.type === 'sch' && p.kind === 'bus');
+      if (!bus) return null;
+      const spot = freeNear(bus.x + bus.w / 2, bus.y - 44) || freeNear(bus.x + bus.w / 2, bus.y + bus.h + 44);
+      if (!spot) return null;
+      altar = { x: spot.x, y: spot.y, r: 112, bus: { x: bus.x, y: bus.y, w: bus.w, h: bus.h } };
+      const wing = (type) => map.houses.find((h) => h.type === type);
+      const rooms = (h, type) => (h ? h.rooms.filter((r) => r.type === type) : []);
+      const pickRoom = (h, type) => {
+        const list = rooms(h, type);
+        return list.length ? list[rng.int(0, list.length - 1)] : null;
+      };
+      const aul = wing('aulario');
+      // las llaves, en un aula de la mitad más alejada del autobús
+      const far = rooms(aul, 'classroom').sort((u, v) => d2(v, altar) - d2(u, altar)).filter((r, i, all) => i < Math.ceil(all.length / 2));
+      const cls = far.length ? far[rng.int(0, far.length - 1)] : pickRoom(aul, 'classroom');
+      const gym = wing('gym');
+      const din = wing('canteen');
+      const shed = map.props.find((p) => p.type === 'sch' && p.kind === 'shed');
+      wanted = [
+        cls && { type: 'keys', at: freeNear(cls.x + cls.w / 2, cls.y + cls.h / 2, aul.id) },
+        gym && { type: 'battery', at: freeNear(gym.x + gym.w * 0.65, gym.y + gym.h * 0.35, gym.id) },
+        din && { type: 'fuel', at: freeNear(din.x + 64, din.y + 64, din.id) },
+        shed && { type: 'toolbox', at: freeNear(shed.x + shed.w + 44, shed.y + shed.h / 2) },
+      ].filter((w) => w && w.at);
+    } else {
+      const camp = map.pois.find((p) => p.kind === 'camp');
+      const fire = camp && map.props.find((p) => p.type === 'campfire' && p.x === camp.x && p.y === camp.y);
+      if (!fire) return null;
+      altar = { x: fire.x, y: fire.y, r: 104 };
+      const far = (pt) => d2(ground(pt), altar) >= 700 * 700;
+      const pool = [];
+      const upper = map.houses.find((h) => h.kind === 'upper');
+      if (upper) pool.push({ type: 'effigy', at: freeNear(upper.x + upper.w * 0.7, upper.y + upper.h * 0.6, upper.id), where: 'upper' });
+      for (const t of map.totems) pool.push({ type: 'effigy', at: freeNear(t.x + 70, t.y + 70), where: 'totem' });
+      const houses = rng.shuffle(map.houses.filter((h) => h.kind === 'house'));
+      if (houses[0]) pool.push({ type: 'effigy', at: freeNear(houses[0].x + houses[0].w / 2 + 40, houses[0].y + houses[0].h / 2, houses[0].id), where: 'house' });
+      for (const p of rng.shuffle(map.pois.filter((q) => q.kind === 'ruins' || q.kind === 'cabin' || q.kind === 'stones'))) {
+        pool.push({ type: 'effigy', at: freeNear(p.x + rng.int(-1, 1) * 60, p.y + 60), where: p.kind });
+      }
+      for (const h of houses.slice(1)) pool.push({ type: 'effigy', at: freeNear(h.x + h.w / 2 + 40, h.y + h.h / 2, h.id), where: 'house' });
+      wanted = pool.filter((w) => w.at && far(w.at));
+    }
+    // elegir separadas entre sí (si no caben, se relaja la distancia)
+    const chosen = [];
+    for (const minD of [560, 380, 0]) {
+      for (const w of wanted) {
+        if (chosen.length >= count) break;
+        if (chosen.includes(w)) continue;
+        if (chosen.every((c) => d2(ground(c.at), ground(w.at)) >= minD * minD)) chosen.push(w);
+      }
+    }
+    // relleno de emergencia: puntos lejanos del altar
+    for (let a = 0; a < 400 && chosen.length < count; a++) {
+      const cell = map.spawnCells[rng.int(0, map.spawnCells.length - 1)];
+      const pt = { x: (cell % map.cols) * T + T / 2, y: Math.floor(cell / map.cols) * T + T / 2 };
+      if (d2(pt, altar) < 600 * 600 || chosen.some((c) => d2(ground(c.at), pt) < 300 * 300)) continue;
+      chosen.push({ type: map.yard ? 'toolbox' : 'effigy', at: pt });
+    }
+    if (chosen.length < count) return null;
+    return {
+      kind: map.yard ? 'bus' : 'effigies',
+      altar,
+      relics: chosen.slice(0, count).map((w, i) => ({ id: i, type: w.type, x: w.at.x, y: w.at.y })),
+    };
   }
 
   function fireflies0(rng, W, H) {
@@ -1518,6 +1631,7 @@
       bells: map.bells,
       indoor: map.indoor,
       worldHeight: map.worldHeight,
+      ...(map.ritual ? { ritual: map.ritual } : {}),
       checksum: map.checksum,
     };
   }

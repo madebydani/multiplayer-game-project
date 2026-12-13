@@ -36,7 +36,6 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'q') emit('ability', 2);
   else if (k === 'r') emit('ability', 3);
   else if (k === 'f') emit('ability', 4);
-  else if (k === 'g') emit('ability', 5);
   else if (k === 'e') emit('pickup');
   else if (k === '1') emit('item', 0);
   else if (k === '2') emit('item', 1);

@@ -45,7 +45,7 @@ Nació como un juego *hyper-casual* de clase ("pilla-pilla con infección") y ha
 | ESPACIO | Sprint ×1,6 3 s (35 energía, CD 6 s) | Sprint ×1,6 3 s (CD 6 s, sin energía) |
 | Q | Señuelo (doble que corre, CD 40 s) | Rastreo (flechas 700 px, CD 20 s) |
 | R (1 vez) | Destello: congela 3 s a monstruos a < 500 px (la Energía lo recarga) | Manada: 2 clones 10 s, solo monstruo inicial sin capturas, desde mitad de partida |
-| F / G | — | Embestida ×2,6 0,35 s (3 cargas, CD 7 s) / Recarga (devuelve una carga, CD 45 s) |
+| F | — | Embestida ×2,6 0,35 s (3 cargas, CD 7 s). **Sin Recarga (G)**: +1 carga por captura y el Tótem rellena hasta 3 cargas por monstruo y partida |
 | E | Recoger, esconderse, salir | Recoger, registrar escondite, atrancar puerta |
 | 1 / 2 | Usar objeto (inventario de 2) | Usar objeto |
 
@@ -53,7 +53,9 @@ Nació como un juego *hyper-casual* de clase ("pilla-pilla con infección") y ha
 - **Objetos monstruo**: Velocidad, Rastreo, Radar, Cepo.
 - **Refugios** (casas/mansión/ayuntamiento): ocultan 20 s seguidos (Olfato), energía ×3, cofres.
 - **Escondites**: troncos huecos y armarios (bosque), pajares y arcones (pueblo), taquillas y troncos huecos (instituto). Máx. 20 s, el monstruo debe registrarlos.
-- **Ventajas de monstruo**: Atrancar puerta, Guarida, Tótem, Sed de sangre, Frenesí, Rastro (huellas).
+- **Ventajas de monstruo**: Atrancar puerta, Guarida, Tótem (rellena embestidas), Sed de sangre, Frenesí, Rastro (huellas).
+- **Ritual** (objetivo, solo bosque e instituto del modo normal): reliquias que despiertan por turnos y se llevan al altar (muñecos de paja → Gran Hoguera; piezas → autobús). Completarlo da la victoria inmediata a los supervivientes. Detalles en README («Ritual») y en el registro (§12).
+- **Farolillo** en la cintura de los supervivientes (no en HUNTED 67).
 - **Campanario**: ralentiza a todos los monstruos 4 s (CD compartido 60 s).
 - **Recargas escaladas** según el número de monstruos (+12 %/monstruo para ellos, −10 % para supervivientes).
 - **Bots** Fácil / Normal / Experto, sin trampas de visibilidad, con navegación BFS por plantas.
@@ -286,9 +288,21 @@ Regla de tiempo: a partir del **miércoles 16** solo correcciones y documentaci�
 
 ---
 
+## 11b. TRABAJO EN CURSO (léelo si retomas la tarea)
+
+> Mientras se trabaja en una tarea larga, aquí se anotan el diseño y el estado paso a paso, para que otro agente pueda continuar. Ahora mismo **no hay ninguna tarea a medias**.
+
 ## 12. Registro de trabajo compartido
 
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
+
+### 2026-12-13 — Claude Code — Sistema de objetivos «Ritual», nueva embestida y farolillo
+- **Petición**: un objetivo más allá de sobrevivir (exploración, cooperación, riesgo, identidad por mapa), sin tocar el pueblo ni HUNTED 67; quitar la Recarga (G): +1 embestida por captura y el Tótem rellena hasta 3 cargas por monstruo; farolillo en el cinturón de los supervivientes (después: «en la cintura y desapercibido»).
+- **Ritual**: reliquias que se llevan a un altar. Bosque: muñecos de paja → Gran Hoguera. Instituto: llaves, batería, gasolina y caja de herramientas → autobús. 3 reliquias (4 con 4–6 jugadores) que **despiertan por turnos** (6 % de la partida y luego cada 15 %). Quien carga va un 10 % más lento, no puede esconderse y **late** para los monstruos cada 5 s. La entrega dura 5 s (el doble de rápida con ayuda); la última dura 8 s y late cada 1,5 s. Cada entrega da 5 s de Rastreo a los monstruos. Si cae al suelo, otro superviviente la rescata o un monstruo la **profana** (2,5 s encima: vuelve a su sitio). Completarlo es victoria inmediata (`reason: 'ritual'`).
+- **Archivos**: `shared/constants.js` (`C.RITUAL`, `C.F.CARRY`, `C.MONSTER.TOTEM_CHARGES`, `CAPTURE_DASH`; sin habilidad 5), `shared/mapgen.js` (`generateRitual`, semilla propia: los checksums no cambian; reliquias a más de 96 px de cofres y a más de 560 px del altar), `server/game/Ritual.js` (nuevo), `Game.js`, `PlayerState.js`, `Abilities.js`, `BotBrain.js`, `client/js/art/Relics.js` (nuevo), `client/js/systems/RitualView.js` (nuevo), `GameScene.js`, `Hud.js`, `Screens.js`, `Cast.js` y `PlayerView.js` (farolillo), `index.html` (HUD y ayuda), `night.css`, README.
+- **Equilibrio**: en la primera versión los bots ganaban el ritual en 33 s; se añadieron el despertar por turnos, entregas más largas y latido más frecuente. Simulación de 200 s con 5 bots: un ritual completado hacia el min 3 y el resto de partidas en 2–3 de 4, con capturas y profanaciones.
+- **Pruebas**: `npm test` 67/67 (nuevas: ciclo completo del ritual y que el pueblo y HUNTED 67 no lo tienen; actualizadas: Tótem, embestida y sin G). Revisión en el navegador: marcador del HUD, despertar, reliquia al hombro de quien la carga, Gran Hoguera, zona del autobús, caída al ser atrapado y farolillo en seis orientaciones.
+- **Pendiente**: probarlo con personas. Vigilar si los bots monstruo acampan demasiado en el altar y si 3–4 reliquias son muchas en partidas de 3 minutos. No se ha hecho commit.
 
 ### 2026-12-13 — Claude Code — Instituto rehecho desde cero (modo Normal)
 - **Petición**: rediseñar por completo el instituto con el estilo del bosque, solo en modo Normal, con libertad creativa.

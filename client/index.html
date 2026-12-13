@@ -146,10 +146,12 @@
           <div>
             <h3><span class="tag tag-surv">SUPERVIVIENTE</span></h3>
             <p>Escapa hasta que se acabe el tiempo. Escóndete bajo los árboles y en los arbustos, usa objetos y engaña a los monstruos.</p>
+            <p><strong>Ritual:</strong> en el bosque, quema los muñecos de paja en la Gran Hoguera; en el instituto, lleva las piezas al autobús. Si lo completáis, ganáis al momento. Las reliquias despiertan poco a poco, quien carga una va más lento y su latido le delata.</p>
           </div>
           <div>
             <h3><span class="tag tag-mon">MONSTRUO</span></h3>
             <p>Atrapa a todos los supervivientes. Cada captura convierte a la víctima en un nuevo monstruo de tu equipo.</p>
+            <p><strong>Ritual:</strong> sientes el latido de quien carga una reliquia. Si cae al suelo, quédate encima para profanarla y devolverla a su sitio.</p>
           </div>
         </div>
         <table class="keys">
@@ -157,8 +159,7 @@
           <tr><th>ESPACIO</th><td>Habilidad 1: Sprint (3 s, recarga base de 6 s, solo los supervivientes gastan energía)</td></tr>
           <tr><th>Q</th><td>Habilidad 2: Señuelo (superviviente, recarga base de 40 s) / Rastreo (monstruo)</td></tr>
           <tr><th>R</th><td>Una vez por partida: Destello (superviviente, congela 3 s a los monstruos cercanos; la Energía lo recarga) / Manada (solo monstruo inicial sin capturas, una vez desde mitad de partida: 2 clones durante 10 s)</td></tr>
-          <tr><th>F</th><td>Embestida del monstruo. Hasta 3 cargas, con 7 s de espera base entre usos.</td></tr>
-          <tr><th>G</th><td>Recarga del monstruo. Recupera una embestida cada 45 s de base sin ocupar inventario.</td></tr>
+          <tr><th>F</th><td>Embestida del monstruo. Hasta 3 cargas, con 7 s de espera base entre usos. Cada captura te devuelve una carga y el Tótem rellena las que te falten (hasta 3 cargas por monstruo y partida).</td></tr>
           <tr><th>Cepo</th><td>Si alguien pisa tu cepo, verás su nombre, una flecha y una marca en el minimapa durante 5 s.</td></tr>
           <tr><th>E</th><td>Recoger objeto · esconderte en un armario, tronco, pajar o arcón (superviviente) · registrar un escondite o atrancar una puerta (monstruo)</td></tr>
           <tr><th>1 / 2</th><td>Usar objeto del inventario</td></tr>
@@ -195,6 +196,11 @@
             <span class="count-item"><i class="ico ico-surv" aria-hidden="true"></i><b id="hud-surv">0</b> supervivientes</span>
             <span class="count-item"><i class="ico ico-mon" aria-hidden="true"></i><b id="hud-mon">0</b> monstruos</span>
           </div>
+          <div id="hud-ritual" class="ritual" hidden aria-live="polite">
+            <span class="ritual-title" id="ritual-title"></span>
+            <span class="ritual-slots" id="ritual-slots"></span>
+            <span class="ritual-bar"><i id="ritual-fill"></i></span>
+          </div>
           <div id="hud-toast" aria-live="polite"></div>
         </div>
         <canvas id="minimap" width="264" height="198" aria-label="Minimapa"></canvas>
@@ -215,12 +221,6 @@
           <button class="act act-item" id="act-item0" data-slot="0" aria-label="Usar objeto 1"><span class="key">1</span><span class="cd"></span></button>
           <button class="act act-item" id="act-item1" data-slot="1" aria-label="Usar objeto 2"><span class="key">2</span><span class="cd"></span></button>
           <button class="act act-pickup" id="act-pickup" aria-label="Recoger objeto"><svg class="ui-glyph " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8L12 3 21 8V17L12 22 3 17ZM3 8L12 13 21 8M12 13V22M7 6L16 11"/></svg><span class="label">RECOGER</span><span class="key">E</span></button>
-          <button class="act act-ability" id="act-ab5" data-ab="5" aria-label="Recargar una embestida">
-            <svg class="ui-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M8 5H5v15h14V5h-3M10 2h4M13 6l-4 7h6l-4 5"/>
-            </svg>
-            <span class="label">RECARGA</span><span class="key">G</span><span class="cd"></span><span class="cd-text"></span>
-          </button>
           <button class="act act-ability act-dash" id="act-ab4" data-ab="4" aria-label="Embestida"><svg class="ui-glyph " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6L10 12 3 18M12 4L21 12 12 20M2 12H5"/></svg><span class="label">EMBESTIDA</span><span class="dash-count"><span class="key">F</span><span class="charges"></span></span><span class="cd"></span><span class="cd-text"></span></button>
           <button class="act act-ability act-once" id="act-ab3" data-ab="3" aria-label="Habilidad 3 (una vez por partida)"><svg class="ui-glyph human-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L14 9 21 12 14 14 12 22 10 15 3 12 10 9ZM4 4L6 6M18 18L20 20M20 4L18 6M6 18L4 20"/></svg><svg class="ui-glyph monster-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6L7 9 12 3 17 9 22 6 19 17 12 22 5 17ZM6 12L9 14M18 12L15 14M10 18H14"/></svg><span class="label" id="ab3-label">DESTELLO</span><span class="key">R</span><span class="cd"></span><span class="cd-text"></span></button>
           <button class="act act-ability" id="act-ab2" data-ab="2" aria-label="Habilidad 2"><svg class="ui-glyph human-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20V18Q2 14 9 14T16 18V20M15 5Q21 8 15 11M17 14Q22 15 21 20" transform="translate(0 0)"/></svg><svg class="ui-glyph monster-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span class="label" id="ab2-label">SEÑUELO</span><span class="key">Q</span><span class="cd"></span><span class="cd-text"></span></button>

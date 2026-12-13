@@ -80,6 +80,37 @@ export class PlayerView {
     }
   }
 
+  /** Resplandor cálido del farolillo del cinturón (solo supervivientes visibles). */
+  placeLamp() {
+    const at = this.role === 'survivor' && this.lanternAt;
+    const scene = this.scene;
+    if (!at) {
+      if (this.lamp) this.lamp.setVisible(false);
+      return;
+    }
+    if (!this.lamp) {
+      if (!scene.textures.exists('lantern_glow')) {
+        const c = document.createElement('canvas');
+        c.width = c.height = 64;
+        const g = c.getContext('2d');
+        const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        grad.addColorStop(0, '#ffe2a0cc');
+        grad.addColorStop(0.35, '#ffb24f55');
+        grad.addColorStop(1, '#ff8a2a00');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 64, 64);
+        scene.textures.addCanvas('lantern_glow', c);
+      }
+      this.lamp = scene.add.image(0, 0, 'lantern_glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.PLAYER + 0.2).setDisplaySize(38, 38);
+    }
+    const s = this.body.scaleX || this.normalScale || 0.45;
+    const hidden = this.flags & (C.F.HIDDEN | C.F.INVIS);
+    const flicker = Settings.get('reducedMotion') ? 1 : 0.85 + 0.15 * Math.sin(scene.time.now / 70 + this.colorIdx);
+    this.lamp.setVisible(!!this.visibleNow && !hidden && this.body.visible)
+      .setPosition(this.x + at.x * s, this.y + at.y * s)
+      .setAlpha(0.45 * flicker * (this.body.alpha ?? 1));
+  }
+
   setPosition(x, y) {
     if (this.placed) {
       const travel = Math.hypot(x - this.x, y - this.y);
@@ -92,6 +123,7 @@ export class PlayerView {
     this.shadow.setPosition(x + 2, y + (this.role === 'monster' ? 26 : 20));
     this.shield.setPosition(x, y);
     this.label.setPosition(x, y - (this.role === 'monster' ? (this.scene.secret67 ? 59 : 37) : 29));
+    this.placeLamp();
   }
 
   setAngle(angle) {
@@ -104,10 +136,11 @@ export class PlayerView {
     if (this.scene.secret67 && monster) {
       paintUsher(ctx,this.angle,this.phase,this.stride);
     } else if (!this.scene.secret67 || !paintRetro(ctx,this.colorIdx,this.angle,this.phase,this.stride)) {
-      paintActor(ctx,monster ? this.scene.map.theme : this.scene.actorTheme,this.colorIdx,
+      this.lanternAt = paintActor(ctx,monster ? this.scene.map.theme : this.scene.actorTheme,this.colorIdx,
         monster,this.angle,this.phase,this.stride);
     }
     this.canvas.refresh();
+    this.placeLamp();
   }
 
   animate(moving, delta) {
@@ -155,12 +188,13 @@ export class PlayerView {
     this.visibleNow = v;
     this.body.setVisible(v);
     this.shadow.setVisible(v);
+    if (this.lamp && !v) this.lamp.setVisible(false);
     this.label.setVisible(v);
     if (!v) this.shield.setVisible(false);
   }
 
   destroy() {
-    [this.body, this.shadow, this.label, this.shield, this.peek?.head, this.peek?.dive].forEach((o) => o && o.destroy());
+    [this.body, this.shadow, this.label, this.shield, this.lamp, this.peek?.head, this.peek?.dive].forEach((o) => o && o.destroy());
     this.scene.events.off('shutdown', this.releaseTexture);
     this.releaseTexture();
   }

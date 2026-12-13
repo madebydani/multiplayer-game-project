@@ -101,6 +101,40 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
   }
   arm(sides[0]);
   const width = 17 + Math.abs(south)*4;
+  // Farolillo colgado del cinturón (lado izquierdo). Se balancea al andar y,
+  // cuando ese costado da la espalda a la cámara, queda detrás del cuerpo.
+  let lanternAt = null;
+  const lanternSide = -1;
+  const hasLantern = !monster && theme !== '67' && !headOnly;
+  function lantern() {
+    // pegado a la cadera, a la altura del cinturón y por debajo del brazo
+    const [bx, by] = point(lanternSide * (width - 3), 0, 12);
+    const lx = bx + sway * 1.2, ly = by + 5;
+    lanternAt = { x: lx + forward * stride * 4, y: ly + bob };
+    const halo = ctx.createRadialGradient(lx, ly, 1, lx, ly, 11);
+    halo.addColorStop(0, '#ffd98a55');
+    halo.addColorStop(1, '#ffd98a00');
+    ctx.fillStyle = halo;
+    ctx.fillRect(lx - 16, ly - 16, 32, 32);
+    line(ink, 3.4, [bx, by], [lx, ly - 7]);
+    line('#8a7a66', 1.6, [bx, by], [lx, ly - 7]);
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.scale(0.8, 0.8);
+    ctx.translate(-lx, -ly);
+    ctx.beginPath();
+    ctx.arc(lx, ly - 8, 2.4, 0, Math.PI * 2);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    shape('#2c2a2e', [[lx - 5, ly - 6], [lx + 5, ly - 6], [lx + 4, ly - 3], [lx - 4, ly - 3]], 2);
+    shape('#ffcf6a', [[lx - 4.5, ly - 3], [lx + 4.5, ly - 3], [lx + 4.5, ly + 6], [lx - 4.5, ly + 6]], 2);
+    oval('#fff3c8', lx, ly + 1.4, 2.2, 3);
+    line('#b06a2a', 1.2, [lx, ly - 3], [lx, ly + 6]);
+    shape('#2c2a2e', [[lx - 5, ly + 6], [lx + 5, ly + 6], [lx + 3, ly + 9], [lx - 3, ly + 9]], 2);
+    ctx.restore();
+  }
+  if (hasLantern && sides[0] === lanternSide) lantern(); // lado oculto: detrás del cuerpo
   if (monster) {
     const tail = -forward * 12 * stride + sway * 5;
     shape('#241c2a',[[-22,-15],[22,-15],[30+tail,31],[15+tail,22],[10+tail,41],
@@ -110,6 +144,7 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
   shape(coat,[[-width,-12],[width,-12],[width+1,19],[0,24],[-width-1,19]],4);
   if (classic) line(trim,3,[-width+3,18],[0,21],[width-3,18]);
   else line(trim,5,[-width+3,15],[0,18],[width-3,15]);
+  if (hasLantern && sides[0] !== lanternSide) lantern(); // lado visible: sobre el abrigo, bajo el brazo
   if (south >= 0) {
     const zip = forward * 13;
     line(ink,3,[zip,-3],[zip,15]);
@@ -257,6 +292,7 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
     }
   }
   ctx.restore();
+  return lanternAt;
 }
 
 const portraits = new Map();

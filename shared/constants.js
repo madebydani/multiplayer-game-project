@@ -61,6 +61,27 @@
       FRENZY: 512, // Frenesí del monstruo
       SMOKED: 1024, // monstruo dentro de una nube de humo (más lento)
       HIDDEN: 2048, // superviviente metido en un escondite
+      CARRY: 4096, // superviviente cargando una reliquia del ritual
+    },
+
+    // --- Ritual (objetivo del bosque y del instituto): reliquias que se llevan a un altar ---
+    RITUAL: {
+      RANGE: 52, // distancia para cargar una reliquia (tecla E)
+      CARRY_MULT: 0.9, // quien carga va un 10 % más lento
+      PING_MS: 5000, // cada cuánto «late» la reliquia para los monstruos
+      PING_SHOW_MS: 1800,
+      FINAL_PING_MS: 1500, // durante la última entrega late mucho más a menudo
+      AWAKEN_FIRST: 0.06, // la 1.ª reliquia despierta al 6 % de la partida...
+      AWAKEN_EVERY: 0.15, // ...y cada siguiente, un 15 % más tarde
+      CHANNEL_MS: 5000, // tiempo de entrega en el altar
+      FINAL_CHANNEL_MS: 8000, // la última entrega es el clímax
+      HELP_MULT: 2, // con otro superviviente en el altar, el doble de rápido
+      DEFILE_RANGE: 44, // un monstruo encima de una reliquia caída...
+      DEFILE_MS: 2500, // ...la devuelve a su sitio tras este tiempo
+      DEFILE_LEAVE: 1.6, // se cancela solo si se aleja claramente (×radio)
+      TRACK_MS: 5000, // cada entrega da Rastreo a todos los monstruos
+      TRACK_RANGE: 900,
+      NAMES: { effigy: 'muñeco de paja', keys: 'llaves del autobús', battery: 'batería', fuel: 'bidón de gasolina', toolbox: 'caja de herramientas' },
     },
 
     // --- Habilidades por rol (1 = ESPACIO, 2 = Q, 3 = R: una vez por partida, 4 = F: solo monstruo) ---
@@ -74,8 +95,8 @@
         1: { id: 'sprint', name: 'Sprint', cooldown: 6000, duration: 3000, mult: 1.6 },
         2: { id: 'track', name: 'Rastreo', cooldown: 20000, duration: 5000, range: 700 },
         3: { id: 'pack', name: 'Manada', once: true, unlockAt: 0.5, clones: 2, duration: 10000 }, // a mitad de partida: 2 clones 10 s
-        4: { id: 'dash', name: 'Embestida', cooldown: 7000, duration: 350, mult: 2.6, maxUses: 3 }, // acelerón corto contra el toreo
-        5: { id: 'recharge', name: 'Recarga', cooldown: 45000 },
+        // acelerón corto contra el toreo. Las cargas se recuperan capturando (+1) y en el Tótem
+        4: { id: 'dash', name: 'Embestida', cooldown: 7000, duration: 350, mult: 2.6, maxUses: 3 },
       },
     },
 
@@ -119,8 +140,9 @@
       DOOR_BLOCK_CD: 20000, // recarga por monstruo
       LAIR_TRACK_MS: 6000, // Guarida: Rastreo gratis al entrar en la mansión (monstruo inicial, 1 vez)
       LAIR_TRACK_RANGE: 900,
-      TOTEM_RANGE: 46, // Tótem del bosque: recarga el Sprint al tocarlo
-      TOTEM_CD: 30000,
+      TOTEM_RANGE: 46, // Tótem: rellena las embestidas que falten...
+      TOTEM_CHARGES: 3, // ...hasta 3 cargas en total por monstruo y partida
+      CAPTURE_DASH: 1, // cada captura devuelve una embestida
       BLOODLUST_MS: 4000, // Sed de sangre: velocidad extra tras capturar
       FRENZY_LAST_MS: 60000, // Frenesí: en el último minuto...
       FRENZY_SURVIVORS: 1, // ...o cuando queda 1 superviviente
@@ -170,6 +192,7 @@
     if (flags & C.F.DASH) speed *= C.ABILITIES.monster[4].mult;
     if (flags & C.F.FRENZY) speed *= C.MONSTER.FRENZY_MULT;
     if (flags & C.F.SMOKED) speed *= C.ITEMS.smoke.monsterMult;
+    if (flags & C.F.CARRY) speed *= C.RITUAL.CARRY_MULT;
     return speed;
   };
 

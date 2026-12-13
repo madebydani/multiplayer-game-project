@@ -52,7 +52,6 @@ export class Hud {
     press($('act-ab2'), () => Input.trigger('ability', 2));
     press($('act-ab3'), () => Input.trigger('ability', 3));
     press($('act-ab4'), () => Input.trigger('ability', 4));
-    press($('act-ab5'), () => Input.trigger('ability', 5));
     press($('act-pickup'), () => Input.trigger('pickup'));
     press($('act-item0'), () => Input.trigger('item', 0));
     press($('act-item1'), () => Input.trigger('item', 1));
@@ -133,6 +132,40 @@ export class Hud {
     this.mapLayer = layer;
   }
 
+  /** Objetivo del mapa (Ritual): una ranura por reliquia. */
+  setRitual(sum, scene) {
+    const box = $('hud-ritual');
+    this.ritual = sum;
+    box.hidden = !sum;
+    if (!sum) return;
+    const titles = { effigies: 'MUÑECOS DE PAJA', bus: 'AUTOBÚS' };
+    box.dataset.kind = sum.kind;
+    $('ritual-title').dataset.base = titles[sum.kind];
+    $('ritual-slots').innerHTML = sum.relics
+      .map((r) => `<i class="slot" data-id="${r.id}" title="${C.RITUAL.NAMES[r.type]}"><img alt="" src="${scene.textures.getBase64('relic_' + r.type)}"></i>`)
+      .join('');
+    this.ritualKey = '';
+  }
+
+  updateRitual(sum, carrying, role) {
+    if (!sum) return;
+    this.ritual = sum;
+    const key = sum.relics.map((r) => r.state).join() + '|' + sum.done + '|' + sum.progress + '|' + carrying + role;
+    if (key === this.ritualKey) return;
+    this.ritualKey = key;
+    const title = $('ritual-title');
+    title.textContent = `${title.dataset.base} ${sum.done}/${sum.total}`;
+    for (const r of sum.relics) {
+      const el = document.querySelector(`#ritual-slots [data-id="${r.id}"]`);
+      if (el) el.className = 'slot ' + r.state;
+    }
+    $('ritual-fill').style.width = sum.progress + '%';
+    const box = $('hud-ritual');
+    box.classList.toggle('channel', sum.progress > 0);
+    box.classList.toggle('carrying', carrying);
+    box.classList.toggle('mon', role === 'monster');
+  }
+
   /** Marcas temporales en el minimapa (radar, aullido, silbato). */
   setRadar(points, ms, color = '#ff5a72') {
     if (this.role !== 'monster') return;
@@ -141,7 +174,7 @@ export class Hud {
   }
 
   /** Dibuja el minimapa: tu posición y la de tus compañeros visibles. */
-  drawMinimap(me, allies, trapMarks = []) {
+  drawMinimap(me, allies, trapMarks = [], ritual = null) {
     if (!this.mapLayer) return;
     const ctx = this.mctx;
     const w = this.minimap.width;
@@ -158,6 +191,27 @@ export class Hud {
       ctx.beginPath();
       ctx.arc(r.x * sx, r.y * sy, pulse, 0, Math.PI * 2);
       ctx.stroke();
+    }
+    if (ritual) {
+      // altar del Ritual y reliquias libres (las que alguien lleva no se marcan)
+      const ax = ritual.altar.x * sx;
+      const ay = ritual.altar.y * sy;
+      ctx.strokeStyle = '#ff9a3c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ax, ay, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ff9a3c';
+      ctx.fillRect(ax - 1.5, ay - 1.5, 3, 3);
+      for (const r of ritual.relics) {
+        ctx.fillStyle = r.state === 'dormant' ? '#6b7680' : '#ffd166';
+        ctx.beginPath();
+        ctx.moveTo(r.x * sx, r.y * sy - 4);
+        ctx.lineTo(r.x * sx + 3.5, r.y * sy);
+        ctx.lineTo(r.x * sx, r.y * sy + 4);
+        ctx.lineTo(r.x * sx - 3.5, r.y * sy);
+        ctx.fill();
+      }
     }
     for (const a of allies) {
       ctx.fillStyle = a.color;
@@ -246,18 +300,10 @@ export class Hud {
       const def = C.ABILITIES.monster[4];
       const left = me.dashLeft ?? def.maxUses;
       dash.disabled = left === 0;
-      dash.title = 'Embestida · ' + left + ' de ' + def.maxUses + ' disponibles';
+      dash.title = 'Embestida · ' + left + ' de ' + def.maxUses + ' disponibles · se recuperan capturando o en el Tótem (reserva: ' + (me.tc ?? 0) + ')';
       dash.setAttribute('aria-label', dash.title);
       dash.querySelector('.charges').textContent = left + '/' + def.maxUses;
       this.setCooldown(dash, left ? me.c4 || 0 : 0, def.cooldown * cm);
-      const recharge = $('act-ab5');
-      const refill = C.ABILITIES.monster[5];
-      recharge.disabled = left >= def.maxUses || me.c5 > 0;
-      recharge.title = left >= def.maxUses ? 'Embestidas completas' :
-        me.c5 > 0 ? 'Recarga disponible en ' + Math.ceil(me.c5/1000) + ' s' :
-          'Recarga (G) · Recupera una embestida';
-      recharge.setAttribute('aria-label', recharge.title);
-      this.setCooldown(recharge, me.c5 || 0, refill.cooldown * cm);
     }
     // inventario
     for (let i = 0; i < 2; i++) {
@@ -315,7 +361,9 @@ export class Hud {
     }
     el.hidden = false;
     let html;
-    if (item.door) html = '<kbd>E</kbd>Atrancar la puerta <strong>5 s</strong> (recarga 20 s)';
+    if (item.relic) html = `<kbd>E</kbd>Cargar <strong>${C.RITUAL.NAMES[item.relic]}</strong> y llevarlo a ${item.altar}`;
+    else if (item.relicDrop) html = '<kbd>E</kbd>Soltar la reliquia (para que la lleve otro)';
+    else if (item.door) html = '<kbd>E</kbd>Atrancar la puerta <strong>5 s</strong> (recarga 20 s)';
     else if (item.hideAction === 'exit') html = '<kbd>E</kbd>Salir del escondite (o muévete)';
     else if (item.hideAction) {
       const name = C.HIDE.NAMES[item.kind] || 'escondite';

@@ -164,8 +164,7 @@ Cada sala comienza en modo normal. Si el anfitrión descubre **HUNTED 67**, todo
 | W A S D / flechas | Joystick (mitad izquierda) | Moverse |
 | ESPACIO | Botón grande | Habilidad 1: **Sprint** |
 | Q | Botón pequeño | Habilidad 2: **Señuelo** (superviviente) / **Rastreo** (monstruo) |
-| F | Botón rojo (solo monstruo) | **Embestida**: acelerón muy corto (x2,6 durante 0,35 s), recarga base de 7 s y hasta 3 cargas |
-| G | Botón de batería (solo monstruo) | **Recarga** recupera una embestida. Espera base de 45 s. No ocupa inventario ni acorta la espera entre embestidas. |
+| F | Botón rojo (solo monstruo) | **Embestida**: acelerón muy corto (x2,6 durante 0,35 s), 7 s de espera base y hasta 3 cargas. Cada captura devuelve una carga y el **Tótem** rellena las que falten (hasta 3 cargas por monstruo y partida) |
 | R | Botón dorado | Habilidad 3, **una vez por partida**: **Destello** (superviviente) / **Manada** (solo monstruo inicial sin capturas, desde mitad de partida) |
 | E | RECOGER | Recoger el objeto cercano |
 | 1 / 2 | Ranuras | Usar objeto del inventario (máximo 2) |
@@ -226,6 +225,25 @@ Cada mapa tiene **2 casas** (3 en mapas de 4–6 jugadores) y **1 mansión de do
 | **Campanario** | Superviviente | Una campana junto a una hoguera. Al tocarla, **todos los monstruos van un 20 % más lentos durante 4 s**. Recarga compartida de 60 s. |
 | **Manada** (R) | Monstruo inicial sin capturas | Se desbloquea a **mitad de partida** (2:30 en una de 5 min), se usa una única vez y se bloquea definitivamente si captura a alguien antes de usarla: aparecen **2 clones** durante **10 s** (el monstruo "se multiplica por 3"). Los clones persiguen al superviviente visible más cercano y capturan por contacto; la captura cuenta para su dueño. El Destello también los congela. Sustituye al antiguo Aullido. |
 
+### Ritual (objetivo del bosque y del instituto)
+
+Sobrevivir hasta el final sigue dando la victoria, pero en el **bosque** y en el **instituto** los supervivientes también pueden **ganar al momento completando el Ritual**. El pueblo y HUNTED 67 no lo tienen.
+
+| Mapa | Reliquias | Altar | Al completarlo |
+|---|---|---|---|
+| **Bosque**: *Los muñecos de paja* | Muñecos de paja con astas de ramitas, escondidos en casas, en el piso de arriba de la mansión, en ruinas y junto al Tótem | **La Gran Hoguera** (círculo de estacas con cintas rojas), que crece con cada muñeco | Los muñecos arden y la bestia huye del fuego |
+| **Instituto**: *El autobús* | Llaves (aulario), batería (gimnasio), gasolina (comedor) y caja de herramientas (cobertizo) | **El autobús escolar** oxidado, que enciende los faros pieza a pieza | El autobús arranca y los supervivientes escapan |
+
+- Hay **3 reliquias** (4 con 4–6 jugadores). **Despiertan por turnos**: la primera al 6 % de la partida y las demás cada 15 %. Hasta entonces se ven dormidas. Con cada despertar la caza se desplaza por el mapa.
+- **E** junto a una reliquia despierta: cargarla. Solo se carga una a la vez. Con ella vas un **10 % más lento**, **no puedes esconderte** y su **latido** revela tu posición a los monstruos cada 5 s, aunque estés invisible o refugiado. Pulsa **E** sin nada cerca para soltarla y que la lleve otro.
+- **Entregar**: quédate en el círculo del altar **5 s**; con otro superviviente dentro va el doble de rápido. La **última entrega dura 8 s** y su latido se oye cada 1,5 s: es el clímax.
+- Cada entrega da a **todos los monstruos 5 s de Rastreo**.
+- Si atrapan a quien carga, la reliquia **cae al suelo**. Otro superviviente puede rescatarla, o un monstruo puede quedarse **2,5 s encima para profanarla**: vuelve a su sitio de origen.
+- Los bots también lo juegan: los supervivientes buscan, llevan y ayudan a entregar; los monstruos persiguen primero a quien carga, siguen los latidos, profanan las reliquias caídas y vigilan el altar.
+- Detalle técnico: `generateRitual()` en `shared/mapgen.js` usa su propia semilla (no cambia el mapa ni su checksum) y `server/game/Ritual.js` aplica las reglas. El HUD muestra una ranura por reliquia, y el minimapa el altar y las reliquias libres.
+
+Los supervivientes llevan además un **farolillo** pequeño en la cintura, con un brillo cálido.
+
 ### Bots
 
 En la sala de espera, el anfitrión puede **rellenar con bots** (de 0 hasta completar 6 jugadores) y elegir su nivel:
@@ -260,7 +278,7 @@ Cada mapa tiene sitios donde un superviviente puede meterse con **E**:
 
 ### Recargas según el número de monstruos
 
-Cuantos más monstruos hay, más cuesta a cada uno usar sus habilidades y más ayuda reciben los supervivientes: con cada monstruo de más, **+12 % de recarga para los monstruos** (hasta +60 %) y **-10 % para los supervivientes** (hasta -45 %). Afecta a las habilidades normales (Sprint, Señuelo, Rastreo, Embestida y Recarga); las de un solo uso no cambian. Los círculos de recarga del HUD tienen en cuenta este cambio.
+Cuantos más monstruos hay, más cuesta a cada uno usar sus habilidades y más ayuda reciben los supervivientes: con cada monstruo de más, **+12 % de recarga para los monstruos** (hasta +60 %) y **-10 % para los supervivientes** (hasta -45 %). Afecta a las habilidades normales (Sprint, Señuelo, Rastreo y Embestida); las de un solo uso no cambian. Los círculos de recarga del HUD tienen en cuenta este cambio.
 
 ### Humo
 
@@ -286,7 +304,7 @@ Las primeras partidas reales mostraron que el monstruo era demasiado débil: se 
 | **Atrancar puerta** | Con **E** junto a una puerta (si no hay un objeto cerca) el monstruo la bloquea **5 s** con tablones. Recarga: 20 s. Quien esté en el hueco sale empujado. |
 | **Guarida** | El monstruo **inicial** recibe un **Rastreo gratis** (6 s, alcance 900 px) la primera vez que entra en la mansión. Solo una vez por partida. |
 | **Olfato** | El refugio solo oculta **20 s seguidos** en el mismo edificio (los dos pisos de la mansión cuentan como uno). Después sale "¡Olfateado!" y hay que estar **10 s fuera** para que vuelva a funcionar. Evita que alguien se quede escondido toda la partida. |
-| **Tótem del bosque** | En el centro del círculo de piedras rojas. Al tocarlo, el monstruo **adelanta la recarga del Sprint** sin solapar sprints. Como mucho una vez cada 30 s por monstruo. |
+| **Tótem** | En el centro del círculo de piedras (bosque) o del círculo de pupitres (instituto). Al tocarlo, el monstruo **recupera las embestidas que le falten**, con una reserva de **3 cargas por monstruo y partida** (cada nuevo monstruo empieza con la suya). Ya no recarga el Sprint. |
 
 La **escalera** (peldaños con flecha) cambia de piso al pisarla, con una espera de 0,7 s para no rebotar. Los monstruos también pueden entrar y subir: un edificio es un refugio, pero también puede ser una trampa.
 
@@ -333,6 +351,7 @@ Detalle técnico: el piso de arriba está dibujado fuera del bosque (debajo del 
 | `game:saved`, `game:bell`, `game:flash`, `game:teleport` | Botiquín, Campanario, Destello y Teletransporte |
 | `game:pack`, `game:cloneGone` | Manada: aparecen y desaparecen los clones |
 | `game:hidden`, `game:found`, `game:searched` | Escondites: entrar/salir, encontrado, registrado vacío |
+| `game:relic`, `game:relicPing` | Ritual: estado de cada reliquia (despierta, cargada, caída, profanada, entregada) y latido de quien carga (solo a los monstruos) |
 | `game:playerLeft`, `game:ended` | Abandonos y resultado final |
 
 **Cómo se mantiene todo sincronizado:**

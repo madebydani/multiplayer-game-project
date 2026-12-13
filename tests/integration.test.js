@@ -523,15 +523,17 @@ test('ventajas de monstruos: atrancar puerta, guarida, olfato y tótem', async (
   const info = await ack(host, 'debug', { cmd: 'info' });
   const me = async (sock) => (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === sock.playerId);
 
-  // --- Tótem: recarga el Sprint del monstruo
+  // --- Tótem: devuelve las embestidas gastadas (reserva de 3 por monstruo)
   await ack(mon, 'debug', { cmd: 'teleport', x: 200, y: 200 });
-  const sp = await ack(mon, 'action:ability', { slot: 1 });
-  assert.ok(sp.ok, sp.error);
-  assert.ok((await me(mon)).cd1 > 1000, 'sprint en recarga');
+  const dash = await ack(mon, 'action:ability', { slot: 4 });
+  assert.ok(dash.ok, dash.error);
+  assert.equal((await me(mon)).dashUses, 1, 'una embestida gastada');
   const totemNotice = waitFor(mon, 'game:notice', (d) => d.kind === 'totem');
   await ack(mon, 'debug', { cmd: 'teleport', x: info.totems[0].x, y: info.totems[0].y });
   await totemNotice;
-  assert.ok((await me(mon)).cd1 <= 0, 'sprint recargado por el tótem');
+  const afterTotem = await me(mon);
+  assert.equal(afterTotem.dashUses, 0, 'embestidas completas');
+  assert.equal(afterTotem.totemCharges, 2, 'quedan 2 en la reserva');
 
   // --- Guarida: el monstruo inicial recibe Rastreo al entrar en la mansión (una sola vez)
   const mansion = info.houses.find((h) => h.kind === 'mansion');
@@ -846,9 +848,9 @@ test('monstruo reforzado: embestida, sed de sangre, frenesí, rastro, cepo y se�
   assert.strictEqual(sd.ok, false, 'los supervivientes no tienen embestida');
 
   // --- Cepo: invisible para supervivientes, inmoviliza 2 s
+  // la Recarga (G) ya no existe para nadie
   assert.equal((await ack(s1,'action:ability',{slot:5})).ok,false);
-  const refill = await ack(monster,'action:ability',{slot:5});
-  assert.equal(refill.ability,'recharge');
+  assert.equal((await ack(monster,'action:ability',{slot:5})).ok,false);
   const trapSeen = waitFor(monster, 'game:trapPlaced');
   await ack(monster, 'debug', { cmd: 'giveItem', type: 'trap' });
   const t = await ack(monster, 'action:useItem', { slot: 0 });
@@ -1166,6 +1168,81 @@ test('mapa "Instituto abandonado": recinto en el bosque, pabellones con tejado y
   }
   assert.ok(r.ok && r.hide && r.kind === 'locker', JSON.stringify(r));
   all.forEach((x) => x.disconnect());
+});
+
+test('Ritual: las reliquias despiertan, se cargan, laten, caen, se profanan y ganan la partida', async () => {
+  const { host, all } = await lobbyWith(3);
+  const [pl] = await startGame(all, host);
+  assert.equal(pl.ritual.kind, 'effigies');
+  assert.ok(pl.ritual.relics.every((r) => r.state === 'dormant' && r.wakeIn > 0), 'empiezan dormidas');
+  const ids = pl.players.filter((p) => p.role === 'survivor').map((p) => p.id);
+  const [s1, s2] = all.filter((s) => ids.includes(s.playerId));
+  const mon = all.find((s) => !ids.includes(s.playerId));
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  await ack(mon, 'debug', { cmd: 'teleport', x: 60, y: 60 });
+  await ack(s2, 'debug', { cmd: 'teleport', x: 60, y: 160 });
+  const info = await ack(host, 'debug', { cmd: 'info' });
+  const { altar, relics } = info.ritual;
+  const [r0] = relics;
+  // dormida: no se puede cargar
+  await ack(s1, 'debug', { cmd: 'teleport', x: r0.x, y: r0.y });
+  await wait(150);
+  let r = await ack(s1, 'action:pickup');
+  assert.ok(!r.relic, 'una reliquia dormida no se carga');
+  const awake = waitFor(s1, 'game:relic', (e) => e.awake);
+  await ack(host, 'debug', { cmd: 'wakeRelics' });
+  await awake;
+  await wait(200);
+  // cargar: late para los monstruos y no deja esconderse
+  const ping = waitFor(mon, 'game:relicPing', () => true, 4000);
+  r = await ack(s1, 'action:pickup');
+  assert.ok(r.ok && r.relic && r.type === 'effigy', JSON.stringify(r));
+  const pt = (await ping).points[0];
+  assert.ok(Math.hypot(pt.x - r0.x, pt.y - r0.y) < 80, 'el monstruo recibe dónde está');
+  const me = async (s) => (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === s.playerId);
+  assert.equal((await me(s1)).carrying, r0.id);
+  // se aleja un poco con ella (si cayera en su sitio, no habría nada que profanar)
+  const away = info.items.find((it) => Math.hypot(it.x - r0.x, it.y - r0.y) > 200) || { x: r0.x + 120, y: r0.y };
+  await ack(s1, 'debug', { cmd: 'teleport', x: away.x, y: away.y });
+  await wait(150);
+  // capturar a quien carga: la reliquia cae ahí
+  const dropped = waitFor(s2, 'game:relic', (e) => e.dropped);
+  const spot = await me(s1);
+  await ack(mon, 'debug', { cmd: 'teleport', x: spot.x, y: spot.y });
+  const fall = await dropped;
+  assert.ok(Math.hypot(fall.x - spot.x, fall.y - spot.y) < 30);
+  // profanar: el monstruo encima la devuelve a su sitio
+  const returned = await waitFor(s2, 'game:relic', (e) => e.returned, 6000);
+  assert.equal(returned.x, Math.round(r0.x));
+  assert.equal(returned.y, Math.round(r0.y));
+  // entregar todas en la Gran Hoguera (rápido en modo test): ganan los supervivientes
+  await ack(mon, 'debug', { cmd: 'teleport', x: 60, y: 60 });
+  await ack(s1, 'debug', { cmd: 'teleport', x: 60, y: 260 }); // ahora es monstruo: lejos
+  await ack(host, 'debug', { cmd: 'ritualSpeed', value: 20 });
+  const ended = waitFor(s2, 'game:ended');
+  for (const relic of relics) {
+    await ack(s2, 'debug', { cmd: 'teleport', x: relic.x, y: relic.y });
+    await wait(150);
+    r = await ack(s2, 'action:pickup');
+    assert.ok(r.relic, JSON.stringify(r));
+    const done = waitFor(s2, 'game:relic', (e) => e.state === 'done' && e.id === relic.id);
+    await ack(s2, 'debug', { cmd: 'teleport', x: altar.x + 40, y: altar.y + 30 });
+    await done;
+  }
+  const end = await ended;
+  assert.equal(end.winner, 'survivors');
+  assert.equal(end.reason, 'ritual');
+  assert.deepEqual(end.ritual, { kind: 'effigies', done: relics.length, total: relics.length });
+  all.forEach((x) => x.disconnect());
+});
+
+test('el pueblo y HUNTED 67 no tienen Ritual', () => {
+  for (const seed of [3, 44, 555]) {
+    assert.ok(!MapGen.generateMap(seed, 4, { type: 'village' }).ritual);
+    assert.ok(!MapGen.generateMap(seed, 4, { type: 'school', mode: '67' }).ritual);
+    assert.ok(MapGen.generateMap(seed, 4, { type: 'forest' }).ritual);
+    assert.equal(MapGen.generateMap(seed, 4, { type: 'school' }).ritual.kind, 'bus');
+  }
 });
 
 test('la Energía recupera el Destello y el Destello congela 3 s', async () => {

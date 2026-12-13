@@ -27,7 +27,7 @@ function useAbility(game, p, slot, now) {
     return { ok: true, ability: def.id };
   }
   if (def.id === 'dash' && p.dashUses >= def.maxUses) {
-    return { ok: false, reason: 'Sin embestidas. Usa Recarga para recuperar una carga.' };
+    return { ok: false, reason: 'Sin embestidas: captura a alguien o pisa el Tótem' };
   }
   if (def.id === 'sprint' && p.role === 'monster' && now < p.fx.sprint) return { ok: false, reason: 'Sprint todavía activo' };
   if (now < p.cd[slot]) return { ok: false, reason: 'En recarga' };
@@ -43,10 +43,6 @@ function useAbility(game, p, slot, now) {
   } else if (def.id === 'dash') {
     p.dashUses++;
     p.fx.dash = now + def.duration;
-  } else if (def.id === 'recharge') {
-    if (p.dashUses === 0) return { ok: false, reason: 'Ya tienes todas las embestidas' };
-    // Recuperar una carga no anula el intervalo de seguridad entre dos embestidas.
-    p.dashUses--;
   } else if (def.id === 'track') {
     p.fx.track = now + def.duration;
     p.fx.trackRange = def.range;

@@ -155,14 +155,17 @@ class BotBrain {
     const b = p.bot;
     const cfg = b.cfg;
     const g = this.game;
-    if (p.dashUses > 0 && now >= p.cd[5] && this.chance(p, .75)) this.ability(p, 5);
     // 1. ¿Ve a algún superviviente? (mismas reglas de visibilidad que un jugador)
     let target = null;
     let td = cfg.sight;
+    let score = Infinity;
     for (const s of g.players.values()) {
       if (s.role !== 'survivor' || !g.visibleTo(p, s, now)) continue;
       const d = dist(p, s);
-      if (d < td) {
+      // quien carga una reliquia es la presa prioritaria
+      const carry = s.carrying !== null && s.carrying !== undefined;
+      if (d < cfg.sight * (carry ? 1.3 : 1) && d * (carry ? 0.6 : 1) < score) {
+        score = d * (carry ? 0.6 : 1);
         td = d;
         target = s;
       }
@@ -201,13 +204,89 @@ class BotBrain {
       this.goTo(p, { x: p.x + Math.cos(ang) * 350, y: p.y + Math.sin(ang) * 350 }, now);
       return;
     }
-    // 5. Objetos de monstruo cercanos
+    // 5. Ritual: profanar reliquias caídas, recargar en el Tótem y vigilar el altar
+    if (this.monsterRitual(p, now)) return;
+    // 6. Objetos de monstruo cercanos
     if (this.seekItem(p, now, 300)) return;
     // 6. Registrar escondites que pille de camino
     const h = MapGen.hideAt(g.map, p.x, p.y, C.HIDE.RANGE + 6);
     if (h && now >= p.searchCd && this.chance(p, 0.5)) g.handlePickup(p.id);
     // 7. Patrullar
     this.wander(p, now);
+  }
+
+  /** Monstruo sin presa a la vista: reliquias caídas, Tótem y altar. */
+  monsterRitual(p, now) {
+    const g = this.game;
+    const R = g.ritual;
+    if (R && R.active) {
+      let best = null;
+      let bestD = 900;
+      for (const r of R.relics) {
+        if (r.state !== 'rest' || (r.x === r.home.x && r.y === r.home.y)) continue;
+        const d = dist(p, r);
+        if (d < bestD) {
+          bestD = d;
+          best = r;
+        }
+      }
+      if (best && this.chance(p, 1.2)) {
+        if (bestD > C.RITUAL.DEFILE_RANGE * 0.6) this.goTo(p, best, now);
+        else p.bot.path = []; // quieto encima hasta profanarla
+        return true;
+      }
+    }
+    if (p.dashUses > 0 && p.totemCharges > 0) {
+      const t = (g.map.totems || [])[0];
+      if (t && dist(p, t) < 1000 && this.chance(p, 0.8)) {
+        this.goTo(p, t, now);
+        return true;
+      }
+    }
+    if (R && R.active && Math.random() < 0.18 * p.bot.cfg.skill + 0.04) {
+      const a = R.altar;
+      this.goTo(p, { x: a.x + (Math.random() - 0.5) * a.r * 2.4, y: a.y + (Math.random() - 0.5) * a.r * 2.4 }, now, true);
+      return true;
+    }
+    return false;
+  }
+
+  /** Superviviente sin peligro cerca: cumplir el ritual. */
+  survivorRitual(p, now) {
+    const g = this.game;
+    const R = g.ritual;
+    if (!R || !R.active) return false;
+    const b = p.bot;
+    const a = R.altar;
+    const goAltar = () => {
+      if (dist(p, a) > a.r * 0.55) this.goTo(p, { x: a.x + (b.altarDx ??= (Math.random() - 0.5) * a.r * 0.6), y: a.y + (b.altarDy ??= (Math.random() - 0.5) * a.r * 0.6) }, now);
+      else b.path = []; // dentro del altar: quieto mientras se entrega
+      return true;
+    };
+    if (R.carriedBy(p)) return goAltar();
+    // un compañero está entregando cerca: ir a ayudar (va el doble de rápido)
+    const ch = R.channeler && g.players.get(R.channeler);
+    if (ch && dist(p, a) < 700) return goAltar();
+    if (Math.random() > 0.55 + 0.4 * b.cfg.survivor.skill) return false;
+    // reliquia libre más cercana que no tenga ya asignada otro bot
+    let best = null;
+    let bestD = 1700;
+    for (const r of R.relics) {
+      if (r.state !== 'rest') continue;
+      let taken = false;
+      for (const q of g.players.values()) if (q !== p && q.bot && q.role === 'survivor' && q.bot.relicGoal === r.id && dist(q, r) < dist(p, r)) taken = true;
+      if (taken) continue;
+      const d = dist(p, r);
+      if (d < bestD) {
+        bestD = d;
+        best = r;
+      }
+    }
+    if (!best) return false;
+    b.relicGoal = best.id;
+    if (bestD <= C.RITUAL.RANGE - 6) g.handlePickup(p.id);
+    else this.goTo(p, best, now);
+    return true;
   }
 
   // ------------------------------------------------------------ superviviente
@@ -227,8 +306,9 @@ class BotBrain {
     for (const c of g.clones.values()) consider(c);
     if (p.hiddenIn !== null) return;
 
+    const carrying = !!(g.ritual && g.ritual.carriedBy(p));
     if (threats.length) {
-      if (td > 95 && td < 350 && now >= p.hideCd && MapGen.hideAt(g.map,p.x,p.y,C.HIDE.RANGE)) {
+      if (!carrying && td > 95 && td < 350 && now >= p.hideCd && MapGen.hideAt(g.map,p.x,p.y,C.HIDE.RANGE)) {
         g.handlePickup(p.id);
         if (p.hiddenIn !== null) { b.path=[]; b.goal=null; b.fleeing=false; return; }
       }
@@ -250,11 +330,12 @@ class BotBrain {
       if (p.energy < 30 && p.inventory.includes('energy')) this.useItem(p, 'energy');
       return;
     }
-    // sin peligro: objetos, escondites y paseo
+    // sin peligro: ritual, objetos, escondites y paseo
     b.fleeing = false;
+    if (this.survivorRitual(p, now)) return;
     if (this.seekItem(p, now, 400)) return;
     const h = MapGen.hideAt(g.map, p.x, p.y, C.HIDE.RANGE);
-    if (h && now >= p.hideCd && this.chance(p, 0.35)) {
+    if (h && !carrying && now >= p.hideCd && this.chance(p, 0.35)) {
       g.handlePickup(p.id);
       return;
     }

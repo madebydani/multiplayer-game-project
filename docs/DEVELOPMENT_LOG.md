@@ -151,3 +151,9 @@
 - **Hecho**: nuevo generador `planYard()` y nuevo arte en `client/js/art/School.js`. Recinto escolar vallado dentro de un anillo de bosque, en un único plano; aulario, gimnasio, biblioteca, comedor y enfermería con tejados que se aclaran al entrar; pista con hoguera de pupitres, patio con autobús, círculo de pupitres con el Tótem. Se eliminó el código del campus. El modo HUNTED 67 conserva su instituto.
 - **Pruebas**: `npm test` 65/65; 600 mapas generados sin problemas de alcance; mapas del bosque, el pueblo y el instituto 67 idénticos a los anteriores; revisión visual en el navegador; simulación con bots.
 - **Pendiente**: probarlo con personas (4–6 jugadores).
+
+### 2026-12-13 — Ritual, nueva embestida y farolillo (Claude Code)
+- **Petición de los autores**: un objetivo que incentive la exploración, la cooperación y el riesgo, con identidad propia en el bosque y el instituto (sin tocar el pueblo ni HUNTED 67); quitar la Recarga (G) y recuperar embestidas al capturar o en el Tótem (hasta 3 por monstruo); un farolillo en la cintura de los supervivientes.
+- **Hecho**: Ritual con reliquias que despiertan por turnos y se llevan a un altar: muñecos de paja a la Gran Hoguera (bosque) y piezas al autobús (instituto). Quien carga va más lento y late para los monstruos; las reliquias caen al ser atrapado y los monstruos pueden profanarlas; completar el ritual da la victoria inmediata. Bots adaptados. Nueva economía de la embestida. Farolillo.
+- **Problema encontrado al simular**: los bots completaban el ritual en 33 s. Se resolvió con el despertar por turnos, entregas más largas y una entrega final que actúa como clímax.
+- **Pruebas**: `npm test` 67/67; simulaciones con bots; revisión visual en el navegador.

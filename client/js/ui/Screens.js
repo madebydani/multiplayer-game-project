@@ -345,6 +345,7 @@ export class Screens {
       time_up: '¡Se acabó el tiempo!',
       players_left: 'No quedan suficientes jugadores',
       server_error: 'Error en el servidor',
+      ritual: summary.ritual && summary.ritual.kind === 'bus' ? 'El autobús ha arrancado: los supervivientes escapan' : 'Los muñecos de paja han ardido en la Gran Hoguera',
     };
     $('end-reason').textContent = reasons[summary.reason] || '';
     $('end-winner').innerHTML =

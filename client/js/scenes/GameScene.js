@@ -24,6 +24,7 @@ import { Interpolation } from '../systems/Interpolation.js';
 import { buildWorld, DEPTH } from '../systems/WorldRenderer.js';
 import { PlayerView } from '../entities/PlayerView.js';
 import { textureDataURL } from '../art/textures.js';
+import { RitualView, RITUAL_TEXT } from '../systems/RitualView.js';
 
 const { C, MapGen, Collision } = window.HuntedShared;
 
@@ -174,6 +175,8 @@ export class GameScene extends Phaser.Scene {
     this.prediction = new Prediction(map, me, me.role, (arr) => Net.send('input', arr));
 
     st.items.forEach((it) => this.addItem(it));
+    // objetivo del mapa (bosque e instituto del modo normal)
+    this.ritual = st.ritual && map.ritual ? new RitualView(this, map, st.ritual) : null;
 
     // cámara
     const cam = this.cameras.main;
@@ -191,6 +194,7 @@ export class GameScene extends Phaser.Scene {
     hud.setIcons(icons);
     hud.setMap(map);
     hud.setRole(me.role);
+    hud.setRitual(this.ritual ? this.ritual.summary() : null, this);
     hud.show(true);
     const secs = Math.round(st.startFreezeMs / 1000);
     if (me.role === 'monster') hud.showBanner(`ERES EL MONSTRUO<small>Despiertas en ${secs} segundos. Atrapa a todos.</small>`, 'mon', st.startFreezeMs);
@@ -222,13 +226,18 @@ export class GameScene extends Phaser.Scene {
   async onAction(action, data) {
     if (this.ended) return;
     let res;
-    if (action === 'ability' && data === 5 && this.myRole !== 'monster') return;
     if (action === 'ability') res = await Net.request('action:ability', { slot: data });
     else if (action === 'pickup') res = await Net.request('action:pickup', {});
     else if (action === 'item') res = await Net.request('action:useItem', { slot: data });
     if (!res || !this.map) return;
     if (res.ok) {
-      if (action === 'pickup' && res.hide === true) {
+      if (action === 'pickup' && res.relic && this.ritual) {
+        Sound.pickup();
+        store.hud.showBanner(`¡LLEVAS ${this.ritual.article(res.type).toUpperCase()}!<small>Llévalo a ${this.ritual.text.altar}. Va más lento y late: los monstruos lo sienten.</small>`, 'surv', 2600);
+      } else if (action === 'pickup' && res.relicDrop) {
+        Sound.click();
+        store.screens.toast('Has soltado la reliquia');
+      } else if (action === 'pickup' && res.hide === true) {
         this.hiddenKinds.set(this.meId, res.kind);
         Sound.click();
         store.hud.showBanner(`ESCONDIDO<small>en el ${C.HIDE.NAMES[res.kind] || 'escondite'} (máx. 20 s)</small>`, 'surv', 1600);
@@ -244,10 +253,6 @@ export class GameScene extends Phaser.Scene {
       else if (res.ability === 'rally') Sound.whistle();
       else if (res.ability === 'howl') Sound.howl();
       else if (res.ability === 'dash') Sound.sprint();
-      else if (res.ability === 'recharge') {
-        Sound.saved();
-        store.screens.toast('+1 embestida');
-      }
     } else if (res.error && res.error !== 'Espera un momento') {
       store.screens.toast(res.error, 'err');
     }
@@ -427,6 +432,15 @@ export class GameScene extends Phaser.Scene {
       if (d.kind === 'totem') Sound.sprint();
       else Sound.track();
     });
+    // --- Ritual: reliquias y latidos
+    on('game:relic', (d) => this.onRelic(d));
+    on('game:relicPing', (d) => {
+      const until = this.time.now + d.ms;
+      this.radarPings = this.radarPings.concat(d.points.map((p) => ({ ...p, until })));
+      store.hud.setRadar(d.points, d.ms, '#ffcb53');
+      for (const p of d.points) this.ringPulse(p.x, p.y, 0xffcb53);
+      Sound.heartbeat(0.45);
+    });
     on('game:stairs', (d) => {
       // transición al cambiar de piso
       if (!Settings.get('reducedMotion')) this.cameras.main.fadeIn(350, 0, 0, 0);
@@ -435,9 +449,42 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** Cambios de una reliquia del Ritual (todos los jugadores lo reciben). */
+  onRelic(d) {
+    const R = this.ritual;
+    if (!R) return;
+    R.onRelic(d);
+    const v = R.relics.get(d.id);
+    const what = R.article(v.data.type);
+    const who = d.name || this.roster.get(d.by)?.name || 'Alguien';
+    const [dd, pan] = this.meView ? [Phaser.Math.Distance.Between(this.meView.x, this.meView.y, d.x, d.y), (d.x - this.meView.x) / 500] : [0, 0];
+    if (d.awake) {
+      R.flare(d.x, d.y, 0xffd27a);
+      Sound.track();
+      store.hud.feed(`Ha despertado ${what}`);
+    } else if (d.state === 'carried') {
+      if (d.by !== this.meId) store.hud.feed(`${who} lleva ${what}`);
+    } else if (d.state === 'done') {
+      R.flare(R.altar.x, R.altar.y, R.kind === 'bus' ? 0xffd166 : 0xff8a3a);
+      Sound.bell(Phaser.Math.Distance.Between(this.meView.x, this.meView.y, R.altar.x, R.altar.y), (R.altar.x - this.meView.x) / 500);
+      if (d.done < d.total) {
+        if (this.myRole === 'monster') store.hud.showBanner(`¡EL RITUAL AVANZA!<small>${d.done}/${d.total} · Rastreo durante 5 s: cázalos</small>`, 'mon', 2400);
+        else store.hud.showBanner(`${R.text.done}<small>${d.done}/${d.total} · ${who} · los monstruos os rastrean 5 s</small>`, 'surv', 2400);
+      }
+    } else if (d.returned) {
+      R.flare(d.x, d.y, 0xff3d64);
+      Sound.howl(dd, pan);
+      store.hud.feed(`${who} ha profanado ${what}: vuelve a su sitio`);
+    } else if (d.dropped) {
+      R.flare(d.x, d.y, 0xffcb53);
+      if (d.reason !== 'manual') store.hud.feed(`${what[0].toUpperCase() + what.slice(1)} ha caído al suelo`);
+    }
+  }
+
   onState(s) {
     if (!this.map || this.ended) return;
     this.lastState = s;
+    if (this.ritual) this.ritual.setState(s.ob);
     // Al cambiar de equipo, descartar también las posiciones previas de los ocultos.
     if (s.me.r === 1) {
       for (const [id, view] of this.views) {
@@ -654,7 +701,8 @@ export class GameScene extends Phaser.Scene {
     Input.setEnabled(false);
     this.prediction.enabled = false;
     store.inGame = false;
-    const txt =
+    const ritualWin = summary.reason === 'ritual' && summary.ritual && RITUAL_TEXT[summary.ritual.kind];
+    const txt = ritualWin ? ritualWin.win :
       summary.winner === 'monsters'
         ? '¡LOS MONSTRUOS GANAN!<small>El bosque se ha quedado en silencio</small>'
         : summary.winner === 'survivors'
@@ -752,6 +800,7 @@ export class GameScene extends Phaser.Scene {
       else updateLog(v, time, reduced);
     }
     separateLabels(this.views, this.decoyViews);
+    if (this.ritual) this.ritual.update(time);
 
     // ---- polvo al esprintar
     if (!reduced && time > (this.nextDust || 0)) {
@@ -786,7 +835,11 @@ export class GameScene extends Phaser.Scene {
     if (time - this.lastHud > 100) {
       let near = null;
       let best = C.PICKUP_RANGE * C.PICKUP_RANGE;
-      for (const e of this.items.values()) {
+      const meCarry = this.ritual && this.lastState && this.lastState.me.f & C.F.CARRY;
+      // la reliquia del Ritual tiene prioridad sobre los objetos (igual que en el servidor)
+      const relic = this.ritual && this.myRole === 'survivor' && !meCarry && this.ritual.near(rp.x, rp.y);
+      if (relic) near = { relic: relic.type, altar: this.ritual.text.altar };
+      else for (const e of this.items.values()) {
         if (e.team !== this.myRole) continue;
         const d2 = (e.data.x - rp.x) ** 2 + (e.data.y - rp.y) ** 2;
         if (d2 < best) {
@@ -797,6 +850,7 @@ export class GameScene extends Phaser.Scene {
       // Escondites: dentro → salir; cerca → esconderse (superviviente) o registrar (monstruo)
       const hiddenNow = this.lastState && this.lastState.me.f & C.F.HIDDEN;
       if (hiddenNow) near = { hideAction: 'exit' };
+      else if (!near && meCarry) near = { relicDrop: true };
       else if (!near) {
         const hs = MapGen.hideAt(this.map, rp.x, rp.y, C.HIDE.RANGE);
         if (hs) near = { hideAction: this.myRole === 'monster' ? 'search' : 'hide', kind: hs.kind };
@@ -814,6 +868,7 @@ export class GameScene extends Phaser.Scene {
       }
       store.hud.setPickupHint(this.ended ? null : near);
       if (this.lastState) store.hud.update(this.lastState);
+      if (this.ritual) store.hud.updateRitual(this.ritual.summary(), !!meCarry, this.myRole);
       this.lastHud = time;
     }
     if (time - this.lastMini > 200) {
@@ -822,7 +877,8 @@ export class GameScene extends Phaser.Scene {
         if (id !== this.meId && v.visibleNow && v.role === this.myRole) allies.push({ ...this.toForest(v.x, v.y), color: v.color, role: v.role });
       }
       this.trapMarks = this.trapMarks.filter(mark => mark.until > time);
-      store.hud.drawMinimap(this.toForest(rp.x, rp.y), allies, this.trapMarks);
+      const marks = this.ritual ? this.ritual.summary().relics.filter((r) => r.state === 'rest' || r.state === 'dormant').map((r) => ({ ...this.toForest(r.x, r.y), state: r.state })) : null;
+      store.hud.drawMinimap(this.toForest(rp.x, rp.y), allies, this.trapMarks, marks && { altar: this.ritual.altar, relics: marks });
       this.lastMini = time;
     }
 
