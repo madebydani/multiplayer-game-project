@@ -13,3 +13,5 @@
 | Arte y sonido generados por código (Canvas 2D y Web Audio) | Descargar packs de sprites o sonidos | Sin problemas de licencias y con un estilo coherente; `manifest.json` permite sustituirlos por imágenes reales. |
 | `node:sqlite` con respaldo en JSON | `better-sqlite3` / `sqlite3` | No requieren compilar módulos nativos en Windows. |
 | Modo test con evento `debug` solo si `testMode` | Probar a mano | Permite probar capturas y victorias de forma fiable sin depender del azar del mapa. |
+| Instituto del modo normal en un único plano, con pabellones de tejado que se aclara al entrar (13-dic) | Interiores teletransportados fuera del mapa (campus de la V11) | Mismo lenguaje que las casas del bosque, visibilidad y persecuciones coherentes (nadie desaparece por un portal), bots sin casos especiales y menos código. El campus además no cargaba. |
+| Taquillas con zona propia (`area`) | Distancia a la superficie sin más | Evita esconderse en una taquilla a través de una pared. |

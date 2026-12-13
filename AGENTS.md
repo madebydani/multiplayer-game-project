@@ -52,7 +52,7 @@ Nació como un juego *hyper-casual* de clase ("pilla-pilla con infección") y ha
 - **Objetos superviviente**: Botas, Energía, Humo (radio 200, frena monstruos al 70 %), Señuelo, Invisibilidad, Teletransporte, Botiquín (solo cofre raro; evita una captura).
 - **Objetos monstruo**: Velocidad, Rastreo, Radar, Cepo.
 - **Refugios** (casas/mansión/ayuntamiento): ocultan 20 s seguidos (Olfato), energía ×3, cofres.
-- **Escondites**: troncos huecos y armarios (bosque), pajares y arcones (pueblo), taquillas (instituto). Máx. 20 s, el monstruo debe registrarlos.
+- **Escondites**: troncos huecos y armarios (bosque), pajares y arcones (pueblo), taquillas y troncos huecos (instituto). Máx. 20 s, el monstruo debe registrarlos.
 - **Ventajas de monstruo**: Atrancar puerta, Guarida, Tótem, Sed de sangre, Frenesí, Rastro (huellas).
 - **Campanario**: ralentiza a todos los monstruos 4 s (CD compartido 60 s).
 - **Recargas escaladas** según el número de monstruos (+12 %/monstruo para ellos, −10 % para supervivientes).
@@ -64,7 +64,7 @@ Nació como un juego *hyper-casual* de clase ("pilla-pilla con infección") y ha
 |---|---|
 | **Bosque oscuro** (`forest`) | **Referencia artística.** Ilustración propia (`art/Forest.js`, `art/ForestCast.js`), caminos, casas, mansión de 2 pisos, hogueras, círculo de piedras con tótem, troncos huecos con la cara del personaje asomando (`entities/LogPeek.js`), lluvia. |
 | **Pueblo en ruinas** (`village`) | Calles en cuadrícula, ruinas sin techo, ayuntamiento de 2 pisos, plaza con fuente y braseros. Usa sobre todo los **atlas V10** (`assets/ultra/`) y `textures.js`: **aún no tiene el tratamiento ilustrado del bosque → pendiente de rehacer.** |
-| **Instituto** (`school`) | En modo normal es ahora un **campus exterior** (`planCampus`): plaza central, 6 edificios (aulas ×2, biblioteca, gimnasio, comedor, laboratorio) cuyos **interiores están fuera del mapa visible** y se entra por portales (como la escalera de la mansión). En **modo 67** sigue usando el instituto antiguo de pasillos (`planSchool`). **Pendiente de rehacer/pulir** con el bosque como referencia. |
+| **Instituto abandonado** (`school`) | **Rehecho desde cero el 13-dic (Claude Code), solo en modo Normal.** «El instituto que se tragó el bosque»: recinto escolar vallado rodeado por un anillo del mismo bosque, **todo en un único plano** (sin teletransportes). Pabellones con tejado propio que se desvanece al entrar, igual que las casas del bosque: **aulario** (pasillo de punta a punta, aulas a ambos lados, vestíbulo con la espadaña y el rótulo INSTITUTO, 4 salidas), **gimnasio**, **biblioteca** (estanterías que cortan la visión), **comedor** y **enfermería** (cofre raro → Botiquín). Fuera: pista con la **hoguera de pupitres**, patio con rayuela, farolas, alcorques, **autobús escolar oxidado** y campana (Campanario), arboleda con cobertizo de bicis y el **círculo de pupitres** con el Tótem sobre un sigilo de tiza de la cornamenta. Escondites: taquillas (solo usables desde su sala) y troncos huecos en el bosque exterior. Generador: `planYard()` + bloque `if (yard)` de `shared/mapgen.js`; arte: `client/js/art/School.js`. En **HUNTED 67** se mantiene el instituto antiguo de pasillos (`planSchool`). |
 
 ### 1.4 HUNTED 67 (modo secreto)
 - Se activa **en la sala de espera, solo el anfitrión**: 6 toques en el **ojo izquierdo** del monstruo del cartel y luego 7 en el **derecho** (`Room.tapEye`, evento `room:eye`, `ui/Secret67.js`).
@@ -115,8 +115,8 @@ Solo un modo de inicio a la vez (ambos usan el puerto 3000).
 
 ### 3.1 Repositorio y versiones de referencia
 - **GitHub**: `https://github.com/madebydani/multiplayer-game-project`, rama `claude/gracious-edison-cc1myn` (única rama remota).
-- En remoto solo están 2 commits (V1, 9-dic-2026). **Todo V2–V11 se hizo en local y aún no está subido.**
-- Carpeta local: rama `v11`, que sigue a `origin/claude/gracious-edison-cc1myn`. La V11 está en un commit local encima de la V1, **aún sin subir**.
+- En remoto: 2 commits de la V1 (9-dic-2026) y el commit de la V11 (13-dic-2026).
+- Carpeta local: rama `v11`, que sigue a `origin/claude/gracious-edison-cc1myn`. La V11 está subida (commit `9eefce1`, 13-dic) encima de la V1.
 - **Identidad de los commits** (configurada solo en este repositorio): autor `madebydani <335598442+madebydani@users.noreply.github.com>` y línea `Co-authored-by: manelmolimanso-bit <264246164+manelmolimanso-bit@users.noreply.github.com>`. Sin líneas de coautoría de IA.
 - Etiqueta local `v1-referencia` → commit `a91ee8b` (V1 en GitHub). No está subida.
 - **Copia de la V1** para comparar la identidad visual (presentación): `C:\Users\Dreex\Documents\Codex\hunted-v1-referencia\` (idéntica byte a byte al commit `a91ee8b`) y el zip original en `C:\Users\Dreex\Documents\Codex\hunted-v1-original.zip`. **No se modifica.**
@@ -132,7 +132,7 @@ hunted/
 │  ├─ constants.js    TODOS los valores de juego, flags de estado y C.getSpeed()
 │  ├─ rng.js          PRNG con semilla (mulberry32)
 │  ├─ collision.js    círculo vs. círculo/rectángulo, rejilla espacial, obstáculos dinámicos
-│  └─ mapgen.js       generador determinista: bosque, pueblo, campus/instituto, decoración
+│  └─ mapgen.js       generador determinista: bosque, pueblo, instituto (planYard; 67: planSchool), decoración
 ├─ server/
 │  ├─ server.js / app.js          arranque, Express + Socket.IO (app.js también lo usan tests y Electron)
 │  ├─ network/socketHandlers.js   eventos de red, validación y rate-limit
@@ -167,7 +167,7 @@ hunted/
 3. **Interpolación** de los demás ~110 ms en el pasado (`Interpolation.js`).
 4. **Snapshots personalizados** por jugador: invisibilidad, humo, refugio y escondites se aplican **en el servidor** (al monstruo no le llega la posición).
 5. **Anti speed-hack**: presupuesto de inputs por tick (máx. 4). Bucle de paso fijo guiado por tiempo real (corrige el `setInterval` impreciso de Windows).
-6. Pisos superiores e interiores del campus están **fuera del mapa visible** y se llega por "escaleras/portales" que teletransportan: así se reutilizan colisiones, capturas y visibilidad sin capas de altura.
+6. Los pisos superiores (mansión, Ayuntamiento) están **fuera del mapa visible** y se llega por escaleras que teletransportan: así se reutilizan colisiones, capturas y visibilidad sin capas de altura. El instituto del modo normal no usa este truco: todo está en el mismo plano.
 
 ### 4.2 Pipeline de render (cliente)
 `BootScene` carga atlas y genera texturas → `GameScene` construye el mundo con `WorldRenderer` (capas por `DEPTH`) → `Projection` (sombras), `Atmosphere`/`Weather` (halos, niebla, lluvia, fuego), `SurfaceLight` (relieve WebGL) → `LightScene` (máscara de oscuridad a media resolución) → HUD en HTML. `Resolution.js` baja la resolución interna si los FPS caen por debajo de 34.
@@ -208,7 +208,7 @@ hunted/
 
 ## 7. Debilidades
 
-- **Desigualdad artística entre mapas**: el bosque está muy por encima del pueblo y del instituto.
+- **Desigualdad artística entre mapas**: el bosque está muy por encima del pueblo (el instituto ya se rehízo el 13-dic con el lenguaje del bosque).
 - **Documentación desfasada**: README titulado V10 y describe el instituto antiguo; `package.json` 10.0.0; ventana Electron "HUNTED v10.0"; `DEVELOPMENT_LOG.md` se corta el 4-dic (+ notas V4/V5); `PROJECT_STATUS.md` es del 24-nov; `ASSET_LIST.md` habla de V7.
 - **Archivos muy grandes** difíciles de mantener: `mapgen.js` (1.333 líneas), `Game.js` (1.058), `textures.js` (1.992, en gran parte legado), `GameScene.js` (902). Estilo de código muy compacto en los módulos de arte nuevos.
 - **Sin control de versiones local** (la carpeta no es un repositorio git) mientras trabajan dos agentes.
@@ -221,8 +221,8 @@ hunted/
 | # | Problema | Gravedad | Detalle |
 |---|---|---|---|
 | T1 | ~~`npm test` no pasa completo~~ **RESUELTO 13-dic**: `npm install` completo → 65/65 | — | `tests/integration.test.js` falla al cargar: falta `socket.io-client` en `node_modules` (se instalaron dependencias sin las de desarrollo). 38/39 ficheros-test OK. Solución: `npm install` completo. Electron tampoco está instalado, así que `npm run desktop`/`build` fallarían. |
-| T2 | ~~V2–V11 sin confirmar en git~~ **RESUELTO 13-dic**: commit local de V11 (falta subirlo) | — | Ver §3.1. |
-| T3 | `Math.hypot` en `planCampus` y en la generación del campus | Media | Rompe la regla de determinismo de `DECISIONS.md`: `hypot` no está garantizado bit a bit entre motores. Si difiere, el checksum falla y se cae al respaldo `map:full` (funciona, pero más lento). Sustituir por `Math.sqrt(dx*dx+dy*dy)`. |
+| T2 | ~~V2–V11 sin confirmar en git~~ **RESUELTO 13-dic**: V11 subida a GitHub (`9eefce1`) | — | Ver §3.1. |
+| T3 | ~~`Math.hypot` en la generación del campus~~ **RESUELTO 13-dic**: el campus se ha eliminado; el instituto nuevo solo usa operaciones exactas | — | — |
 | T4 | Versión inconsistente | Media | README V10, `package.json` 10.0.0, título de ventana v10.0, pero el proyecto es V11. |
 | T5 | Recursos huérfanos | Baja | `client/assets/nightfall.png` (2,4 MB) no se referencia en ningún sitio. `skins/v7` y los `mon_*` de `skins/v8` solo los usan los tests (BootScene los filtra). Revisar antes de borrar. |
 | T6 | Tests ligados a recursos legado | Baja | `v6/v7/v8.test.js` exigen los PNG antiguos; si se limpian recursos, actualizar tests. |
@@ -231,6 +231,8 @@ hunted/
 | T9 | Atlas PNG pesados | Baja | 7 × ~3 MB (1254²). Se podrían comprimir (pngquant/WebP) sin pérdida visible para acelerar la carga. |
 | T10 | Modo 67 con caricaturas de personas reales | A valorar | Elon Musk, El Xokas, Mbappé, Pedro Sánchez, "Anotop at" (Feijóo), La Falete. Es oculto y humorístico, pero en una entrega/publicación conviene valorar el riesgo de imagen de personas reales. Decisión de los autores. |
 | T11 | Sin reconexión | Conocido | Si se cae la conexión se sale de la sala (documentado en README). |
+| T12 | ~~El instituto (campus) no cargaba~~ **RESUELTO 13-dic** | — | `Weather.js` recorría `h.doors` de las fachadas del campus, que no tenían puertas: la partida se quedaba en «Generando…». Desaparece con el instituto nuevo (todo pabellón tiene `doors`). |
+| T13 | Los bots capturan poco | Baja | En simulaciones de 60 s con 5 bots (bosque e instituto) hay 0–1 capturas: es el ajuste de la V8 (monstruos menos agresivos), no del mapa. Revisar si se quiere más presión en partidas solo con bots. |
 
 ---
 
@@ -257,9 +259,9 @@ hunted/
 
 Orden recomendado (pendiente de validar con los autores):
 
-1. **Base segura**: ✅ dependencias y tests (65/65); ✅ git local enlazado. ✅ commit local de V11; falta subirlo a GitHub.
+1. **Base segura**: ✅ dependencias y tests (65/65); ✅ git local enlazado. ✅ V11 subida a GitHub (`9eefce1`).
 2. **Pueblo en ruinas al nivel del bosque**: suelo, ruinas, plaza y personajes con el lenguaje ilustrado de `Forest.js`, conservando la generación y la jugabilidad (validar alcanzabilidad).
-3. **Instituto/campus**: pulir el campus actual (exterior + interiores) al nivel del bosque y revisar su jugabilidad (portales, distancias, escondites, bots). Arreglar T3.
+3. **Instituto**: ✅ rehecho desde cero (13-dic). Pendiente: probarlo en una partida real de 4–6 personas y ajustar distancias si un equipo domina.
 4. **Pulido multijugador**: partidas reales de 4–6 personas en LAN, revisar equilibrio en los mapas rehechos, errores visibles.
 5. **Coherencia y limpieza**: versión V11 en todas partes, recursos huérfanos, decisión sobre T10.
 6. **Documentación de entrega**: README actualizado, `DEVELOPMENT_LOG` V6–V11, `ASSET_LIST`, `PROJECT_STATUS`, capturas, evidencia de prompts.
@@ -288,6 +290,16 @@ Regla de tiempo: a partir del **miércoles 16** solo correcciones y documentaci�
 
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
 
+### 2026-12-13 — Claude Code — Instituto rehecho desde cero (modo Normal)
+- **Petición**: rediseñar por completo el instituto con el estilo del bosque, solo en modo Normal, con libertad creativa.
+- **Diagnóstico previo**: el campus anterior **no cargaba** (error en `Weather.js` con `h.doors`), usaba interiores teletransportados fuera del mapa y `Math.hypot` en el generador.
+- **Concepto**: «el instituto que se tragó el bosque». Recinto vallado dentro de un anillo de bosque, un único plano, pabellones con tejado que se aclara al entrar (mismo lenguaje que las casas del bosque). Ver §1.3.
+- **Generador** (`shared/mapgen.js`): `planYard()` (composición fija con variaciones por semilla: aulario, gimnasio, biblioteca, comedor, enfermería, pista, patio, arboleda, círculo ritual, huecos de la valla) y bloque `if (yard)`. Pabellones `kind: 'wing'` con `rooms` (zonas de suelo) y puertas exteriores; paredes `hwall` con estilo `brick`/`inner`; piezas `type: 'sch'` con `kind`. Taquillas con `area`: `hideAt` solo las ofrece desde su propia sala. Troncos huecos en el anillo de bosque. Mapas de 84×64 casillas (96×72 con 4–6 jugadores).
+- **Arte** (`client/js/art/School.js`, reescrito): suelo exterior con la hierba y tierra del bosque, asfalto agrietado con hierbas y charcos, líneas de pista, rayuela, sigilo de tiza; tejados pintados por pabellón (pizarra con claraboyas, agujeros, espadaña y rótulo; bóveda de chapa oxidada; teja a cuatro aguas; cubierta plana con extractores; enfermería con cruz verde); suelos por zona (pasillo de terrazo, tarima, ajedrezado, pista de gimnasio, moqueta) con luz de luna por las ventanas; mobiliario y decoración pintados al doble de resolución. Lluvia, luciérnagas y niebla del bosque también en el recinto.
+- **Limpieza**: eliminado todo el código del campus (`planCampus`, portales, casos especiales en `Game.js`, `Nav.js`, `GameScene.js`, `LightScene.js`). Pisadas por superficie (madera, baldosa, asfalto, hierba, tierra), minimapa propio y troncos con la cara asomando también en el instituto.
+- **Pruebas**: `npm test` 65/65 (prueba del instituto reescrita). 600 institutos generados: alcanzable ≥ 99 %, cofres libres, todos los escondites usables, autobús siempre colocado. Bosque, pueblo e instituto de HUNTED 67 generan **exactamente** los mismos mapas que antes (checksums iguales). Revisión visual en el navegador (exterior, cinco pabellones, menú) y ~160 FPS. Bots: recorren el mapa y entran en los cinco pabellones.
+- **Pendiente**: partida real con personas; decidir si el aulario (refugio grande con 4 salidas) favorece demasiado a los supervivientes. No se ha hecho commit.
+
 ### 2026-12-13 — Claude Code — Dependencias, git y referencia V1
 - **Petición**: instalar dependencias, usar el git existente (GitHub) y guardar la versión temprana para una presentación de comparación visual.
 - **Hecho**: `npm install` completo (añade `socket.io-client` y Electron). Git local creado en la carpeta, enlazado a `origin` y apuntando a `origin/claude/gracious-edison-cc1myn` **sin tocar ningún archivo** (rama local `v11`). Etiqueta local `v1-referencia`. Copia de la V1 en `hunted-v1-referencia/` (verificada igual al commit `a91ee8b`), zip original guardado y capturas V1 en `docs/comparativa/v1/`.
@@ -307,6 +319,5 @@ Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo,
 
 - ¿Confirmar la lista de cambios de V11 y qué hizo Codex en V9–V11?
 - ¿Con qué identidad de git se hacen los commits y cómo se sube V11 (commit nuevo sobre V1 o historial reescrito)? Manel también trabaja en el repositorio.
-- ¿El campus es el instituto definitivo o se replantea?
 - ¿Se mantienen las caricaturas de personas reales en HUNTED 67 para la entrega?
 - ¿Se pueden eliminar recursos legado (V7/V8 PNG, `nightfall.png`) y sus tests?

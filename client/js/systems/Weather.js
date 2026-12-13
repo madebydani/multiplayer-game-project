@@ -80,7 +80,7 @@ function textures(scene) {
 export function weather(scene, map, flames, lights) {
   if (scene.mode !== 'play') return;
   textures(scene);
-  const forest=map.theme==='forest', school=map.theme==='school';
+  const forest=map.theme==='forest'||!!map.yard, school=map.theme==='school';
   const rooms=(map.houses||[]).filter(h=>h.kind!=='ruin' && h.y<map.height);
   const add=(x,y,k,d)=>scene.add.image(x,y,k).setDepth(d).setBlendMode(Phaser.BlendModes.ADD);
   // Luz rasante sobre los felpudos, orientada según la puerta real.

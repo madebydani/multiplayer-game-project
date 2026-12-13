@@ -1083,43 +1083,54 @@ test('pueblo: escondites propios (pajares y arcones) y más obstáculos', () => 
   assert.ok(obstV / 5 > 120, `obstáculos urbanos por pueblo: ${obstV / 5}`);
 });
 
-test('mapa "Instituto abandonado": alas comunicadas, patio y taquillas', async () => {
+test('mapa "Instituto abandonado": recinto en el bosque, pabellones con tejado y taquillas', async () => {
   for (const seed of [12, 345, 6789]) {
-    const m = MapGen.generateMap(seed, 6, { type: 'school' });
-    assert.strictEqual(m.theme, 'school');
-    assert.strictEqual(m.checksum, MapGen.generateMap(seed, 6, { type: 'school' }).checksum, 'determinista');
-    assert.ok(m.stats.reachableCells / m.stats.freeCells > 0.98, JSON.stringify(m.stats));
-    assert.ok(m.hides.filter((h) => h.kind === 'locker').length >= 5, 'taquillas');
-    assert.equal(m.stairs.length,24);
-    const interiors=m.houses.filter(h=>h.campusRoom);
-    assert.equal(interiors.length,6);
-    for(const portal of m.stairs){
-      assert.equal(Collision.blocked(m.index,portal.to.x,portal.to.y,C.PLAYER_RADIUS),false);
-      assert.equal(MapGen.houseAt(m,portal.to.x,portal.to.y),portal.dir==='in'?portal.room:-1);
-    }
-    assert.deepEqual(new Set(m.houses.map(h=>h.type)),new Set(['classroom','library','gym','canteen','lab']));
-    for(const house of interiors) {
-      assert.equal(m.stairs.filter(p=>p.house===house.id && p.dir==='out').length,2);
-      assert.ok(house.w*house.h>2*m.houses[house.ground].w*m.houses[house.ground].h);
-      for(const point of [house.chest,house.mchest]){
-        assert.ok(point);
-        assert.equal(MapGen.houseAt(m,point.x,point.y),house.id);
-        assert.equal(Collision.blocked(m.index,point.x,point.y,C.PLAYER_RADIUS),false);
+    for (const n of [2, 6]) {
+      const m = MapGen.generateMap(seed, n, { type: 'school' });
+      assert.strictEqual(m.theme, 'school');
+      assert.strictEqual(m.checksum, MapGen.generateMap(seed, n, { type: 'school' }).checksum, 'determinista');
+      assert.ok(m.stats.reachableCells / m.stats.freeCells > 0.98, JSON.stringify(m.stats));
+      assert.ok(m.yard && m.yard.compound, 'recinto escolar');
+      // un único plano: sin escaleras ni interiores fuera del mapa
+      assert.strictEqual(m.stairs.length, 0);
+      assert.strictEqual(m.worldHeight, m.height);
+      const wings = m.houses.filter((h) => h.kind === 'wing');
+      assert.strictEqual(wings.length, m.houses.length);
+      assert.deepEqual(new Set(wings.map((h) => h.type)), new Set(['aulario', 'gym', 'library', 'canteen', 'infirmary']));
+      assert.deepEqual(wings.filter((h) => h.rare).map((h) => h.type), ['infirmary'], 'el Botiquín sale en la enfermería');
+      for (const h of wings) {
+        assert.ok(h.doors.length >= 2, `${h.type}: al menos dos puertas`);
+        assert.ok(h.rooms.length >= 1);
+        for (const point of [h.chest, h.mchest]) {
+          assert.equal(MapGen.houseAt(m, point.x, point.y), h.id, `${h.type}: cofre dentro`);
+          assert.equal(Collision.blocked(m.index, point.x, point.y, C.PLAYER_RADIUS), false, `${h.type}: cofre libre`);
+        }
       }
+      const lockers = m.hides.filter((h) => h.kind === 'locker');
+      assert.ok(lockers.length >= 4, 'taquillas');
+      for (const locker of lockers) {
+        assert.ok(locker.area, 'cada taquilla pertenece a una sala');
+        assert.ok(m.props.some((p) => p.type === 'locker' && p.x === locker.x && p.y === locker.y));
+        // nunca se usa desde fuera de su sala (a través de la pared)
+        for (const [x, y] of [[locker.x + locker.w / 2, locker.y - 20], [locker.x + locker.w / 2, locker.y + locker.h + 20], [locker.x - 20, locker.y + locker.h / 2], [locker.x + locker.w + 20, locker.y + locker.h / 2]]) {
+          const outside = !(x > locker.area.x && x < locker.area.x + locker.area.w && y > locker.area.y && y < locker.area.y + locker.area.h);
+          if (outside) assert.notStrictEqual(MapGen.hideAt(m, x, y, C.HIDE.RANGE), locker);
+        }
+      }
+      const c0 = m.yard.compound;
+      const logs = m.hides.filter((h) => h.kind === 'hollowlog');
+      assert.ok(logs.length >= 2, 'troncos huecos en el bosque');
+      assert.ok(logs.every((h) => h.x + h.w < c0.x || h.x > c0.x + c0.w || h.y + h.h < c0.y || h.y > c0.y + c0.h), 'los troncos quedan fuera de la valla');
+      assert.ok(m.props.some((p) => p.type === 'tree'), 'bosque alrededor');
+      assert.ok(m.props.some((p) => p.type === 'sch' && p.kind === 'bus'), 'autobús escolar');
+      assert.strictEqual(m.totems.length, 1);
+      assert.strictEqual(m.bells.length, 1);
+      assert.deepEqual(MapGen.deserialize(MapGen.serialize(m), true).yard, m.yard);
+      const legacy = MapGen.generateMap(seed, n, { type: 'school', mode: '67' });
+      assert.ok(!legacy.yard, 'HUNTED 67 conserva su instituto de pasillos');
+      assert.ok(legacy.props.some((p) => p.type === 'swall'));
+      assert.notEqual(legacy.checksum, m.checksum);
     }
-    for(const locker of m.hides) {
-      assert.ok(m.props.some(p=>p.type==='locker' && p.x===locker.x && p.y===locker.y));
-      assert.equal(MapGen.houseAt(m,locker.x+locker.w/2,locker.y+locker.h/2),locker.houseId);
-    }
-    assert.ok(m.props.some(p=>p.type==='tree'));
-    assert.equal(m.props.some(p=>p.type==='swall'),false);
-    assert.equal(m.lights.some(p=>p.kind==='exit'),false);
-    assert.strictEqual(m.totems.length, 1);
-    assert.strictEqual(m.bells.length, 1);
-    assert.deepEqual(MapGen.deserialize(MapGen.serialize(m), true).campus, m.campus);
-    const legacy = MapGen.generateMap(seed, 6, { type:'school', mode:'67' });
-    assert.ok(!legacy.campus);
-    assert.notEqual(legacy.checksum,m.checksum);
   }
 
   // partida en el instituto: esconderse en una taquilla
@@ -1133,13 +1144,8 @@ test('mapa "Instituto abandonado": alas comunicadas, patio y taquillas', async (
   const mon = all.find((s) => s !== surv);
   await ack(host, 'debug', { cmd: 'skipFreeze' });
   await ack(mon, 'debug', { cmd: 'teleport', x: 100, y: 100 });
-  // taquilla (dentro de un aula)
-  const library=map.houses.find(h=>h.campusRoom && h.type==='library');
-  const door=map.stairs.find(p=>p.room===library.id && p.dir==='in');
-  const entered=waitFor(surv,'game:stairs',p=>p.dir==='in');
-  await ack(surv,'debug',{cmd:'teleport',x:door.x+door.w/2,y:door.y+door.h/2});
-  assert.equal((await entered).room,library.id);
-  const locker = map.hides.find(h=>h.kind==='locker' && h.houseId===library.id);
+  // taquilla (dentro de un pabellón)
+  const locker = map.hides.find((h) => h.kind === 'locker');
   let spot = null;
   for (let rr = 14; rr <= 30 && !spot; rr += 4) {
     for (let k = 0; k < 24 && !spot; k++) {

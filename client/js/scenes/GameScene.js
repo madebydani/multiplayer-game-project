@@ -101,8 +101,8 @@ export class GameScene extends Phaser.Scene {
     const mon = this.myRole === 'monster';
     // el pueblo es una noche más cerrada, con tono azul de luna
     if (this.map.theme === 'village') return { x: this.meView.x, y: this.meView.y, r: mon ? 330 : 350, darkness: mon ? 0.86 : 0.88, tint: 0x02040c };
-    if (this.map.campus) return { x: this.meView.x, y:this.meView.y, r:mon ? 330 : 360, darkness:mon ? .84 : .86 };
-    if (this.map.theme === 'school') return { x: this.meView.x, y: this.meView.y, r: mon ? 300 : 320, darkness: mon ? 0.88 : 0.9, tint: 0x020306 };
+    // el instituto del modo normal es exterior, como el bosque
+    if (this.map.theme === 'school' && !this.map.yard) return { x: this.meView.x, y: this.meView.y, r: mon ? 300 : 320, darkness: mon ? 0.88 : 0.9, tint: 0x020306 };
     return { x: this.meView.x, y: this.meView.y, r: mon ? 330 : 360, darkness: mon ? 0.84 : 0.86 };
   }
 
@@ -215,10 +215,6 @@ export class GameScene extends Phaser.Scene {
   toForest(x, y) {
     if (y <= this.map.height) return { x, y };
     const up = this.map.houses.find((h) => (h.kind === 'upper' || h.kind === 'floor') && x>=h.x && x<=h.x+h.w && y >= h.y && y <= h.y + h.h);
-    if(up?.campusRoom){
-      const facade=this.map.houses[up.ground];
-      return {x:facade.x+(x-up.x)*facade.w/up.w,y:facade.y+(y-up.y)*facade.h/up.h};
-    }
     return up ? { x, y: y - up.offsetY } : { x, y };
   }
 
@@ -271,7 +267,7 @@ export class GameScene extends Phaser.Scene {
     this.hiddenKinds = new Map(); // id -> tipo de escondite (para dibujar al jugador dentro del pajar)
     on('game:hidden', (d) => {
       const view = this.views.get(d.id);
-      if (view && d.on && d.kind === 'hollowlog' && this.myRole === 'survivor' && this.map.theme === 'forest') {
+      if (view && d.on && d.kind === 'hollowlog' && this.myRole === 'survivor' && (this.map.theme === 'forest' || this.map.yard)) {
         enterLog(this, view, this.map.hides[d.hide]);
       } else if (view) leaveLog(view);
       if (d.on) this.hiddenKinds.set(d.id, d.kind);
@@ -346,7 +342,7 @@ export class GameScene extends Phaser.Scene {
         const name = victim?.name || 'Un superviviente';
         const point = this.toForest(x, y);
         this.trapMarks.push({ ...point, worldX:x, worldY:y, until:this.time.now+ms });
-        store.screens.toast(name + ' ha caído en tu cepo' + (point.y !== y ? (this.map.campus ? ' · Interior' : ' · Planta superior') : ''), 'trap', ms);
+        store.screens.toast(name + ' ha caído en tu cepo' + (point.y !== y ? ' · Planta superior' : ''), 'trap', ms);
       } else store.hud.feed((victim?.name || 'Alguien') + ' ha caído en un cepo');
     });
     on('game:frenzy', () => {
@@ -435,11 +431,6 @@ export class GameScene extends Phaser.Scene {
       // transición al cambiar de piso
       if (!Settings.get('reducedMotion')) this.cameras.main.fadeIn(350, 0, 0, 0);
       Sound.click();
-      if(d.room !== undefined) {
-        const labels={library:'Biblioteca',gym:'Gimnasio',canteen:'Comedor',lab:'Laboratorio',classroom:'Aulas'};
-        store.hud.feed(d.dir==='in' ? 'Entras en '+labels[this.map.houses[d.room].type] : 'Sales al recinto');
-        return;
-      }
       store.hud.feed(d.dir === 'up' ? 'Subes al piso de arriba de la mansión' : 'Bajas a la planta baja');
     });
   }
@@ -688,8 +679,19 @@ export class GameScene extends Phaser.Scene {
     const { x, y } = view;
     const map = this.map;
     let surface;
-    if (map.theme === 'school') {
+    if (map.theme === 'school' && !map.yard) {
       surface = 'tile';
+    } else if (map.yard) {
+      // instituto del bosque: madera en el gimnasio y las aulas, baldosa dentro, asfalto o hierba fuera
+      const wing = map.houses.find(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h);
+      const room = wing && wing.rooms.find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+      const cell = Math.floor(y / map.tile) * map.cols + Math.floor(x / map.tile);
+      if (wing) surface = room && (room.type === 'classroom' || room.type === 'gym') ? 'wood' : 'tile';
+      else {
+        const c0 = map.yard.compound;
+        const inside = x > c0.x && x < c0.x + c0.w && y > c0.y && y < c0.y + c0.h;
+        surface = this.pathTiles.has(cell) ? (inside ? 'stone' : 'dirt') : 'grass';
+      }
     } else {
       const room = map.houses.find(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h);
       const cell = Math.floor(y / map.tile) * map.cols + Math.floor(x / map.tile);
@@ -853,7 +855,7 @@ export class GameScene extends Phaser.Scene {
     const inHouse = MapGen.houseAt(this.map, x, y);
     this.world.roofs.forEach((r, i) => {
       if (!r) return; // el piso superior no tiene tejado
-      const target = i === inHouse ? (this.map.campus ? 0 : .12) : 1;
+      const target = i === inHouse ? .12 : 1;
       if (r.alpha !== target) r.setAlpha(Phaser.Math.Linear(r.alpha, target, 0.25));
       if (Math.abs(r.alpha - target) < 0.02) r.setAlpha(target);
     });

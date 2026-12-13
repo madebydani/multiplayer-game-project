@@ -144,3 +144,10 @@
 ## V5.0 – Manada de rescate
 - Solo el monstruo inicial sin capturas puede activar Manada, una única vez desde la mitad de la partida. Se aplica a humanos y bots.
 - El HUD indica el bloqueo. Se conservan la duración de 10 s, los dos clones, el sprint de V3, las dificultades de V4 y Electron.
+
+### 2026-12-13 — Instituto rehecho desde cero (Claude Code)
+- **Petición de los autores**: rediseñar por completo el instituto del modo Normal con el estilo visual del bosque, con libertad creativa.
+- **Problema encontrado antes de empezar**: el instituto de la V11 (campus con interiores teletransportados) no llegaba a cargar: `Weather.js` fallaba con las fachadas sin puertas y la partida se quedaba en «Generando…».
+- **Hecho**: nuevo generador `planYard()` y nuevo arte en `client/js/art/School.js`. Recinto escolar vallado dentro de un anillo de bosque, en un único plano; aulario, gimnasio, biblioteca, comedor y enfermería con tejados que se aclaran al entrar; pista con hoguera de pupitres, patio con autobús, círculo de pupitres con el Tótem. Se eliminó el código del campus. El modo HUNTED 67 conserva su instituto.
+- **Pruebas**: `npm test` 65/65; 600 mapas generados sin problemas de alcance; mapas del bosque, el pueblo y el instituto 67 idénticos a los anteriores; revisión visual en el navegador; simulación con bots.
+- **Pendiente**: probarlo con personas (4–6 jugadores).

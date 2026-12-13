@@ -130,10 +130,8 @@ export class LightScene extends Phaser.Scene {
       const gold = 0xffcb53;
       for (const mark of game.trapMarks) {
         if (game.time.now >= mark.until) continue;
-        const sameInterior=game.map.campus && focus.y>game.map.height
-          && window.HuntedShared.MapGen.houseAt(game.map,focus.x,focus.y)===window.HuntedShared.MapGen.houseAt(game.map,mark.worldX,mark.worldY);
-        const dx = sameInterior ? mark.worldX-focus.x : mark.x-me.x;
-        const dy = sameInterior ? mark.worldY-focus.y : mark.y-me.y;
+        const dx = mark.x-me.x;
+        const dy = mark.y-me.y;
         const distance = Math.hypot(dx,dy)*z;
         const [tx,ty] = toScreen(mark.worldX,mark.worldY);
         const ring = (18 + (reduced ? 0 : 3*Math.sin(time/130))) * ratio;

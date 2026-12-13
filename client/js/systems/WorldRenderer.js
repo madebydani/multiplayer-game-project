@@ -1,4 +1,4 @@
-import { campusFloor, campusRoof, campusWall, paintCampusGround, schoolFurniture } from '../art/School.js';
+import { paintYardGround, prepareSchool, schoolBuilding, yardProp, yardWall } from '../art/School.js';
 import { prepareForest } from '../art/Forest.js';
 import { weather } from './Weather.js';
 import { schoolWall } from '../art/Structure.js';
@@ -48,11 +48,12 @@ export function buildWorld(scene, map) {
   const school = map.theme === 'school';
 
   const forest = map.theme === 'forest' && !scene.secret67;
-  const campus = !!map.campus && !scene.secret67;
-  const grove = forest || campus;
+  const yard = !!map.yard && !scene.secret67; // instituto del modo normal
+  const grove = forest || yard;
   if (grove) prepareForest(scene);
+  if (yard) prepareSchool(scene);
   const art = key => grove && scene.textures.exists('grove_' + key) ? 'grove_' + key : key;
-  if (campus) paintCampusGround(scene, map);
+  if (yard) paintYardGround(scene, map);
   else paintGround(scene, map);
 
   // ---- decoración menuda
@@ -68,9 +69,10 @@ export function buildWorld(scene, map) {
   // ---- casas: suelo interior, cofre, felpudos y tejado (que se aclara al entrar)
   const roofs = []; // roofs[id de la casa] (null en el piso superior, que no tiene tejado visible)
   (map.houses || []).forEach((hs) => {
-    if (hs.kind==='campusFacade') {
-      scene.add.image(hs.x+hs.w/2+12,hs.y+hs.h/2+15,'shadow').setDisplaySize(hs.w+74,hs.h+65).setAlpha(.8).setDepth(DEPTH.SHADOW);
-      scene.add.image(hs.x+hs.w/2,hs.y+hs.h/2,campusRoof(scene,hs)).setDepth(DEPTH.CANOPY+1);
+    if (hs.kind === 'wing') {
+      // pabellón del instituto: suelo por zonas, escalones y tejado propio
+      roofs[hs.id] = schoolBuilding(scene, hs, DEPTH);
+      if (hs.chest) scene.add.image(hs.chest.x, hs.chest.y + 2, 'chest').setDepth(DEPTH.DECOR + 0.7).setTint(hs.rare ? 0xd8b8ff : 0xffffff);
       return;
     }
     if (hs.kind === 'upper' || hs.kind === 'floor') {
@@ -80,8 +82,7 @@ export function buildWorld(scene, map) {
       scene.add.image(hs.x + hs.w / 2 + 18, hs.y + hs.h / 2 + 20, 'shadow').setDisplaySize(hs.w * 1.45, hs.h * 1.55).setDepth(DEPTH.SHADOW).setAlpha(0.8);
     }
     const ruin = hs.kind === 'ruin';
-    if (hs.campusRoom) scene.add.image(hs.x+hs.w/2,hs.y+hs.h/2,campusFloor(scene,hs)).setDepth(DEPTH.DECOR+.5);
-    else scene.add.tileSprite(hs.x + hs.w / 2, hs.y + hs.h / 2, hs.w, hs.h, hs.kind === 'floor' ? 'floor_school' : ruin ? 'floor_burnt' : art('floor')).setDepth(DEPTH.DECOR + 0.5);
+    scene.add.tileSprite(hs.x + hs.w / 2, hs.y + hs.h / 2, hs.w, hs.h, hs.kind === 'floor' ? 'floor_school' : ruin ? 'floor_burnt' : art('floor')).setDepth(DEPTH.DECOR + 0.5);
     if (hs.chest) scene.add.image(hs.chest.x, hs.chest.y + 2, 'chest').setDepth(DEPTH.DECOR + 0.7).setTint(hs.rare ? 0xd8b8ff : ruin ? 0x9a8a7a : 0xffffff);
     if (ruin) {
       roofs[hs.id] = null; // casa destruida: sin techo
@@ -117,15 +118,12 @@ export function buildWorld(scene, map) {
   });
   // escaleras y decoración interior (sin colisión)
   (map.stairs || []).forEach((s) => {
-    const portal=s.dir==='in'||s.dir==='out';
-    const key=portal?'campus_threshold':'stairs_'+s.dir;
-    const sprite=scene.add.image(s.x+s.w/2,s.y+s.h/2,key).setDepth(DEPTH.DECOR+.62);
-    if(portal && s.h>s.w) sprite.setDisplaySize(s.h,s.w).setRotation(Math.PI/2);
-    else sprite.setDisplaySize(s.w,s.h);
+    scene.add.image(s.x + s.w / 2, s.y + s.h / 2, 'stairs_' + s.dir).setDisplaySize(s.w, s.h).setDepth(DEPTH.DECOR + 0.62);
   });
   const INDOOR_DEPTH = { rug: 0.55, rug_big: 0.55, candle: 0.8, scorch: 0.52 };
   (map.indoor || []).forEach((d) => {
     const img = scene.add.image(d.x, d.y, d.type).setRotation(d.rot).setDepth(DEPTH.DECOR + (INDOOR_DEPTH[d.type] || 0.65));
+    if (d.type.startsWith('sch_')) img.setScale(0.5); // el instituto pinta sus piezas al doble de resolución
     if (d.type === 'candle' || d.type === 'lamp') img.setBlendMode(Phaser.BlendModes.ADD);
     if (d.type === 'candle') img.setDepth(DEPTH.STRUCT + 0.5);
   });
@@ -182,7 +180,7 @@ export function buildWorld(scene, map) {
         scene.add.image(p.x, p.y, art(p.type)).setDisplaySize(p.r * 2.4, p.r * 2.4).setRotation(p.type === 'well' ? 0 : rot).setDepth(DEPTH.STRUCT);
         break;
       case 'campfire': {
-        scene.add.image(p.x, p.y, 'campfire').setDisplaySize(p.r * 3.3, p.r * 3.3).setDepth(DEPTH.STRUCT);
+        scene.add.image(p.x, p.y, p.school && yard ? 'sch_pyre' : 'campfire').setDisplaySize(p.r * 3.3, p.r * 3.3).setDepth(DEPTH.STRUCT);
         const flame = scene.add.image(p.x, p.y, 'flame').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.FX).setScale(1.3);
         flames.push(flame);
         break;
@@ -205,14 +203,14 @@ export function buildWorld(scene, map) {
         const rotBy = { down: 0, up: Math.PI, right: -Math.PI / 2, left: Math.PI / 2 }[p.dir] || 0;
         const vertical = p.h > p.w;
         scene.add
-          .image(p.x + p.w / 2, p.y + p.h / 2, 'locker')
+          .image(p.x + p.w / 2, p.y + p.h / 2, yard ? 'sch_locker' + ((p.x + p.y) % 3 === 0 ? 1 : 0) : 'locker')
           .setDisplaySize(vertical ? p.h : p.w, vertical ? p.w : p.h)
           .setRotation(rotBy)
           .setDepth(DEPTH.STRUCT + 0.2);
         break;
       }
-      case 'schoolFurniture':
-        schoolFurniture(scene,p,DEPTH.STRUCT);
+      case 'sch':
+        yardProp(scene, p, DEPTH.STRUCT);
         break;
       case 'desk':
       case 'tdesk':
@@ -255,8 +253,8 @@ export function buildWorld(scene, map) {
         scene.add.image(p.x + p.w / 2, p.y + p.h / 2, `furn_${p.sub}`).setDisplaySize(p.w, p.h).setFlipX(!!p.flip).setDepth(DEPTH.STRUCT);
         break;
       case 'hwall': {
-        if (p.style==='campus') {
-          campusWall(scene,p,DEPTH.STRUCT);
+        if (p.style === 'brick' || p.style === 'inner') {
+          yardWall(scene, p, DEPTH.STRUCT);
           break;
         }
         // paredes de troncos de las casas
@@ -320,17 +318,18 @@ export function buildWorld(scene, map) {
 
   // ---- luciérnagas
   const fireflies = [];
+  const dusty = school && !map.yard; // en el instituto del bosque vuelven las luciérnagas
   if (map.decor && !reduced) {
     map.decor.fireflies.forEach((f, i) => {
       const s = scene.add
-        .image(f.x, f.y, school ? 'spark' : village ? 'cinder' : 'mote')
+        .image(f.x, f.y, dusty ? 'spark' : village ? 'cinder' : 'mote')
         .setBlendMode(Phaser.BlendModes.ADD)
-        .setTint(school ? 0xbfc8d0 : village ? (i % 3 ? 0xff8a3a : 0xffc070) : i % 3 ? 0xd8ff8a : 0x9affe0)
-        .setScale(school ? 0.3 : village ? 0.76 : 0.89)
+        .setTint(dusty ? 0xbfc8d0 : village ? (i % 3 ? 0xff8a3a : 0xffc070) : i % 3 ? 0xd8ff8a : 0x9affe0)
+        .setScale(dusty ? 0.3 : village ? 0.76 : 0.89)
         .setDepth(DEPTH.FX)
         .setAlpha(0);
-      if (school) {
-        // instituto: motas de polvo que flotan despacio
+      if (dusty) {
+        // instituto de HUNTED 67: motas de polvo que flotan despacio
         scene.tweens.add({
           targets: s,
           x: f.x + (h(i) - 0.5) * 50,

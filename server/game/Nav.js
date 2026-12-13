@@ -95,9 +95,7 @@ class Nav {
       for (const s of this.map.stairs || []) {
         const zc = { x: s.x + s.w / 2, y: s.y + s.h / 2 };
         if (this.gridOf(zc) !== gf) continue;
-        const next=this.gridOf(s.to);
-        // Desde un pabellón se vuelve al patio para alcanzar otro.
-        if (next !== gt && !(this.map.campus && gf!==this.grids[0] && next===this.grids[0])) continue;
+        if (this.gridOf(s.to) !== gt) continue;
         const d = (zc.x - from.x) ** 2 + (zc.y - from.y) ** 2;
         if (d < bestD) {
           bestD = d;

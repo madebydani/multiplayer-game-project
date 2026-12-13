@@ -41,8 +41,9 @@ function atmosphereTextures(scene) {
 /** Reflejos y brasas en las fuentes que ya existen en el mapa. */
 export function dressScene(scene,map,lights,flames) {
   atmosphereTextures(scene);
-  const school=map.theme==='school',forest=!school&&map.theme!=='village';
-  const outside=forest||!!map.campus;
+  // El instituto del modo normal está rodeado de bosque: comparte su atmósfera
+  const school=map.theme==='school'&&!map.yard,forest=!school&&map.theme!=='village';
+  const outside=forest;
   const add=(x,y,k,d)=>scene.add.image(x,y,k).setBlendMode(Phaser.BlendModes.ADD).setDepth(d);
   for(const l of lights){
     if(l.kind==='fluor')l.reflection=add(l.x,l.y-18,'fluorescent',1.8).setAlpha(.46);

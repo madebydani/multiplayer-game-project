@@ -210,14 +210,7 @@ class Game {
         p.x = st.to.x;
         p.y = st.to.y;
         p.stairsCd = now + 700;
-        if (st.room !== undefined) {
-          p.inputQueue.length=0;
-          if(p.bot) {
-            p.bot.path=[];
-            p.bot.repathAt=0;
-          }
-        }
-        this.io.to(p.socketId).emit('game:stairs', {dir:st.dir,room:st.room});
+        this.io.to(p.socketId).emit('game:stairs', { dir: st.dir });
       }
       // 2. Energía
       // ¿Está dentro de una casa? (-1 si no)
@@ -805,8 +798,6 @@ class Game {
 
   /** ¿Puede el destinatario (monstruo) ver a este superviviente? */
   visibleTo(viewer, target, now) {
-    if(this.map.campus && viewer!==target && (viewer.y>this.map.height || target.y>this.map.height)
-      && viewer.house!==target.house) return false;
     if (viewer.role !== 'monster' || target.role !== 'survivor' || viewer === target) return true;
     // Escondido en un armario, tronco, pajar o arcón: el monstruo tiene que registrarlo
     if (target.hiddenIn !== null) return false;

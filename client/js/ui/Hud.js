@@ -102,9 +102,17 @@ export class Hud {
     const ctx = layer.getContext('2d');
     const sx = w / map.width;
     const sy = h / map.height;
-    ctx.fillStyle = map.theme === 'school' ? '#1e3547' : map.theme === 'village' ? '#241f30' : '#081c26';
+    const yard = !!map.yard; // instituto del modo normal: recinto dentro del bosque
+    ctx.fillStyle = yard ? '#0a1f1d' : map.theme === 'school' ? '#1e3547' : map.theme === 'village' ? '#241f30' : '#081c26';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = map.theme === 'school' ? '#396276' : map.theme === 'village' ? '#654852' : '#816346';
+    if (yard) {
+      const c0 = map.yard.compound;
+      ctx.fillStyle = '#12302a';
+      ctx.fillRect(c0.x * sx, c0.y * sy, c0.w * sx, c0.h * sy);
+      ctx.fillStyle = '#2c2630';
+      map.houses.forEach((hs) => ctx.fillRect(hs.x * sx, hs.y * sy, hs.w * sx, hs.h * sy));
+    }
+    ctx.fillStyle = yard ? '#5c6a64' : map.theme === 'school' ? '#396276' : map.theme === 'village' ? '#654852' : '#816346';
     map.pathCells.forEach((cell) => {
       const cx = cell % map.cols;
       const cy = (cell - cx) / map.cols;
@@ -118,7 +126,7 @@ export class Hud {
         ctx.arc(o.x * sx, o.y * sy, Math.max(1, o.r * sx * 2.2), 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = map.theme === 'school' ? '#10212d' : '#b58359';
+        ctx.fillStyle = yard ? '#c9a47a' : map.theme === 'school' ? '#10212d' : '#b58359';
         ctx.fillRect(o.x * sx, o.y * sy, Math.max(1.5, o.w * sx), Math.max(1.5, o.h * sy));
       }
     });
