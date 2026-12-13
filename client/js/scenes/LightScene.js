@@ -27,6 +27,7 @@ export class LightScene extends Phaser.Scene {
     this.rt = this.makeLayer(width, height);
     this.lightImg = this.make.image({ key: 'light', add: false });
     this.vignette = this.add.image(0, 0, 'light').setVisible(false);
+    this.trapGuide = this.add.graphics().setDepth(6);
     this.arrows = [];
     this.pings = [];
     // Al cambiar el tamaño (girar el móvil, redimensionar la ventana) se crea
@@ -61,12 +62,14 @@ export class LightScene extends Phaser.Scene {
     const game = this.scene.get('Game');
     const rt = this.rt;
     rt.clear();
+    this.trapGuide.clear();
     if (!game || !game.map || !game.sys.isActive()) {
       this.hideIndicators(0, 0);
       return;
     }
     const cam = game.cameras.main;
     const z = cam.zoom;
+    const ratio = this.scale.width / Math.max(1, window.innerWidth);
     const wv = cam.worldView;
     const toScreen = (x, y) => [(x - wv.x) * z, (y - wv.y) * z];
     const focus = game.lightFocus();
@@ -89,6 +92,9 @@ export class LightScene extends Phaser.Scene {
       if (l.kind === 'fluor' && !reduced && Math.sin(time / 47 + i * 13) * Math.sin(time / 311 + i) > 0.93) flicker = 0.15;
       const [sx, sy] = toScreen(l.x, l.y);
       this.erase(sx, sy, l.r * z * flicker, 0.95);
+      if (l.reflection) l.reflection.setAlpha(.46 * flicker);
+      if (l.kind === 'fire') l.glow.setAlpha(.46 * flicker);
+      if (l.kind === 'fluor') l.glow.setAlpha(.23 * flicker);
     }
 
     // linternas de los compañeros supervivientes
@@ -106,16 +112,46 @@ export class LightScene extends Phaser.Scene {
     if (game.tracks && game.meView) {
       for (const [angle, near] of game.tracks) {
         const a = this.pool(this.arrows, 'arrow', ai++);
-        const R = 64 * z + 20;
+        const R = 64 * z + 20 * ratio;
         a.setVisible(true);
         a.setPosition(fx + Math.cos(angle) * R, fy + Math.sin(angle) * R);
         a.setRotation(angle);
         const pulse = reduced ? 1 : 0.85 + Math.sin(time / 120) * 0.15;
-        a.setScale((near ? 0.9 : 0.6) * pulse);
+        a.setScale((near ? 0.9 : 0.6) * pulse * ratio);
         a.setAlpha(near ? 1 : 0.7);
       }
     }
     for (let i = ai; i < this.arrows.length; i++) this.arrows[i].setVisible(false);
+
+    // El cepo señala el punto del impacto, incluso fuera del campo de visión.
+    if (game.mode === 'play' && game.myRole === 'monster' && game.trapMarks?.length) {
+      const me = game.toForest(focus.x, focus.y);
+      const guide = this.trapGuide;
+      const gold = 0xffcb53;
+      for (const mark of game.trapMarks) {
+        if (game.time.now >= mark.until) continue;
+        const sameInterior=game.map.campus && focus.y>game.map.height
+          && window.HuntedShared.MapGen.houseAt(game.map,focus.x,focus.y)===window.HuntedShared.MapGen.houseAt(game.map,mark.worldX,mark.worldY);
+        const dx = sameInterior ? mark.worldX-focus.x : mark.x-me.x;
+        const dy = sameInterior ? mark.worldY-focus.y : mark.y-me.y;
+        const distance = Math.hypot(dx,dy)*z;
+        const [tx,ty] = toScreen(mark.worldX,mark.worldY);
+        const ring = (18 + (reduced ? 0 : 3*Math.sin(time/130))) * ratio;
+        guide.lineStyle(5*ratio,0x211428,.92).strokeCircle(tx,ty,ring);
+        guide.lineStyle(2.5*ratio,gold,1).strokeCircle(tx,ty,ring);
+        if (distance < 32*ratio) continue;
+        const angle = Math.atan2(dy,dx);
+        const radius = Math.min(distance-14*ratio, 77*z+26*ratio);
+        const cos = Math.cos(angle), sin = Math.sin(angle);
+        const point = (r,offset) => ({
+          x: fx + cos*(radius+r*ratio) - sin*offset*ratio,
+          y: fy + sin*(radius+r*ratio) + cos*offset*ratio,
+        });
+        const arrow = [point(0,0),point(-25,-13),point(-19,0),point(-25,13)];
+        guide.fillStyle(gold,1).fillPoints(arrow,true);
+        guide.lineStyle(2*ratio,0x221427,1).strokePoints(arrow,true);
+      }
+    }
 
     // ---- pulsos del radar (posición aproximada de supervivientes)
     let pi = 0;

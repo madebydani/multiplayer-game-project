@@ -134,3 +134,13 @@
 ### 2026-12-04 — Subida a GitHub
 - **Petición del usuario**: sustituir el contenido del repositorio `madebydani/multiplayer-game-project` (otra versión anterior de HUNTED, 15 commits en la rama `claude/gracious-edison-cc1myn`) por el juego de esta carpeta, sobrescribiendo también el historial. Aclaró que solo se toca ese repositorio.
 - **Pendiente comentado por el usuario**: en el instituto, un almacén cerrado (hueco negro) queda raro y algunas salas pegadas no parecen de instituto.
+
+
+## V4.0 – Dificultad Fácil
+- Nuevo nivel Fácil seleccionable en la sala, con reacción de 850 ms, visión 350 px, miedo 230 px, mayor imprecisión y dudas, menor uso de habilidades y memoria de persecución de 2,5 s.
+- Normal y Experto conservan los valores de V3; límite de dos sprints de cinco segundos intacto.
+- Normal sigue siendo el nivel predeterminado.
+
+## V5.0 – Manada de rescate
+- Solo el monstruo inicial sin capturas puede activar Manada, una única vez desde la mitad de la partida. Se aplica a humanos y bots.
+- El HUD indica el bloqueo. Se conservan la duración de 10 s, los dos clones, el sprint de V3, las dificultades de V4 y Electron.

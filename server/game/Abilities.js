@@ -1,5 +1,5 @@
 /**
- * Habilidades (slot 1 y 2 de cada rol) y uso de objetos del inventario.
+ * Habilidades de cada rol y uso de objetos del inventario.
  * Todo se valida en el servidor: tiempos de reutilización, energía, rol...
  */
 const C = require('../../shared/constants');
@@ -9,11 +9,16 @@ function useAbility(game, p, slot, now) {
   if (p.hiddenIn !== null) return { ok: false, reason: 'Estás escondido (muévete o pulsa E para salir)' };
   const def = C.ABILITIES[p.role][slot];
   if (!def) return { ok: false, reason: 'Habilidad desconocida' };
-  // Habilidades de un solo uso por partida (tecla R): Silbato y Aullido
+  // Habilidades de un solo uso por partida (tecla R): Destello y Manada
   if (def.once) {
     if (p.used[def.id]) return { ok: false, reason: `${def.name}: ya lo has usado en esta partida` };
-    if (def.id === 'pack' && game.packUnlockIn(now) > 0) {
-      return { ok: false, reason: `Manada: disponible en ${Math.ceil(game.packUnlockIn(now) / 1000)} s (a mitad de partida)` };
+    if (def.id === 'pack') {
+      const blocked = game.packBlockReason(p);
+      if (blocked === 'initialOnly') return { ok: false, reason: 'Manada: solo para el monstruo inicial' };
+      if (blocked === 'captured') return { ok: false, reason: 'Manada: ya has capturado a un superviviente' };
+      if (game.packUnlockIn(now) > 0) {
+        return { ok: false, reason: `Manada: disponible en ${Math.ceil(game.packUnlockIn(now) / 1000)} s (a mitad de partida)` };
+      }
     }
     p.used[def.id] = true;
     if (def.id === 'flash') game.flash(p, def, now);
@@ -21,6 +26,10 @@ function useAbility(game, p, slot, now) {
     game.emitAll('game:abilityUsed', { id: p.id, ability: def.id });
     return { ok: true, ability: def.id };
   }
+  if (def.id === 'dash' && p.dashUses >= def.maxUses) {
+    return { ok: false, reason: 'Sin embestidas. Usa Recarga para recuperar una carga.' };
+  }
+  if (def.id === 'sprint' && p.role === 'monster' && now < p.fx.sprint) return { ok: false, reason: 'Sprint todavía activo' };
   if (now < p.cd[slot]) return { ok: false, reason: 'En recarga' };
 
   if (def.id === 'sprint') {
@@ -32,7 +41,12 @@ function useAbility(game, p, slot, now) {
   } else if (def.id === 'lure') {
     game.spawnDecoy(p, def.duration, now);
   } else if (def.id === 'dash') {
+    p.dashUses++;
     p.fx.dash = now + def.duration;
+  } else if (def.id === 'recharge') {
+    if (p.dashUses === 0) return { ok: false, reason: 'Ya tienes todas las embestidas' };
+    // Recuperar una carga no anula el intervalo de seguridad entre dos embestidas.
+    p.dashUses--;
   } else if (def.id === 'track') {
     p.fx.track = now + def.duration;
     p.fx.trackRange = def.range;

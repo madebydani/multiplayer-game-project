@@ -1,8 +1,12 @@
+import { paintRetro } from '../art/Retro.js';
+import { paintUsher } from '../art/Usher.js';
+import { paintActor } from '../art/Cast.js';
+let actorSerial = 0;
 /**
  * Representación visual de un jugador (o de un señuelo).
  *
- * Contiene: sombra, cuerpo animado (rota según la dirección), etiqueta con
- * nombre e icono de equipo, anillo del jugador propio y escudo de protección.
+ * Contiene: sombra, cuerpo animado (orientación continua), etiqueta con
+ * nombre e icono de equipo, escudo de protección.
  * La posición la decide el servidor; aquí solo se dibuja.
  */
 import { DEPTH } from '../systems/WorldRenderer.js';
@@ -11,38 +15,47 @@ import { Settings } from '../settings.js';
 const C = window.HuntedShared.C;
 
 export class PlayerView {
-  constructor(scene, { id, name, color, role, isMe = false, isDecoy = false }) {
+  constructor(scene, { id, name, monsterName = name, color, role, isMe = false, isDecoy = false }) {
     this.scene = scene;
     this.id = id;
     this.name = name;
+    this.monsterName = monsterName;
     this.color = color;
     this.colorIdx = Math.max(0, C.COLORS.indexOf(color));
     this.isMe = isMe;
     this.isDecoy = isDecoy;
     this.role = null;
     this.moving = false;
+    this.angle = this.targetAngle = Math.PI / 2;
+    this.phase = 0;
+    this.stride = 0;
+    this.distance = 0;
+    this.placed = false;
+    this.textureKey = 'actor-' + actorSerial++;
+    this.canvas = scene.textures.createCanvas(this.textureKey, 128, 128);
+    this.releaseTexture = () => scene.textures.remove(this.textureKey);
+    scene.events.once('shutdown', this.releaseTexture);
     this.flags = 0;
     this.x = 0;
     this.y = 0;
     this.visibleNow = true;
 
-    this.shadow = scene.add.image(0, 0, 'shadow').setDepth(DEPTH.PLAYER - 1).setAlpha(0.7);
-    this.ring = isMe ? scene.add.image(0, 0, 'me_ring').setDepth(DEPTH.PLAYER - 1).setAlpha(0.8) : null;
+    this.shadow = scene.add.image(0, 0, 'shadowFoot').setDepth(DEPTH.PLAYER - 1).setAlpha(0.7);
     this.shield = scene.add.image(0, 0, 'shield').setDepth(DEPTH.PLAYER + 1).setVisible(false).setBlendMode(Phaser.BlendModes.ADD);
-    this.body = scene.add.sprite(0, 0, `surv${this.colorIdx}_i0`).setDepth(DEPTH.PLAYER);
+    this.body = scene.add.image(0, 0, this.textureKey).setDepth(DEPTH.PLAYER);
     const big = Settings.get('bigLabels');
     this.label = scene.add
       .text(0, 0, '', {
         fontFamily: 'Segoe UI, system-ui, sans-serif',
-        fontSize: big ? '15px' : '12px',
+        fontSize: big ? '30px' : '24px',
         fontStyle: 'bold',
         color: '#ffffff',
-        stroke: '#000000',
-        strokeThickness: big ? 5 : 4,
+        stroke: '#041021',
+        strokeThickness: big ? 7 : 6,
       })
       .setOrigin(0.5, 1)
       .setDepth(DEPTH.FX + 2)
-      .setResolution(2);
+      .setScale(.5);
     this.setRole(role, true);
   }
 
@@ -50,17 +63,17 @@ export class PlayerView {
   setRole(role, silent) {
     if (role === this.role) return;
     this.role = role;
-    const prefix = role === 'monster' ? 'mon' : `surv${this.colorIdx}`;
-    this.animWalk = `${prefix}_walk`;
-    this.animIdle = `${prefix}_idle`;
-    this.body.play(this.moving ? this.animWalk : this.animIdle, true);
-    const s = role === 'monster' ? 0.95 : 0.85;
+    this.drawPose();
+    const monster = role === 'monster';
+    const size = this.scene.secret67 ? (monster ? 92 : 59) : (monster ? 76 : 58);
+    const s = this.normalScale = size/128;
+    this.body.setOrigin(.5, this.scene.secret67 && monster ? .64 : .5);
     this.body.setScale(s);
-    this.shadow.setDisplaySize(role === 'monster' ? 56 : 40, role === 'monster' ? 50 : 36);
+    this.shadow.setDisplaySize(role === 'monster' ? 66 : 50, role === 'monster' ? 28 : 23);
     // Icono de equipo en el texto (forma + color, no solo color)
     const icon = role === 'monster' ? '▲' : '●';
     const suffix = this.isDecoy ? ' (señuelo)' : '';
-    this.label.setText(`${icon} ${this.name}${suffix}`);
+    this.label.setText(`${icon} ${monster ? this.monsterName : this.name}${suffix}`);
     this.label.setColor(role === 'monster' ? '#ff8a9c' : this.isMe ? '#ffffff' : '#bff3ec');
     if (!silent && !Settings.get('reducedMotion')) {
       this.scene.tweens.add({ targets: this.body, scale: { from: s * 1.6, to: s }, duration: 450, ease: 'Back.easeOut' });
@@ -68,23 +81,55 @@ export class PlayerView {
   }
 
   setPosition(x, y) {
+    if (this.placed) {
+      const travel = Math.hypot(x - this.x, y - this.y);
+      if (travel < 48) this.distance += travel;
+    }
+    this.placed = true;
     this.x = x;
     this.y = y;
     this.body.setPosition(x, y);
-    this.shadow.setPosition(x + 3, y + 5);
+    this.shadow.setPosition(x + 2, y + (this.role === 'monster' ? 26 : 20));
     this.shield.setPosition(x, y);
-    if (this.ring) this.ring.setPosition(x, y);
-    this.label.setPosition(x, y - (this.role === 'monster' ? 30 : 24));
+    this.label.setPosition(x, y - (this.role === 'monster' ? (this.scene.secret67 ? 59 : 37) : 29));
   }
 
-  setAngle(a) {
-    this.body.setRotation(a);
+  setAngle(angle) {
+    if (Number.isFinite(angle)) this.targetAngle = angle;
   }
 
-  setMoving(m) {
-    if (m === this.moving) return;
-    this.moving = m;
-    this.body.play(m ? this.animWalk : this.animIdle, true);
+  drawPose() {
+    const ctx = this.canvas.getContext();
+    const monster = this.role === 'monster';
+    if (this.scene.secret67 && monster) {
+      paintUsher(ctx,this.angle,this.phase,this.stride);
+    } else if (!this.scene.secret67 || !paintRetro(ctx,this.colorIdx,this.angle,this.phase,this.stride)) {
+      paintActor(ctx,monster ? this.scene.map.theme : this.scene.actorTheme,this.colorIdx,
+        monster,this.angle,this.phase,this.stride);
+    }
+    this.canvas.refresh();
+  }
+
+  animate(moving, delta) {
+    this.moving = moving;
+    const dt = Math.min(delta, 80) / 1000;
+    const reduced = Settings.get('reducedMotion');
+    const diff = this.targetAngle - this.angle;
+    const turn = Math.atan2(Math.sin(diff), Math.cos(diff));
+    this.angle += turn * (reduced ? 1 : 1 - Math.exp(-dt * 26));
+    const walking = moving && this.distance > .01;
+    const target = walking ? (reduced ? .55 : 1) : 0;
+    this.stride += (target - this.stride) * (1 - Math.exp(-dt * 18));
+    const cycle = this.role === 'monster' ? 100 : 84;
+    const previousPhase = this.phase;
+    this.phase += walking ? this.distance * Math.PI * 2 / cycle : reduced ? 0 : dt * 2.8;
+    this.distance = 0;
+    // Un apoyo por cada medio ciclo, sin disparar pasos al respirar en reposo.
+    this.stepped = walking && Math.floor(previousPhase / Math.PI) !== Math.floor(this.phase / Math.PI);
+    if (Math.abs(turn) > .005 || this.scene.time.now >= (this.nextPose || 0)) {
+      this.drawPose();
+      this.nextPose = this.scene.time.now + (this.stride > .05 ? 24 : 70);
+    }
   }
 
   /** Aplica efectos visuales de los flags enviados por el servidor. */
@@ -102,19 +147,21 @@ export class PlayerView {
       alpha *= 0.55 + 0.45 * Math.abs(Math.sin(this.scene.time.now / 90));
     }
     this.body.setAlpha(alpha);
-    this.body.anims.timeScale = f & F.SPRINT || f & F.BOOST ? 1.8 : 1;
+    this.shadow.setAlpha(.88 * alpha);
   }
 
   setVisible(v) {
+    if (this.visibleNow === v) return;
     this.visibleNow = v;
     this.body.setVisible(v);
     this.shadow.setVisible(v);
     this.label.setVisible(v);
     if (!v) this.shield.setVisible(false);
-    if (this.ring) this.ring.setVisible(v);
   }
 
   destroy() {
-    [this.body, this.shadow, this.label, this.shield, this.ring].forEach((o) => o && o.destroy());
+    [this.body, this.shadow, this.label, this.shield, this.peek?.head, this.peek?.dive].forEach((o) => o && o.destroy());
+    this.scene.events.off('shutdown', this.releaseTexture);
+    this.releaseTexture();
   }
 }

@@ -19,7 +19,8 @@ class Room {
     this.players = new Map(); // id -> {id, socketId, name, color}
     this.hostId = null;
     this.state = 'lobby'; // 'lobby' | 'playing'
-    this.settings = { durationMin: C.DEFAULT_DURATION_MIN, mapType: 'forest', bots: 0, botLevel: 'normal' };
+    this.eyeStep = 0;
+    this.settings = { durationMin: C.DEFAULT_DURATION_MIN, mapType: 'forest', mode: 'normal', bots: 0, botLevel: 'normal' };
     this.game = null;
     this.lastResult = null;
     this.createdAt = Date.now();
@@ -35,6 +36,12 @@ class Room {
 
   get bots() {
     return Array.from(this.players.values()).filter((p) => p.isBot);
+  }
+
+  displayName(player) {
+    if (this.settings.mode !== '67') return player.name;
+    const character = C.HUNTED_67_NAMES[C.COLORS.indexOf(player.color)];
+    return player.isBot ? 'Bot ' + character : player.name + ' (' + character + ')';
   }
 
   freeColor() {
@@ -82,10 +89,11 @@ class Room {
     }
     if (this.hostId === playerId) {
       // El siguiente jugador más antiguo pasa a ser anfitrión
+      this.eyeStep = 0;
       this.hostId = this.humans[0].id; // nunca un bot
-      this.io.to(this.channel).emit('room:hostChanged', { hostId: this.hostId, name: this.players.get(this.hostId).name });
+      this.io.to(this.channel).emit('room:hostChanged', { hostId: this.hostId, name: this.displayName(this.players.get(this.hostId)) });
     }
-    this.io.to(this.channel).emit('room:playerLeft', { id: playerId, name: player.name });
+    this.io.to(this.channel).emit('room:playerLeft', { id: playerId, name: this.displayName(player) });
     this.broadcastUpdate();
   }
 
@@ -93,7 +101,7 @@ class Room {
   setBots(byId, count, level) {
     if (byId !== this.hostId) return { error: 'Solo el anfitrión puede cambiar los bots.' };
     if (this.state !== 'lobby') return { error: 'La partida ya ha comenzado.' };
-    if (!C.BOT_LEVELS[level]) return { error: 'Nivel de bots no válido.' };
+    if (!Object.hasOwn(C.BOT_LEVELS, level)) return { error: 'Nivel de bots no válido.' };
     const max = C.MAX_PLAYERS - this.humans.length;
     const n = Math.max(0, Math.min(max, Math.floor(Number(count) || 0)));
     for (const b of this.bots) this.players.delete(b.id);
@@ -119,6 +127,17 @@ class Room {
     return { ok: true };
   }
 
+  tapEye(byId, eye) {
+    if (byId !== this.hostId || this.state !== 'lobby' || this.settings.mode !== 'normal') return;
+    if (eye === -1) this.eyeStep = this.eyeStep < 6 ? this.eyeStep + 1 : 1;
+    else if (eye === 1) this.eyeStep = this.eyeStep >= 6 ? this.eyeStep + 1 : 0;
+    else return;
+    if (this.eyeStep === 13) {
+      this.settings.mode = '67';
+      this.broadcastUpdate();
+    }
+  }
+
   setMapType(byId, type) {
     if (byId !== this.hostId) return { error: 'Solo el anfitrión puede cambiar los ajustes.' };
     if (this.state !== 'lobby') return { error: 'La partida ya ha comenzado.' };
@@ -132,6 +151,7 @@ class Room {
     if (byId !== this.hostId) return { error: 'Solo el anfitrión puede iniciar la partida.' };
     if (this.state !== 'lobby') return { error: 'La partida ya está en marcha.' };
     if (this.players.size < C.MIN_PLAYERS) return { error: `Se necesitan al menos ${C.MIN_PLAYERS} jugadores.` };
+    this.eyeStep = 0;
     this.state = 'playing';
     const durationMs = opts.durationMs || this.settings.durationMin * 60 * 1000;
     this.game = new Game({
@@ -142,7 +162,7 @@ class Room {
       onEnd: (summary) => this.onGameEnded(summary),
     });
     this.broadcastUpdate();
-    this.game.start(Array.from(this.players.values()));
+    this.game.start(Array.from(this.players.values(), p => ({ ...p, name: this.displayName(p) })));
     return { ok: true };
   }
 
@@ -151,7 +171,14 @@ class Room {
     this.game = null;
     this.state = 'lobby';
     try {
-      if (this.stats && summary.reason !== 'server_error') this.stats.saveGame(summary);
+      if (this.stats && summary.reason !== 'server_error') {
+        // Las estadísticas de una persona se agrupan por su apodo, aunque cambie de personaje.
+        const players = summary.players.map(p => {
+          const member = this.players.get(p.id);
+          return member && !member.isBot ? { ...p, name: member.name } : p;
+        });
+        this.stats.saveGame({ ...summary, players });
+      }
     } catch (err) {
       console.error('[stats] no se pudo guardar la partida:', err.message);
     }
@@ -167,7 +194,7 @@ class Room {
       settings: this.settings,
       min: C.MIN_PLAYERS,
       max: C.MAX_PLAYERS,
-      players: Array.from(this.players.values()).map((p) => ({ id: p.id, name: p.name, color: p.color, isBot: !!p.isBot, level: p.level || null })),
+      players: Array.from(this.players.values()).map((p) => ({ id: p.id, name: this.displayName(p), color: p.color, isBot: !!p.isBot, level: p.level || null })),
     };
   }
 

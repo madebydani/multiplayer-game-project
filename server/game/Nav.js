@@ -94,7 +94,10 @@ class Nav {
       let bestD = Infinity;
       for (const s of this.map.stairs || []) {
         const zc = { x: s.x + s.w / 2, y: s.y + s.h / 2 };
-        if (this.gridOf(zc) !== gf || this.gridOf(s.to) !== gt) continue;
+        if (this.gridOf(zc) !== gf) continue;
+        const next=this.gridOf(s.to);
+        // Desde un pabellón se vuelve al patio para alcanzar otro.
+        if (next !== gt && !(this.map.campus && gf!==this.grids[0] && next===this.grids[0])) continue;
         const d = (zc.x - from.x) ** 2 + (zc.y - from.y) ** 2;
         if (d < bestD) {
           bestD = d;
@@ -154,6 +157,53 @@ class Nav {
     return out;
   }
 
+  /** Ruta local de huida: una BFS acotada, considerando todas las amenazas. */
+  escapePath(from, threats, maxDepth = 12) {
+    const g = this.gridOf(from);
+    if (!g || !threats.length) return null;
+    const start = this.nearestOk(g, this.cellOf(g, from.x, from.y));
+    if (start < 0) return null;
+    const { cols, rows, ok } = g;
+    const stamp = ++this.stamp;
+    const { prev, seen, queue } = this;
+    const depth = this.escapeDepth || (this.escapeDepth = new Uint8Array(queue.length));
+    const safety = this.escapeSafety || (this.escapeSafety = new Float32Array(queue.length));
+    const clearance = pt => Math.min(...threats.map(m => Math.hypot(pt.x - m.x, pt.y - m.y)));
+    const initial = clearance(from);
+    let head = 0, tail = 1, best = start, bestScore = -Infinity;
+    queue[0] = start; seen[start] = stamp; prev[start] = -1; depth[start] = 0; safety[start] = initial;
+    while (head < tail) {
+      const c = queue[head++];
+      const cx = c % cols, cy = (c - cx) / cols, steps = depth[c];
+      if (c !== start) {
+        const margin = clearance(this.center(g, c));
+        let exits = 0;
+        for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const x = cx + dx, y = cy + dy;
+          if (x >= 0 && x < cols && y >= 0 && y < rows && ok[y*cols+x]) exits++;
+        }
+        const score = margin - 0.22 * steps * this.T + 1.8 * (safety[c] - initial) + exits * 9;
+        if (score > bestScore) { bestScore = score; best = c; }
+      }
+      if (steps >= maxDepth) continue;
+      for (let dy=-1; dy<=1; dy++) for (let dx=-1; dx<=1; dx++) {
+        if (!dx && !dy) continue;
+        const x=cx+dx,y=cy+dy;
+        if (x<0 || y<0 || x>=cols || y>=rows) continue;
+        const n=y*cols+x;
+        if (seen[n]===stamp || !ok[n]) continue;
+        if (dx && dy && (!ok[cy*cols+x] || !ok[y*cols+cx])) continue;
+        seen[n]=stamp; prev[n]=c; depth[n]=steps+1;
+        safety[n]=Math.min(safety[c], clearance(this.center(g,n)));
+        queue[tail++]=n;
+      }
+    }
+    if (best === start) return null;
+    const out=[];
+    for (let c=best; c!==start && c!==-1; c=prev[c]) out.push(this.center(g,c));
+    return out.reverse();
+  }
+
   /** Punto aleatorio transitable de la planta principal. */
   randomPoint(rand = Math.random) {
     const cells = this.map.spawnCells;
@@ -165,10 +215,10 @@ class Nav {
  * Dirección hacia el siguiente punto del camino. Va descartando los puntos ya
  * alcanzados. Devuelve {x, y} normalizado o null si no queda camino.
  */
-function steer(pos, path) {
+function steer(pos, path, allowShortcut = true) {
   while (path.length && (path[0].x - pos.x) ** 2 + (path[0].y - pos.y) ** 2 < 14 * 14) path.shift();
   // atajo: si el siguiente punto también está cerca, apuntar a él (movimiento menos "en zigzag")
-  while (path.length > 1 && (path[1].x - pos.x) ** 2 + (path[1].y - pos.y) ** 2 < 44 * 44) path.shift();
+  while (allowShortcut && path.length > 1 && (path[1].x - pos.x) ** 2 + (path[1].y - pos.y) ** 2 < 44 * 44) path.shift();
   if (!path.length) return null;
   const dx = path[0].x - pos.x;
   const dy = path[0].y - pos.y;

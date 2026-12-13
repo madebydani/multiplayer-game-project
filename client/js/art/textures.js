@@ -9,8 +9,8 @@
  * assets/manifest.json con la misma clave: BootScene la carga antes y este
  * generador NO sobrescribe texturas que ya existen.
  *
- * Todos los personajes miran hacia la DERECHA (ángulo 0); en el juego se
- * rotan según la dirección de movimiento.
+ * Los sprites V8 del manifest tienen cuatro orientaciones para mostrar frente, espalda y perfiles.
+ * Los fallbacks conservan el mismo tamaño y orientación.
  */
 const RNG = window.HuntedShared.RNG;
 const C = window.HuntedShared.C;
@@ -1598,142 +1598,134 @@ export function generateTextures(scene) {
   });
 
   // ======================================================== personajes
-  const SKIN = ['#e8c4a0', '#c99a73', '#a57352', '#f0d2b4', '#8a5a3e', '#dcb08a'];
-  const HAIR = ['#2b1d14', '#6b4a2b', '#1a1a1a', '#c8a25a', '#3b2a1f', '#8a3d22'];
+  // Caricaturas originales, dibujadas por código. No se utilizan fotografías.
+  const SKINS = [
+    { skin: '#e8b99a', hair: '#624534', jacket: '#24262a', style: 'tech' }, // Elon Musk
+    { skin: '#e1b395', hair: '#3e281c', jacket: '#323b44', style: 'streamer' }, // El Xokas
+    { skin: '#9a6246', hair: '#211815', jacket: '#f0f3f5', style: 'football' }, // Mbappé
+    { skin: '#d8a383', hair: '#352a26', jacket: '#263347', style: 'tie' }, // Pedro Sánchez
+    { skin: '#dfb598', hair: '#77685b', jacket: '#263347', style: 'glasses' }, // Anotop at
+    { skin: '#d8a481', hair: '#21171c', jacket: '#a72b71', style: 'stage' }, // La Falete
+  ];
 
   function drawSurvivor(ctx, color, idx, step, breath, ghost) {
-    const cx = 32;
-    const cy = 32;
+    const a = SKINS[idx % SKINS.length];
+    const cx = 32, cy = 32;
     ctx.save();
     if (ghost) ctx.globalAlpha = 0.9;
-    // pies
-    ctx.fillStyle = '#1a1d22';
-    ellipse(ctx, cx + step * 6, cy - 6, 5.5, 3.4);
-    ctx.fill();
-    ellipse(ctx, cx - step * 6, cy + 6, 5.5, 3.4);
-    ctx.fill();
-    // mochila
-    ctx.fillStyle = '#4c3b28';
-    roundRect(ctx, cx - 15, cy - 8, 8, 16, 3);
-    ctx.fill();
-    ctx.fillStyle = '#5f4a33';
-    ctx.fillRect(cx - 14, cy - 6, 3, 12);
-    // cuerpo (chaqueta del color del jugador)
-    const g = ctx.createRadialGradient(cx - 3, cy - 4, 2, cx, cy, 14);
-    g.addColorStop(0, shade(color, 0.25));
-    g.addColorStop(1, shade(color, -0.35));
+    // Zapatos, brazos y mochila conservan la dirección de movimiento original.
+    ctx.fillStyle = '#171a20';
+    ellipse(ctx, cx - 9 + step * 6, cy - 7, 7, 4); ctx.fill();
+    ellipse(ctx, cx - 9 - step * 6, cy + 7, 7, 4); ctx.fill();
+    ctx.fillStyle = '#50473b';
+    roundRect(ctx, cx - 17, cy - 8, 9, 16, 3); ctx.fill();
+    const g = ctx.createRadialGradient(cx, cy - 4, 2, cx, cy, 17);
+    g.addColorStop(0, shade(a.jacket, 0.22));
+    g.addColorStop(1, shade(a.jacket, -0.30));
     ctx.fillStyle = g;
-    ellipse(ctx, cx, cy, 9.5 + breath, 12.5 + breath);
-    ctx.fill();
-    ctx.strokeStyle = shade(color, -0.6);
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    // brazos
-    ctx.fillStyle = shade(color, -0.15);
-    circle(ctx, cx + 5 + step * 3, cy - 11, 3.6);
-    ctx.fill();
-    circle(ctx, cx + 5 - step * 3, cy + 11, 3.6);
-    ctx.fill();
-    // linterna
-    ctx.fillStyle = '#333';
-    ctx.fillRect(cx + 7 - step * 3, cy + 9, 7, 4);
-    ctx.fillStyle = '#fff2b8';
-    ctx.fillRect(cx + 13 - step * 3, cy + 9, 2, 4);
-    // cabeza
-    ctx.fillStyle = SKIN[idx % SKIN.length];
-    circle(ctx, cx + 2, cy, 6.8);
-    ctx.fill();
-    // pelo / capucha (parte trasera de la cabeza)
-    ctx.fillStyle = HAIR[idx % HAIR.length];
-    ctx.beginPath();
-    ctx.arc(cx + 2, cy, 7, Math.PI * 0.55, Math.PI * 1.45);
-    ctx.closePath();
-    ctx.fill();
+    ellipse(ctx, cx - 2, cy, 12 + breath, 14 + breath); ctx.fill();
+    ctx.lineWidth = 1.3; ctx.strokeStyle = '#171b20'; ctx.stroke();
+    // Detalles de vestuario de cada personaje.
+    ctx.fillStyle = '#f5f0e8';
+    if (a.style === 'tie' || a.style === 'glasses') {
+      ctx.beginPath(); ctx.moveTo(cx + 7, cy - 6); ctx.lineTo(cx - 8, cy); ctx.lineTo(cx + 7, cy + 6); ctx.closePath(); ctx.fill();
+      if (a.style === 'tie' || a.style === 'glasses') { ctx.fillStyle = a.style === 'tie' ? '#a22235' : '#395681'; ellipse(ctx, cx - 2, cy, 6, 2); ctx.fill(); }
+    } else if (a.style === 'football') {
+      ctx.fillStyle = '#2c3d66'; ctx.fillRect(cx - 9, cy - 12, 4, 24);
+      ctx.save(); ctx.translate(cx - 1, cy); ctx.rotate(Math.PI / 2);
+      ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('9', 0, 3); ctx.restore();
+    } else if (a.style === 'stage') {
+      ctx.fillStyle = '#e6bc67';
+      for (let k = -1; k <= 1; k++) { circle(ctx, cx - 5, cy + k * 5, 1.6); ctx.fill(); }
+      ctx.fillRect(cx - 1, cy - 10, 3, 20);
+    } else if (a.style === 'tech') {
+      ctx.fillStyle = '#d5dae0'; ctx.fillRect(cx - 6, cy - 4, 3, 8);
+    } else {
+      ctx.strokeStyle = '#78828d'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(cx - 9, cy); ctx.lineTo(cx + 6, cy); ctx.stroke();
+    }
+    // Color original de la sala como bandas en hombros, para conservar identificación.
+    for (const sign of [-1, 1]) {
+      const armX = cx + 3 + sign * step * 3, armY = cy + sign * 13;
+      ctx.fillStyle = a.jacket; circle(ctx, armX, armY, 4.5); ctx.fill();
+      ctx.fillStyle = color; circle(ctx, armX, armY, 2.5); ctx.fill();
+      ctx.fillStyle = a.skin; circle(ctx, armX + 4, armY, 2.5); ctx.fill();
+    }
+    ctx.fillStyle = '#30363a'; ctx.fillRect(cx + 8 - step * 3, cy + 10, 7, 4);
+    ctx.fillStyle = '#fff2b8'; ctx.fillRect(cx + 14 - step * 3, cy + 10, 2, 4);
+    // Cabeza, pelo, ojos y accesorios: vista cenital estilizada, hacia la derecha.
+    const hx = cx + 6, hy = cy;
+    ctx.fillStyle = a.skin; ellipse(ctx, hx, hy, 8.5, 8); ctx.fill();
+    ctx.fillStyle = a.hair;
+    const hairR = a.style === 'stage' ? 10 : a.style === 'football' ? 7.7 : 8.5;
+    ctx.beginPath(); ctx.arc(hx - 1, hy, hairR, Math.PI * 0.53, Math.PI * 1.47); ctx.closePath(); ctx.fill();
+    if (a.style === 'tech') { ctx.fillStyle = a.hair; ellipse(ctx, hx + 2, hy - 4, 5, 2.4, -0.4); ctx.fill(); }
+    if (a.style === 'streamer') {
+      ctx.strokeStyle = '#15181e'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(hx, hy, 9, Math.PI * 0.55, Math.PI * 1.45); ctx.stroke();
+      ctx.fillStyle = '#252b33'; ellipse(ctx, hx, hy - 8, 3.2, 2.5); ctx.fill(); ellipse(ctx, hx, hy + 8, 3.2, 2.5); ctx.fill();
+      ctx.fillStyle = '#65452f'; ellipse(ctx, hx + 6, hy, 2.1, 4); ctx.fill();
+    }
+    if (a.style === 'tie') { ctx.fillStyle = a.skin; ellipse(ctx, hx + 1, hy, 6, 6); ctx.fill(); }
+    if (a.style === 'glasses' || a.style === 'streamer') { ctx.strokeStyle = '#17171b'; ctx.lineWidth = 1.2; for (const sign of [-1, 1]) { roundRect(ctx, hx + 1, hy + sign * 3 - 2.4, 5, 4.8, 1); ctx.stroke(); } }
+    if (a.style === 'stage') {
+      ctx.fillStyle = '#eac56e'; circle(ctx, hx + 1, hy - 8, 2); ctx.fill(); circle(ctx, hx + 1, hy + 8, 2); ctx.fill();
+      ctx.fillStyle = '#9b285b'; ellipse(ctx, hx + 7, hy, 1.7, 2.5); ctx.fill();
+    }
+    ctx.fillStyle = '#29232a'; circle(ctx, hx + 4, hy - 3, 1); ctx.fill(); circle(ctx, hx + 4, hy + 3, 1); ctx.fill();
     ctx.restore();
   }
 
   function drawMonster(ctx, step, breath, eye) {
-    const cx = 40;
-    const cy = 40;
+    const cx = 40, cy = 40;
     ctx.save();
-    // brazos largos con garras
-    ctx.strokeStyle = '#1c1028';
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 7;
-    const ax1 = cx + 20 + step * 6;
-    const ax2 = cx + 20 - step * 6;
-    ctx.beginPath();
-    ctx.moveTo(cx - 2, cy - 13);
-    ctx.quadraticCurveTo(cx + 10, cy - 22, ax1, cy - 17);
-    ctx.moveTo(cx - 2, cy + 13);
-    ctx.quadraticCurveTo(cx + 10, cy + 22, ax2, cy + 17);
-    ctx.stroke();
-    ctx.strokeStyle = '#d9d2e6';
-    ctx.lineWidth = 1.8;
-    for (const [ax, ay] of [[ax1, cy - 17], [ax2, cy + 17]]) {
-      for (let k = -1; k <= 1; k++) {
-        ctx.beginPath();
-        ctx.moveTo(ax, ay + k * 3);
-        ctx.lineTo(ax + 7, ay + k * 4);
-        ctx.stroke();
-      }
+    // Monstruo de terror con máscara de hockey, ropa oscura y sin sangre.
+    ctx.fillStyle = '#17191b';
+    ellipse(ctx, cx - 11 + step * 7, cy - 10, 11, 6); ctx.fill();
+    ellipse(ctx, cx - 11 - step * 7, cy + 10, 11, 6); ctx.fill();
+    const g = ctx.createRadialGradient(cx - 3, cy - 5, 2, cx, cy, 23);
+    g.addColorStop(0, '#56605b'); g.addColorStop(1, '#242923');
+    ctx.fillStyle = g; ellipse(ctx, cx - 2, cy, 15 + breath, 19 + breath); ctx.fill();
+    ctx.strokeStyle = '#171b19'; ctx.lineWidth = 2; ctx.stroke();
+    for (const sign of [-1, 1]) {
+      const ax = cx + 7 + sign * step * 6, ay = cy + sign * 17;
+      ctx.strokeStyle = '#3e4840'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - 4, cy + sign * 13); ctx.lineTo(ax, ay); ctx.stroke();
+      ctx.fillStyle = '#918c7e'; ellipse(ctx, ax + 4, ay, 4, 4); ctx.fill();
     }
-    // púas de la espalda
-    ctx.fillStyle = '#140a1d';
-    for (let i = -2; i <= 2; i++) {
-      ctx.beginPath();
-      ctx.moveTo(cx - 10, cy + i * 6 - 3);
-      ctx.lineTo(cx - 24 - (2 - Math.abs(i)) * 3, cy + i * 7);
-      ctx.lineTo(cx - 10, cy + i * 6 + 3);
-      ctx.closePath();
-      ctx.fill();
-    }
-    // cuerpo
-    const g = ctx.createRadialGradient(cx - 2, cy - 5, 2, cx, cy, 20);
-    g.addColorStop(0, '#4a2a63');
-    g.addColorStop(1, '#170c22');
-    ctx.fillStyle = g;
-    ctx.shadowColor = 'rgba(255,50,90,0.45)';
-    ctx.shadowBlur = 10;
-    ellipse(ctx, cx, cy, 15 + breath, 18 + breath);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    // cabeza
-    ctx.fillStyle = '#2a173a';
-    ellipse(ctx, cx + 10, cy, 9, 8.5);
-    ctx.fill();
-    // cuernos
-    ctx.fillStyle = '#cfc3b0';
-    ctx.beginPath();
-    ctx.moveTo(cx + 6, cy - 6);
-    ctx.quadraticCurveTo(cx - 2, cy - 16, cx - 6, cy - 12);
-    ctx.lineTo(cx + 4, cy - 3);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(cx + 6, cy + 6);
-    ctx.quadraticCurveTo(cx - 2, cy + 16, cx - 6, cy + 12);
-    ctx.lineTo(cx + 4, cy + 3);
-    ctx.fill();
-    // ojos brillantes
-    ctx.shadowColor = '#ff2a55';
-    ctx.shadowBlur = 8;
-    ctx.fillStyle = eye;
-    ellipse(ctx, cx + 15, cy - 4, 2.6, 1.8, 0.3);
-    ctx.fill();
-    ellipse(ctx, cx + 15, cy + 4, 2.6, 1.8, -0.3);
-    ctx.fill();
+    ctx.fillStyle = '#24231f'; ellipse(ctx, cx + 9, cy, 13, 12); ctx.fill();
+    // Máscara de hockey marfil, perforaciones y detalles rojos decorativos.
+    const mx = cx + 13;
+    ctx.fillStyle = '#e5dec6'; ellipse(ctx, mx, cy, 11, 10.5); ctx.fill();
+    ctx.strokeStyle = '#777260'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#24231f';
+    ellipse(ctx, mx + 2, cy - 4.5, 3.3, 2.4); ctx.fill();
+    ellipse(ctx, mx + 2, cy + 4.5, 3.3, 2.4); ctx.fill();
+    for (const [dx, dy] of [[-5,-5],[-5,0],[-5,5],[6,-4],[6,0],[6,4],[9,0]]) { circle(ctx, mx + dx, cy + dy, 0.8); ctx.fill(); }
+    ctx.strokeStyle = '#a33c36'; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.moveTo(mx - 7, cy - 4); ctx.lineTo(mx - 3, cy); ctx.lineTo(mx - 7, cy + 4); ctx.stroke();
     ctx.restore();
   }
 
+  // Todos los frames, también los de respaldo, comparten la textura 128x128.
+  const drawFallback = (ctx, size, draw) => {
+    ctx.save();
+    ctx.translate(64, 64);
+    ctx.rotate(Math.PI / 2);
+    ctx.scale(128 / size, 128 / size);
+    ctx.translate(-size / 2, -size / 2);
+    draw(ctx);
+    ctx.restore();
+  };
   C.COLORS.forEach((color, idx) => {
     for (let f = 0; f < 4; f++) {
       const step = [0, 1, 0, -1][f];
-      make(`surv${idx}_w${f}`, 64, 64, (ctx) => drawSurvivor(ctx, color, idx, step, 0, false));
+      make(`surv${idx}_w${f}`, 128, 128, (ctx) => drawFallback(ctx, 64, c => drawSurvivor(c, color, idx, step, 0, false)));
     }
-    for (let f = 0; f < 2; f++) make(`surv${idx}_i${f}`, 64, 64, (ctx) => drawSurvivor(ctx, color, idx, 0, f * 0.7, false));
+    for (let f = 0; f < 2; f++) make(`surv${idx}_i${f}`, 128, 128, (ctx) => drawFallback(ctx, 64, c => drawSurvivor(c, color, idx, 0, f * 0.7, false)));
   });
-  for (let f = 0; f < 4; f++) make(`mon_w${f}`, 80, 80, (ctx) => drawMonster(ctx, [0, 1, 0, -1][f], 0, '#ff3d64'));
-  for (let f = 0; f < 2; f++) make(`mon_i${f}`, 80, 80, (ctx) => drawMonster(ctx, 0, f * 0.9, f ? '#ff6a86' : '#ff3d64'));
+  for (let f = 0; f < 4; f++) make(`mon_w${f}`, 128, 128, (ctx) => drawFallback(ctx, 80, c => drawMonster(c, [0, 1, 0, -1][f], 0)));
+  for (let f = 0; f < 2; f++) make(`mon_i${f}`, 128, 128, (ctx) => drawFallback(ctx, 80, c => drawMonster(c, 0, f * 0.9)));
 
   // ======================================================== objetos
   const ITEM_DRAW = {
@@ -1907,8 +1899,18 @@ export function generateTextures(scene) {
     },
   };
   Object.keys(ITEM_DRAW).forEach((type) => {
-    make(`item_${type}`, 40, 40, (ctx) => {
+    make(`item_${type}`, 80, 80, (ctx) => {
       ctx.save();
+      ctx.scale(2, 2);
+      const backing = ctx.createLinearGradient(0, 3, 0, 38);
+      backing.addColorStop(0, '#264354');
+      backing.addColorStop(1, '#07101f');
+      ctx.fillStyle = backing;
+      circle(ctx, 20, 20, 17);
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#d7ffee66';
+      ctx.stroke();
       ctx.shadowColor = 'rgba(0,0,0,0.6)';
       ctx.shadowBlur = 3;
       ITEM_DRAW[type](ctx);
@@ -1943,14 +1945,6 @@ export function generateTextures(scene) {
     ctx.closePath();
     ctx.stroke();
   });
-  // indicador del jugador propio
-  make('me_ring', 64, 64, (ctx) => {
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 5]);
-    circle(ctx, 32, 32, 26);
-    ctx.stroke();
-  });
   make('shield', 80, 80, (ctx) => {
     const g = ctx.createRadialGradient(40, 40, 20, 40, 40, 38);
     g.addColorStop(0, 'rgba(242,196,90,0)');
@@ -1973,6 +1967,19 @@ export function createAnimations(scene) {
   });
   add('mon_walk', [0, 1, 2, 3].map((f) => `mon_w${f}`), 8);
   add('mon_idle', [0, 1].map((f) => `mon_i${f}`), 2);
+  // V8: las cuatro orientaciones utilizan sus propios fotogramas.
+  for (const prefix of [...C.COLORS.map((_, i) => `surv${i}`), 'mon']) {
+    for (const dir of ['down', 'up', 'left', 'right']) {
+      const p = `${prefix}_${dir}`;
+      const walk = [0, 1, 2, 3].map(f => `${p}_w${f}`);
+      const idle = [0, 1].map(f => `${p}_i${f}`);
+      // Si falla la carga, siguen disponibles las animaciones base.
+      if ([...walk, ...idle].every(k => scene.textures.exists(k))) {
+        add(`${p}_walk`, walk, prefix === 'mon' ? 8 : 9);
+        add(`${p}_idle`, idle, 2);
+      }
+    }
+  }
 }
 
 /** Devuelve un dataURL de una textura (para usarla como <img> en el HUD). */

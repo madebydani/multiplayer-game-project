@@ -1,0 +1,312 @@
+# AGENTS.md — Contexto compartido de HUNTED
+
+> Documento común para **todos los agentes** (Claude Code, Codex…) y para los autores, Daniel Chorro y Manel Molinera.
+> Antes de tocar nada, léelo entero. Al terminar una tarea, **actualiza la sección 12 (Registro de trabajo)** y, si cambia algo estructural, las secciones afectadas.
+> Última revisión: 2026-12-13 (Claude Code, análisis inicial de V1 → V11).
+
+---
+
+## 0. Reglas rápidas para agentes
+
+1. **Idioma**: todo en español (código comentado, interfaz, documentación, commits).
+2. **Analiza antes de modificar.** Lee el módulo y sus llamadores; nada de cambios "a ciegas".
+3. **Sin regresiones**: respeta las mecánicas, el equilibrio y las reglas actuales salvo petición explícita.
+4. **Consulta antes de** cambiar la arquitectura, el protocolo de red, la dirección artística o las reglas de juego.
+5. **El bosque es la referencia de calidad artística.** Pueblo e instituto deben alcanzar su nivel, no al revés.
+6. **HUNTED 67 está aislado** de la identidad principal: nada del modo humorístico debe filtrarse al modo normal (y viceversa).
+7. **El servidor es la autoridad.** El cliente solo envía intenciones; nunca decide capturas, roles ni resultados.
+8. **El generador de mapas es determinista** (`shared/mapgen.js`): no uses `Math.random`, `sin`, `cos`, `pow`, `hypot`… dentro de la generación (ver §9.2). El arte del cliente sí puede usarlos.
+9. Ejecuta `npm test` antes y después de cada cambio de lógica; anota el resultado.
+10. **La V1 (`multiplayer-game-project-claude-gracious-edison-cc1myn.zip`) es solo referencia histórica**: no se modifica ni se recuperan sus diseños.
+11. Autoría: el proyecto es de **Daniel Chorro** y **Manel Molinera**. No escribas correos personales en ningún archivo. Commits sin líneas de coautoría de IA salvo que los autores digan lo contrario.
+13. **Git**: nunca hagas commit, push ni push forzado sin que los autores lo pidan. El repositorio es compartido (ver §3.1).
+12. No añadas complejidad innecesaria ni dependencias nuevas sin consultarlo.
+
+---
+
+## 1. Qué es HUNTED
+
+**HUNTED** es un videojuego **multijugador 2D cenital** de **persecución, supervivencia e infección** para navegador (PC y móvil) y escritorio (Electron).
+
+- **Lema**: *"Si te atrapan, cambias de bando."*
+- 2–6 jugadores por sala (los huecos se pueden rellenar con bots).
+- Un jugador empieza como **monstruo** (congelado 4 s al inicio). Cada superviviente atrapado **se transforma en monstruo** y se une a la cacería.
+- **Ganan los monstruos** si no queda ningún superviviente; **ganan los supervivientes** que aguanten hasta el final (3, 5, 7 o 10 min; por defecto 5).
+- La victoria personal se calcula con el **papel inicial** (un superviviente capturado ve DERROTA aunque termine en el bando ganador).
+- Proyecto académico de **2.º de DAM** de **Daniel Chorro** y **Manel Molinera**, desarrollado mediante agentes de IA (Claude Code y Codex). **Entrega: viernes 18 de diciembre de 2026.**
+
+### 1.1 Origen y evolución de la idea
+Nació como un juego *hyper-casual* de clase ("pilla-pilla con infección") y ha evolucionado hacia un juego con **identidad propia de terror folclórico**: bosque nocturno, monstruo con cornamenta y máscara geométrica, menús dinámicos y atmósfera cuidada.
+
+### 1.2 Mecánicas actuales (resumen)
+| Sistema | Superviviente | Monstruo |
+|---|---|---|
+| Velocidad base | 160 px/s | 182 px/s |
+| ESPACIO | Sprint ×1,6 3 s (35 energía, CD 6 s) | Sprint ×1,6 3 s (CD 6 s, sin energía) |
+| Q | Señuelo (doble que corre, CD 40 s) | Rastreo (flechas 700 px, CD 20 s) |
+| R (1 vez) | Destello: congela 3 s a monstruos a < 500 px (la Energía lo recarga) | Manada: 2 clones 10 s, solo monstruo inicial sin capturas, desde mitad de partida |
+| F / G | — | Embestida ×2,6 0,35 s (3 cargas, CD 7 s) / Recarga (devuelve una carga, CD 45 s) |
+| E | Recoger, esconderse, salir | Recoger, registrar escondite, atrancar puerta |
+| 1 / 2 | Usar objeto (inventario de 2) | Usar objeto |
+
+- **Objetos superviviente**: Botas, Energía, Humo (radio 200, frena monstruos al 70 %), Señuelo, Invisibilidad, Teletransporte, Botiquín (solo cofre raro; evita una captura).
+- **Objetos monstruo**: Velocidad, Rastreo, Radar, Cepo.
+- **Refugios** (casas/mansión/ayuntamiento): ocultan 20 s seguidos (Olfato), energía ×3, cofres.
+- **Escondites**: troncos huecos y armarios (bosque), pajares y arcones (pueblo), taquillas (instituto). Máx. 20 s, el monstruo debe registrarlos.
+- **Ventajas de monstruo**: Atrancar puerta, Guarida, Tótem, Sed de sangre, Frenesí, Rastro (huellas).
+- **Campanario**: ralentiza a todos los monstruos 4 s (CD compartido 60 s).
+- **Recargas escaladas** según el número de monstruos (+12 %/monstruo para ellos, −10 % para supervivientes).
+- **Bots** Fácil / Normal / Experto, sin trampas de visibilidad, con navegación BFS por plantas.
+- Todos los valores viven en `shared/constants.js`.
+
+### 1.3 Mapas
+| Mapa | Estado actual (V11) |
+|---|---|
+| **Bosque oscuro** (`forest`) | **Referencia artística.** Ilustración propia (`art/Forest.js`, `art/ForestCast.js`), caminos, casas, mansión de 2 pisos, hogueras, círculo de piedras con tótem, troncos huecos con la cara del personaje asomando (`entities/LogPeek.js`), lluvia. |
+| **Pueblo en ruinas** (`village`) | Calles en cuadrícula, ruinas sin techo, ayuntamiento de 2 pisos, plaza con fuente y braseros. Usa sobre todo los **atlas V10** (`assets/ultra/`) y `textures.js`: **aún no tiene el tratamiento ilustrado del bosque → pendiente de rehacer.** |
+| **Instituto** (`school`) | En modo normal es ahora un **campus exterior** (`planCampus`): plaza central, 6 edificios (aulas ×2, biblioteca, gimnasio, comedor, laboratorio) cuyos **interiores están fuera del mapa visible** y se entra por portales (como la escalera de la mansión). En **modo 67** sigue usando el instituto antiguo de pasillos (`planSchool`). **Pendiente de rehacer/pulir** con el bosque como referencia. |
+
+### 1.4 HUNTED 67 (modo secreto)
+- Se activa **en la sala de espera, solo el anfitrión**: 6 toques en el **ojo izquierdo** del monstruo del cartel y luego 7 en el **derecho** (`Room.tapEye`, evento `room:eye`, `ui/Secret67.js`).
+- Al activarse, `room.settings.mode = '67'` para toda la sala (no se puede volver a normal en esa sala).
+- Cambia: cartel (`art/OddPoster.js`), monstruo "ujier de la luna" (`art/Usher.js`), personajes caricatura (`art/Retro.js` con los PNG V8, `art/Classic.js`), nombres `HUNTED_67_NAMES`, voz `assets/six-seven.wav`, instituto antiguo de pasillos.
+- **Debe permanecer separado** de la identidad principal. Cualquier comprobación de modo usa `mode === '67'` / `scene.secret67`.
+
+---
+
+## 2. Dirección artística (innegociable salvo acuerdo con los autores)
+
+- **Terror folclórico y atmosférico**, perspectiva **cenital 2D estilizada**.
+- **Paleta oscura con contrastes cálidos** (azules/verdes nocturnos + fuego, ámbar, rojo óxido).
+- **Texturas orgánicas**, iluminación ambiental, sombras proyectadas, profundidad por capas.
+- **Símbolo**: el monstruo de **cornamenta y máscara geométrica tallada** (portada `art/Title.js`, sala `art/Lobby.js`).
+- **Menús dinámicos inspirados en Persona 5** (composiciones inclinadas, tinta y rojo, movimiento), con identidad propia: no copiar elementos de Persona.
+- **El bosque actual es el listón**. Pueblo e instituto deben compartir el lenguaje: ilustración por código en capas (tinta + luz), paleta coherente, materiales orgánicos.
+- Prohibido: estética genérica de IA, cambios arbitrarios de estilo, mezclar el humor de 67 con el modo normal.
+- El arte normal se **genera por código** (Canvas 2D). Las imágenes externas (atlas V10, PNG V7/V8) se documentan en `docs/ASSET_LIST.md` con su origen.
+
+---
+
+## 3. Tecnologías
+
+| Parte | Tecnología |
+|---|---|
+| Lenguaje | JavaScript (sin TypeScript, sin paso de compilación) |
+| Cliente juego | **Phaser 3** (WebGL con alternativa Canvas; `?render=canvas` lo fuerza) |
+| Cliente UI | HTML5 + CSS3 + módulos ES (menús, sala, HUD, pantalla final) |
+| Gráficos | Canvas 2D procedural + shader WebGL propio (`SurfaceLight.js`) + atlas PNG V10 |
+| Audio | Web Audio API sintetizado (`Sound.js`, `MenuMusic.js`) + `six-seven.wav` (solo 67) |
+| Servidor | **Node.js ≥ 22.5** (probado con v26) + **Express 4** |
+| Tiempo real | **Socket.IO 4** (WebSocket) |
+| Persistencia | `node:sqlite` (estadísticas) con respaldo JSON |
+| Escritorio | **Electron** (`desktop-main.js`) + electron-builder (NSIS y portable para Windows) |
+| Pruebas | `node:test` + `socket.io-client` |
+
+### Comandos
+```
+npm install          # dependencias (incluye devDependencies: socket.io-client, electron)
+npm start            # servidor en http://localhost:3000 (y en la IP de la red local)
+npm run dev          # servidor con recarga automática
+npm run desktop      # ventana Electron (arranca su propio servidor en el puerto 3000)
+npm run build        # instalador/portable de Windows en dist/
+npm test             # batería de pruebas
+```
+Solo un modo de inicio a la vez (ambos usan el puerto 3000).
+
+### 3.1 Repositorio y versiones de referencia
+- **GitHub**: `https://github.com/madebydani/multiplayer-game-project`, rama `claude/gracious-edison-cc1myn` (única rama remota).
+- En remoto solo están 2 commits (V1, 9-dic-2026). **Todo V2–V11 se hizo en local y aún no está subido.**
+- Carpeta local: rama `v11`, que sigue a `origin/claude/gracious-edison-cc1myn`. La V11 está en un commit local encima de la V1, **aún sin subir**.
+- **Identidad de los commits** (configurada solo en este repositorio): autor `madebydani <335598442+madebydani@users.noreply.github.com>` y línea `Co-authored-by: manelmolimanso-bit <264246164+manelmolimanso-bit@users.noreply.github.com>`. Sin líneas de coautoría de IA.
+- Etiqueta local `v1-referencia` → commit `a91ee8b` (V1 en GitHub). No está subida.
+- **Copia de la V1** para comparar la identidad visual (presentación): `C:\Users\Dreex\Documents\Codex\hunted-v1-referencia\` (idéntica byte a byte al commit `a91ee8b`) y el zip original en `C:\Users\Dreex\Documents\Codex\hunted-v1-original.zip`. **No se modifica.**
+- Capturas de la V1 en `docs/comparativa/v1/` (menú, sala, partida, cómo jugar). Las capturas equivalentes de la V11 irán en `docs/comparativa/v11/`.
+
+---
+
+## 4. Arquitectura
+
+```
+hunted/
+├─ shared/            Código común servidor ↔ cliente (UMD: module.exports / window.HuntedShared)
+│  ├─ constants.js    TODOS los valores de juego, flags de estado y C.getSpeed()
+│  ├─ rng.js          PRNG con semilla (mulberry32)
+│  ├─ collision.js    círculo vs. círculo/rectángulo, rejilla espacial, obstáculos dinámicos
+│  └─ mapgen.js       generador determinista: bosque, pueblo, campus/instituto, decoración
+├─ server/
+│  ├─ server.js / app.js          arranque, Express + Socket.IO (app.js también lo usan tests y Electron)
+│  ├─ network/socketHandlers.js   eventos de red, validación y rate-limit
+│  ├─ rooms/RoomManager.js, Room.js   salas, anfitrión, ajustes, bots, modo 67 (tapEye)
+│  ├─ game/Game.js                bucle autoritativo 30 ticks/s, capturas, visibilidad, snapshots 15/s
+│  ├─ game/PlayerState.js, ItemSystem.js, Abilities.js
+│  ├─ game/BotBrain.js, Nav.js    IA de bots y navegación BFS por plantas
+│  ├─ db/statsStore.js            estadísticas
+│  └─ utils/validation.js, rateLimiter.js
+├─ client/
+│  ├─ index.html, css/ (style.css base, night.css tema, lobby.css sala)
+│  ├─ assets/ (ultra/ atlas V10, skins/v7 y v8 PNG, six-seven.wav, manifest.json)
+│  └─ js/
+│     ├─ main.js, net.js, store.js, settings.js
+│     ├─ scenes/   BootScene (texturas), GameScene (mundo, predicción, eventos), LightScene (oscuridad)
+│     ├─ systems/  Prediction, Interpolation, Input, WorldRenderer, SurfaceLight, Projection,
+│     │            Atmosphere, Weather, Resolution
+│     ├─ entities/ PlayerView, LogPeek
+│     ├─ art/      Title, Lobby (portada/sala), Forest, ForestCast, Cast, School, Structure, Terrain,
+│     │            Materials, NightArt (utilidades), textures (legado), Classic/Retro/Usher/OddPoster (67)
+│     ├─ ui/       Screens, Hud, Secret67
+│     └─ audio/    Sound, MenuMusic
+├─ tests/            bots, sprint, pack, v6, v7, v8, integration (+ helpers)
+├─ docs/             ASSET_LIST, DECISIONS, DEVELOPMENT_LOG, PROJECT_STATUS, PROMPT_EVIDENCE
+├─ desktop-main.js, electron-builder.yml
+└─ data/             (generado) hunted.db — no se versiona
+```
+
+### 4.1 Flujo de red y sincronización
+1. **Mapa por semilla**: `game:started` envía semilla + tipo + modo + checksum. Cliente y servidor ejecutan `mapgen.js`; si el checksum no coincide, el cliente pide `map:full`.
+2. **Predicción + reconciliación** del jugador local (`Prediction.js`) con las mismas colisiones y `C.getSpeed`.
+3. **Interpolación** de los demás ~110 ms en el pasado (`Interpolation.js`).
+4. **Snapshots personalizados** por jugador: invisibilidad, humo, refugio y escondites se aplican **en el servidor** (al monstruo no le llega la posición).
+5. **Anti speed-hack**: presupuesto de inputs por tick (máx. 4). Bucle de paso fijo guiado por tiempo real (corrige el `setInterval` impreciso de Windows).
+6. Pisos superiores e interiores del campus están **fuera del mapa visible** y se llega por "escaleras/portales" que teletransportan: así se reutilizan colisiones, capturas y visibilidad sin capas de altura.
+
+### 4.2 Pipeline de render (cliente)
+`BootScene` carga atlas y genera texturas → `GameScene` construye el mundo con `WorldRenderer` (capas por `DEPTH`) → `Projection` (sombras), `Atmosphere`/`Weather` (halos, niebla, lluvia, fuego), `SurfaceLight` (relieve WebGL) → `LightScene` (máscara de oscuridad a media resolución) → HUD en HTML. `Resolution.js` baja la resolución interna si los FPS caen por debajo de 34.
+
+---
+
+## 5. Evolución V1 → V11
+
+**V1** (zip `multiplayer-game-project-claude-gracious-edison-cc1myn`, `version 1.0.0`, snapshot del 4-dic-2026) ya era un juego **completo a nivel de reglas**: salas, infección, 3 mapas (bosque, pueblo, instituto de pasillos), casas y mansión, escondites, objetos, Destello, Manada, bots, 25 tests. Su punto débil era el **aspecto**: sprites geométricos por código, menús funcionales planos, mapas legibles pero genéricos.
+
+| Versión | Cambios principales |
+|---|---|
+| V1 | Base jugable completa (ver `docs/DEVELOPMENT_LOG.md` hasta 2026-12-04). |
+| V2 | Ajuste de bots. |
+| V3 | Sprint del monstruo limitado (2 usos de 5 s; **revertido después**: hoy es ilimitado con CD 6 s). |
+| V4 | Dificultad **Fácil** para bots. |
+| V5 | **Manada** restringida al monstruo inicial sin capturas, 1 vez, desde mitad de partida. Electron. |
+| V6 | Dificultad general reducida; sprites originales por color de sala; optimizaciones de recorte y HUD. |
+| V7 | Skins caricatura de los bocetos (42 PNG). **Hoy relegadas al modo 67.** |
+| V8 | 168 PNG direccionales (4 orientaciones); bots monstruo menos agresivos, supervivientes con huida BFS. |
+| V9 | Portada inspirada en el monstruo, retratos en la sala, iconos de equipo, resolución dinámica, nuevos escenarios. |
+| V10 | Gran actualización gráfica: 7 atlas ilustrados (`assets/ultra/`), `Materials`/`Terrain`/`Structure`, sombras proyectadas, relieve WebGL, lluvia, humo, chispas, fluorescentes. |
+| **V11** (actual, *inferido del código; los autores deben confirmarlo*) | Bosque **ilustrado por código** como referencia (`Forest.js`); reparto propio por mapa dibujado en Canvas (`Cast.js`, `ForestCast.js`: 18 personajes con oficio) en lugar de los PNG; monstruo de cornamenta y máscara geométrica en portada y sala; menús estilo cómic/Persona (`night.css`, `lobby.css`, `Title.js`, `Lobby.js`) con música propia (`MenuMusic.js`); **instituto convertido en campus** con interiores por portales; cara asomando en troncos huecos (`LogPeek.js`); **HUNTED 67** completo (ojos del cartel, cartel, ujier, voz). |
+
+**Tendencia**: las reglas se estabilizaron pronto (V1–V5); el esfuerzo de V6–V11 ha sido casi todo **artístico y de identidad**, con ajustes de equilibrio de bots.
+
+---
+
+## 6. Fortalezas
+
+- **Arquitectura sólida y defendible**: servidor autoritativo, código compartido, semilla + checksum, predicción/interpolación, snapshots filtrados por jugador.
+- **Mapa determinista** validado con cientos de generaciones.
+- **Profundidad de juego** notable para un proyecto de clase (asimetría de equipos, escondites, refugios, bots con niveles).
+- **Identidad visual propia** en el bosque, la portada y la sala.
+- **Arte por código**: sin problemas de licencias en el modo normal, coherente y versionable.
+- **Accesibilidad**: reducir animaciones, alto contraste, nombres grandes, formas de equipo (● / ▲), táctil.
+- Buena base documental (README extenso, decisiones, diario de desarrollo, evidencia de prompts).
+
+## 7. Debilidades
+
+- **Desigualdad artística entre mapas**: el bosque está muy por encima del pueblo y del instituto.
+- **Documentación desfasada**: README titulado V10 y describe el instituto antiguo; `package.json` 10.0.0; ventana Electron "HUNTED v10.0"; `DEVELOPMENT_LOG.md` se corta el 4-dic (+ notas V4/V5); `PROJECT_STATUS.md` es del 24-nov; `ASSET_LIST.md` habla de V7.
+- **Archivos muy grandes** difíciles de mantener: `mapgen.js` (1.333 líneas), `Game.js` (1.058), `textures.js` (1.992, en gran parte legado), `GameScene.js` (902). Estilo de código muy compacto en los módulos de arte nuevos.
+- **Sin control de versiones local** (la carpeta no es un repositorio git) mientras trabajan dos agentes.
+- Peso de recursos: ~22 MB de atlas + ~4 MB de PNG V7/V8 que el modo normal ya no usa.
+
+---
+
+## 8. Problemas técnicos detectados (2026-12-13)
+
+| # | Problema | Gravedad | Detalle |
+|---|---|---|---|
+| T1 | ~~`npm test` no pasa completo~~ **RESUELTO 13-dic**: `npm install` completo → 65/65 | — | `tests/integration.test.js` falla al cargar: falta `socket.io-client` en `node_modules` (se instalaron dependencias sin las de desarrollo). 38/39 ficheros-test OK. Solución: `npm install` completo. Electron tampoco está instalado, así que `npm run desktop`/`build` fallarían. |
+| T2 | ~~V2–V11 sin confirmar en git~~ **RESUELTO 13-dic**: commit local de V11 (falta subirlo) | — | Ver §3.1. |
+| T3 | `Math.hypot` en `planCampus` y en la generación del campus | Media | Rompe la regla de determinismo de `DECISIONS.md`: `hypot` no está garantizado bit a bit entre motores. Si difiere, el checksum falla y se cae al respaldo `map:full` (funciona, pero más lento). Sustituir por `Math.sqrt(dx*dx+dy*dy)`. |
+| T4 | Versión inconsistente | Media | README V10, `package.json` 10.0.0, título de ventana v10.0, pero el proyecto es V11. |
+| T5 | Recursos huérfanos | Baja | `client/assets/nightfall.png` (2,4 MB) no se referencia en ningún sitio. `skins/v7` y los `mon_*` de `skins/v8` solo los usan los tests (BootScene los filtra). Revisar antes de borrar. |
+| T6 | Tests ligados a recursos legado | Baja | `v6/v7/v8.test.js` exigen los PNG antiguos; si se limpian recursos, actualizar tests. |
+| T7 | Aviso `MODULE_TYPELESS_PACKAGE_JSON` | Baja | Los tests importan `client/js/art/Cast.js` (ESM) desde un paquete CommonJS. Solo es un aviso. |
+| T8 | `room:eye` sin rate-limit | Baja | Solo afecta al anfitrión en la sala; aceptable, pero incoherente con el resto de eventos. |
+| T9 | Atlas PNG pesados | Baja | 7 × ~3 MB (1254²). Se podrían comprimir (pngquant/WebP) sin pérdida visible para acelerar la carga. |
+| T10 | Modo 67 con caricaturas de personas reales | A valorar | Elon Musk, El Xokas, Mbappé, Pedro Sánchez, "Anotop at" (Feijóo), La Falete. Es oculto y humorístico, pero en una entrega/publicación conviene valorar el riesgo de imagen de personas reales. Decisión de los autores. |
+| T11 | Sin reconexión | Conocido | Si se cae la conexión se sale de la sala (documentado en README). |
+
+---
+
+## 9. Convenciones técnicas
+
+### 9.1 Generales
+- Valores de juego **solo** en `shared/constants.js`.
+- Nuevos estados de jugador → flag en `C.F` y tenerlo en cuenta en `C.getSpeed` si afecta a la velocidad (servidor y predicción deben coincidir).
+- Nuevos eventos de red → validar en `socketHandlers.js`, rate-limit, documentar en README §10.
+- Interfaz en HTML/CSS; mundo en Phaser.
+- Las comprobaciones de modo 67 deben ser explícitas y locales (`mode === '67'`, `scene.secret67`).
+
+### 9.2 Determinismo del mapa
+`mapgen.js` debe dar el mismo resultado en cualquier motor: solo `+ - * /`, `Math.sqrt`, `floor`, `round`, `abs`, `min`, `max` y el `rng` con semilla. Nada de `sin/cos/pow/hypot/exp/log` ni `Math.random`. La decoración puramente visual del cliente sí puede usarlos.
+
+### 9.3 Arte
+- Una textura nueva se registra con clave propia; si es temporal de la escena, eliminarla en `shutdown` (patrón `make()` de `School.js`).
+- Respeta `Settings` (reducir animaciones) y el modo Canvas.
+- Nada de arte del modo normal dentro de los módulos de 67 ni al revés.
+
+---
+
+## 10. Prioridades hasta la entrega (18-dic) — propuesta
+
+Orden recomendado (pendiente de validar con los autores):
+
+1. **Base segura**: ✅ dependencias y tests (65/65); ✅ git local enlazado. ✅ commit local de V11; falta subirlo a GitHub.
+2. **Pueblo en ruinas al nivel del bosque**: suelo, ruinas, plaza y personajes con el lenguaje ilustrado de `Forest.js`, conservando la generación y la jugabilidad (validar alcanzabilidad).
+3. **Instituto/campus**: pulir el campus actual (exterior + interiores) al nivel del bosque y revisar su jugabilidad (portales, distancias, escondites, bots). Arreglar T3.
+4. **Pulido multijugador**: partidas reales de 4–6 personas en LAN, revisar equilibrio en los mapas rehechos, errores visibles.
+5. **Coherencia y limpieza**: versión V11 en todas partes, recursos huérfanos, decisión sobre T10.
+6. **Documentación de entrega**: README actualizado, `DEVELOPMENT_LOG` V6–V11, `ASSET_LIST`, `PROJECT_STATUS`, capturas, evidencia de prompts.
+7. **Build de escritorio** final y prueba en un PC limpio.
+
+Regla de tiempo: a partir del **miércoles 16** solo correcciones y documentación (congelar contenido).
+
+---
+
+## 11. Documentación del proyecto
+
+| Archivo | Uso |
+|---|---|
+| `AGENTS.md` | **Este archivo.** Contexto vivo para agentes: estado, decisiones, registro. |
+| `CLAUDE.md` | Puntero a este archivo para Claude Code. |
+| `README.md` | Documentación para usuario/profesor (cómo jugar, arquitectura, red). |
+| `docs/DECISIONS.md` | Decisiones técnicas con alternativas y motivos. |
+| `docs/DEVELOPMENT_LOG.md` | Diario de desarrollo (evidencia académica). |
+| `docs/PROMPT_EVIDENCE.md` | Evidencia de los prompts usados. |
+| `docs/ASSET_LIST.md` | Origen y licencia de cada recurso. |
+| `docs/PROJECT_STATUS.md` | Estado resumido. |
+
+---
+
+## 12. Registro de trabajo compartido
+
+Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
+
+### 2026-12-13 — Claude Code — Dependencias, git y referencia V1
+- **Petición**: instalar dependencias, usar el git existente (GitHub) y guardar la versión temprana para una presentación de comparación visual.
+- **Hecho**: `npm install` completo (añade `socket.io-client` y Electron). Git local creado en la carpeta, enlazado a `origin` y apuntando a `origin/claude/gracious-edison-cc1myn` **sin tocar ningún archivo** (rama local `v11`). Etiqueta local `v1-referencia`. Copia de la V1 en `hunted-v1-referencia/` (verificada igual al commit `a91ee8b`), zip original guardado y capturas V1 en `docs/comparativa/v1/`.
+- **Commit local** (sin push) de toda la V2–V11 encima de la V1, autor `madebydani` y coautor `manelmolimanso-bit` (correos anónimos de GitHub).
+- **Pruebas**: `npm test` → 65/65 OK.
+- **Pendiente**: identidad de git para los commits, cómo subir V2–V11 y capturas V11 para la comparativa.
+
+### 2026-12-13 — Claude Code — Análisis inicial V1 → V11 y documentación compartida
+- **Petición**: analizar V1 y V11, explicar el proyecto y preparar `AGENTS.md` y `CLAUDE.md`. Sin tocar el código del juego.
+- **Hecho**: análisis completo; creados `AGENTS.md` (este archivo) y `CLAUDE.md`. No se ha modificado código.
+- **Pruebas**: `npm test` → 38 tests OK; `integration.test.js` no arranca por falta de `socket.io-client` (T1).
+- **Pendiente**: confirmar con Dreex el contenido exacto de V11 (§5), decidir prioridades (§10) y T10.
+
+---
+
+## 13. Decisiones abiertas (preguntar a los autores)
+
+- ¿Confirmar la lista de cambios de V11 y qué hizo Codex en V9–V11?
+- ¿Con qué identidad de git se hacen los commits y cómo se sube V11 (commit nuevo sobre V1 o historial reescrito)? Manel también trabaja en el repositorio.
+- ¿El campus es el instituto definitivo o se replantea?
+- ¿Se mantienen las caricaturas de personas reales en HUNTED 67 para la entrega?
+- ¿Se pueden eliminar recursos legado (V7/V8 PNG, `nightfall.png`) y sus tests?

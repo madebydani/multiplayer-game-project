@@ -1,3 +1,4 @@
+import { enterLog, leaveLog, updateLog } from '../entities/LogPeek.js';
 /**
  * GameScene: el mundo del juego.
  *
@@ -34,6 +35,7 @@ export class GameScene extends Phaser.Scene {
   init(data) {
     this.mode = data.mode || 'attract';
     this.startData = data.start || null;
+    this.secret67 = this.startData?.mode === '67';
     this.fullMapData = data.fullMap || null;
   }
 
@@ -41,6 +43,7 @@ export class GameScene extends Phaser.Scene {
     this.unsubs = [];
     this.map = null;
     this.ended = false;
+    this.trapMarks = [];
     this.events.once('shutdown', () => this.cleanup());
     const onResize = () => this.applyZoom();
     this.scale.on('resize', onResize);
@@ -59,10 +62,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   applyZoom() {
-    const w = this.scale.width;
-    const h = this.scale.height;
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    const ratio = this.scale.width / w;
     const z = Math.max(0.55, Math.min(1.5, Math.max(w / 1150, h / 720)));
-    this.cameras.main.setZoom(this.mode === 'attract' ? z * 0.85 : z);
+    this.cameras.main.setZoom(ratio * (this.mode === 'attract' ? z * 0.85 : z));
   }
 
   // =================================================================== menú
@@ -97,6 +101,7 @@ export class GameScene extends Phaser.Scene {
     const mon = this.myRole === 'monster';
     // el pueblo es una noche más cerrada, con tono azul de luna
     if (this.map.theme === 'village') return { x: this.meView.x, y: this.meView.y, r: mon ? 330 : 350, darkness: mon ? 0.86 : 0.88, tint: 0x02040c };
+    if (this.map.campus) return { x: this.meView.x, y:this.meView.y, r:mon ? 330 : 360, darkness:mon ? .84 : .86 };
     if (this.map.theme === 'school') return { x: this.meView.x, y: this.meView.y, r: mon ? 300 : 320, darkness: mon ? 0.88 : 0.9, tint: 0x020306 };
     return { x: this.meView.x, y: this.meView.y, r: mon ? 330 : 360, darkness: mon ? 0.84 : 0.86 };
   }
@@ -104,7 +109,7 @@ export class GameScene extends Phaser.Scene {
   // ================================================================= partida
   createPlay() {
     const st = this.startData;
-    let map = MapGen.generateMap(st.seed, st.playerCount, { decor: true, type: st.mapType });
+    let map = MapGen.generateMap(st.seed, st.playerCount, { decor: true, type: st.mapType, mode:st.mode });
     if (map.checksum !== st.checksum) {
       if (this.fullMapData) {
         map = MapGen.deserialize(this.fullMapData, true);
@@ -119,7 +124,22 @@ export class GameScene extends Phaser.Scene {
     }
     this.map = map;
     this.world = buildWorld(this, map);
+    this.pathTiles = new Set(map.pathCells);
+    this.actorTheme = this.secret67 ? '67' : map.theme;
     this.meId = st.you;
+    // Compatibilidad con salas abiertas antes de que el servidor enviara
+    // monsterName. Solo se elimina el sufijo exacto del personaje asignado.
+    if (this.secret67 && st.players.some(p => !p.monsterName)) {
+      const bots = new Set(store.room?.players.filter(p => p.isBot).map(p => p.id));
+      for (const p of st.players) {
+        if (p.monsterName || bots.has(p.id)) continue;
+        const suffix = ' (' + C.HUNTED_67_NAMES[C.COLORS.indexOf(p.color)] + ')';
+        p.monsterName = p.name.endsWith(suffix) ? p.name.slice(0,-suffix.length) : p.name;
+      }
+      const taken = new Set(st.players.map(p => p.monsterName?.toLowerCase()));
+      const names = C.BOT_NAMES.map(name => 'Bot ' + name).filter(n => !taken.has(n.toLowerCase()));
+      for (const p of st.players) if (!p.monsterName && bots.has(p.id)) p.monsterName = names.shift();
+    }
     this.roster = new Map(st.players.map((p) => [p.id, p]));
     this.views = new Map();
     this.decoyMeta = new Map();
@@ -144,7 +164,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     st.players.forEach((p) => {
-      const v = new PlayerView(this, { id: p.id, name: p.name, color: p.color, role: p.role, isMe: p.id === this.meId });
+      const v = new PlayerView(this, { id: p.id, name: p.name, monsterName: p.monsterName, color: p.color, role: p.role, isMe: p.id === this.meId });
       v.setPosition(p.x, p.y);
       this.views.set(p.id, v);
     });
@@ -176,7 +196,6 @@ export class GameScene extends Phaser.Scene {
     if (me.role === 'monster') hud.showBanner(`ERES EL MONSTRUO<small>Despiertas en ${secs} segundos. Atrapa a todos.</small>`, 'mon', st.startFreezeMs);
     else hud.showBanner(`¡CORRE Y ESCÓNDETE!<small>El monstruo despierta en ${secs} segundos</small>`, 'surv', st.startFreezeMs);
     Sound.start();
-    Sound.startAmbient();
 
     this.registerNet();
     Input.setEnabled(true);
@@ -187,7 +206,7 @@ export class GameScene extends Phaser.Scene {
   setCameraArea(upstairs) {
     const cam = this.cameras.main;
     // planta de arriba en la que está el jugador (mansión, Ayuntamiento o primera planta del instituto)
-    const up = upstairs && this.map.houses.find((h) => (h.kind === 'upper' || h.kind === 'floor') && this.meView.y >= h.y && this.meView.y <= h.y + h.h);
+    const up = upstairs && this.map.houses.find((h) => (h.kind === 'upper' || h.kind === 'floor') && this.meView.x>=h.x && this.meView.x<=h.x+h.w && this.meView.y >= h.y && this.meView.y <= h.y + h.h);
     if (up) cam.setBounds(up.x - 260, up.y - 200, up.w + 520, up.h + 400);
     else cam.setBounds(-120, -120, this.map.width + 240, this.map.height + 240);
   }
@@ -195,7 +214,11 @@ export class GameScene extends Phaser.Scene {
   /** Posición "en el bosque" (el piso de arriba se proyecta sobre la mansión). */
   toForest(x, y) {
     if (y <= this.map.height) return { x, y };
-    const up = this.map.houses.find((h) => (h.kind === 'upper' || h.kind === 'floor') && y >= h.y && y <= h.y + h.h);
+    const up = this.map.houses.find((h) => (h.kind === 'upper' || h.kind === 'floor') && x>=h.x && x<=h.x+h.w && y >= h.y && y <= h.y + h.h);
+    if(up?.campusRoom){
+      const facade=this.map.houses[up.ground];
+      return {x:facade.x+(x-up.x)*facade.w/up.w,y:facade.y+(y-up.y)*facade.h/up.h};
+    }
     return up ? { x, y: y - up.offsetY } : { x, y };
   }
 
@@ -203,6 +226,7 @@ export class GameScene extends Phaser.Scene {
   async onAction(action, data) {
     if (this.ended) return;
     let res;
+    if (action === 'ability' && data === 5 && this.myRole !== 'monster') return;
     if (action === 'ability') res = await Net.request('action:ability', { slot: data });
     else if (action === 'pickup') res = await Net.request('action:pickup', {});
     else if (action === 'item') res = await Net.request('action:useItem', { slot: data });
@@ -224,6 +248,10 @@ export class GameScene extends Phaser.Scene {
       else if (res.ability === 'rally') Sound.whistle();
       else if (res.ability === 'howl') Sound.howl();
       else if (res.ability === 'dash') Sound.sprint();
+      else if (res.ability === 'recharge') {
+        Sound.saved();
+        store.screens.toast('+1 embestida');
+      }
     } else if (res.error && res.error !== 'Espera un momento') {
       store.screens.toast(res.error, 'err');
     }
@@ -242,6 +270,10 @@ export class GameScene extends Phaser.Scene {
     this.cloneMeta = new Map();
     this.hiddenKinds = new Map(); // id -> tipo de escondite (para dibujar al jugador dentro del pajar)
     on('game:hidden', (d) => {
+      const view = this.views.get(d.id);
+      if (view && d.on && d.kind === 'hollowlog' && this.myRole === 'survivor' && this.map.theme === 'forest') {
+        enterLog(this, view, this.map.hides[d.hide]);
+      } else if (view) leaveLog(view);
       if (d.on) this.hiddenKinds.set(d.id, d.kind);
       else this.hiddenKinds.delete(d.id);
     });
@@ -309,7 +341,13 @@ export class GameScene extends Phaser.Scene {
       if (this.meView) Sound.pop(...distPan(d.x, d.y));
       const victim = this.roster.get(d.victimId);
       if (d.victimId === this.meId) store.hud.showBanner('¡CEPO!<small>Inmóvil 2 s</small>', 'mon', 2000);
-      else store.hud.feed(`${victim ? victim.name : '?'} ha caído en un cepo`);
+      else if (d.hit && this.myRole === 'monster') {
+        const { x, y, ms } = d.hit;
+        const name = victim?.name || 'Un superviviente';
+        const point = this.toForest(x, y);
+        this.trapMarks.push({ ...point, worldX:x, worldY:y, until:this.time.now+ms });
+        store.screens.toast(name + ' ha caído en tu cepo' + (point.y !== y ? (this.map.campus ? ' · Interior' : ' · Planta superior') : ''), 'trap', ms);
+      } else store.hud.feed((victim?.name || 'Alguien') + ' ha caído en un cepo');
     });
     on('game:frenzy', () => {
       if (this.myRole === 'monster') store.hud.showBanner('¡FRENESÍ!<small>Los monstruos van más rápido</small>', 'mon', 2200);
@@ -397,6 +435,11 @@ export class GameScene extends Phaser.Scene {
       // transición al cambiar de piso
       if (!Settings.get('reducedMotion')) this.cameras.main.fadeIn(350, 0, 0, 0);
       Sound.click();
+      if(d.room !== undefined) {
+        const labels={library:'Biblioteca',gym:'Gimnasio',canteen:'Comedor',lab:'Laboratorio',classroom:'Aulas'};
+        store.hud.feed(d.dir==='in' ? 'Entras en '+labels[this.map.houses[d.room].type] : 'Sales al recinto');
+        return;
+      }
       store.hud.feed(d.dir === 'up' ? 'Subes al piso de arriba de la mansión' : 'Bajas a la planta baja');
     });
   }
@@ -404,6 +447,17 @@ export class GameScene extends Phaser.Scene {
   onState(s) {
     if (!this.map || this.ended) return;
     this.lastState = s;
+    // Al cambiar de equipo, descartar también las posiciones previas de los ocultos.
+    if (s.me.r === 1) {
+      for (const [id, view] of this.views) {
+        leaveLog(view);
+        if (id !== this.meId && !s.p.some(p => p.i === id)) {
+          this.interp.remove(id);
+          view.setVisible(false);
+        }
+      }
+      this.hiddenKinds.clear();
+    }
     const now = performance.now();
     for (const e of s.p) {
       if (e.i === this.meId) continue;
@@ -453,7 +507,7 @@ export class GameScene extends Phaser.Scene {
   createCloneView(id) {
     const meta = this.cloneMeta.get(id);
     const owner = meta ? this.roster.get(meta.owner) : null;
-    const v = new PlayerView(this, { id, name: `${meta ? meta.name : '?'} (clon)`, color: owner ? owner.color : C.COLORS[0], role: 'monster' });
+    const v = new PlayerView(this, { id, name: `${owner?.monsterName ?? meta?.name ?? '?'} (clon)`, color: owner ? owner.color : C.COLORS[0], role: 'monster' });
     if (meta) v.setPosition(meta.x, meta.y);
     this.decoyViews.set(id, v);
   }
@@ -506,7 +560,7 @@ export class GameScene extends Phaser.Scene {
     if (this.items.has(it.id)) return;
     const team = C.ITEMS[it.type].team;
     const base = this.add.image(it.x, it.y, team === 'monster' ? 'item_base_mon' : 'item_base_surv').setDepth(DEPTH.ITEM).setBlendMode(Phaser.BlendModes.ADD);
-    const icon = this.add.image(it.x, it.y, `item_${it.type}`).setDepth(DEPTH.ITEM + 0.1);
+    const icon = this.add.image(it.x, it.y, `item_${it.type}`).setDisplaySize(40, 40).setDepth(DEPTH.ITEM + 0.1);
     const entry = { data: it, team, base, icon, tweens: [] };
     if (!Settings.get('reducedMotion')) {
       entry.tweens.push(this.tweens.add({ targets: icon, y: it.y - 5, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
@@ -625,6 +679,27 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ================================================================= update
+  playStep(view, flags) {
+    if (!view.stepped || this.ended || document.hidden) return;
+    const dx = view.x - this.meView.x;
+    const dist = Math.hypot(dx, view.y - this.meView.y);
+    if (dist >= 280 || (flags & (C.F.HIDDEN | C.F.TRANSFORMING))) return;
+    if (!view.isMe && ((flags & C.F.INVIS) || !view.visibleNow)) return;
+    const { x, y } = view;
+    const map = this.map;
+    let surface;
+    if (map.theme === 'school') {
+      surface = 'tile';
+    } else {
+      const room = map.houses.find(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h);
+      const cell = Math.floor(y / map.tile) * map.cols + Math.floor(x / map.tile);
+      if (room) surface = room.kind === 'ruin' ? 'rubble' : 'wood';
+      else if (map.theme === 'village') surface = this.pathTiles.has(cell) ? 'stone' : 'dirt';
+      else surface = this.pathTiles.has(cell) ? 'dirt' : 'grass';
+    }
+    Sound.footstep(surface, view.role === 'monster', dist, dx / 280);
+  }
+
   update(time, delta) {
     // recorte: solo se dibuja lo que está cerca de la cámara (cada 100 ms)
     if (this.world && this.world.cull && time > (this.nextCull || 0)) {
@@ -647,7 +722,8 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.centerOn(rp.x, rp.y);
     }
     if (this.prediction.moving) this.meView.setAngle(this.prediction.angle);
-    this.meView.setMoving(this.prediction.moving);
+    this.meView.animate(this.prediction.moving, delta);
+    this.playStep(this.meView, this.meView.flags);
     if (this.meView.flags & C.F.TRANSFORMING) this.meView.setFlags(this.meView.flags, this.myRole);
 
     // ---- otros jugadores y señuelos (interpolación)
@@ -661,12 +737,19 @@ export class GameScene extends Phaser.Scene {
       view.setVisible(true);
       view.setRole(s.r === 1 ? 'monster' : 'survivor');
       view.setPosition(s.x, s.y);
-      view.setAngle(s.a);
-      view.setMoving(!!s.m);
+      if (s.m) view.setAngle(s.a);
+      view.animate(!!s.m, delta);
       view.setFlags(s.f, this.myRole);
+      this.playStep(view, s.f);
     };
     for (const [id, view] of this.views) if (id !== this.meId) updateRemote(id, view);
     for (const [id, view] of this.decoyViews) updateRemote(id, view);
+    for (const v of this.views.values()) {
+      if (!v.peek) continue;
+      if (this.myRole !== 'survivor' || !v.visibleNow || v.role !== 'survivor') leaveLog(v);
+      else updateLog(v, time, reduced);
+    }
+    separateLabels(this.views, this.decoyViews);
 
     // ---- polvo al esprintar
     if (!reduced && time > (this.nextDust || 0)) {
@@ -687,10 +770,10 @@ export class GameScene extends Phaser.Scene {
       if (inHay) {
         if (!v.hayCover) v.hayCover = this.add.image(0, 0, 'hay_cover').setDepth(DEPTH.PLAYER + 0.5);
         v.hayCover.setVisible(true).setPosition(v.x, v.y);
-        v.body.setAlpha(0.95).setScale(0.62);
+        v.body.setAlpha(0.95).setScale(v.normalScale * (0.62 / 0.85));
       } else if (v.hayCover && v.hayCover.visible) {
         v.hayCover.setVisible(false);
-        v.body.setScale(v.role === 'monster' ? 0.95 : 0.85);
+        v.body.setScale(v.normalScale);
       }
     }
 
@@ -698,17 +781,17 @@ export class GameScene extends Phaser.Scene {
     this.updateFoliage(rp.x, rp.y);
 
     // ---- objeto cercano (pista "E para recoger")
-    let near = null;
-    let best = C.PICKUP_RANGE * C.PICKUP_RANGE;
-    for (const e of this.items.values()) {
-      if (e.team !== this.myRole) continue;
-      const d2 = (e.data.x - rp.x) ** 2 + (e.data.y - rp.y) ** 2;
-      if (d2 < best) {
-        best = d2;
-        near = e.data;
-      }
-    }
     if (time - this.lastHud > 100) {
+      let near = null;
+      let best = C.PICKUP_RANGE * C.PICKUP_RANGE;
+      for (const e of this.items.values()) {
+        if (e.team !== this.myRole) continue;
+        const d2 = (e.data.x - rp.x) ** 2 + (e.data.y - rp.y) ** 2;
+        if (d2 < best) {
+          best = d2;
+          near = e.data;
+        }
+      }
       // Escondites: dentro → salir; cerca → esconderse (superviviente) o registrar (monstruo)
       const hiddenNow = this.lastState && this.lastState.me.f & C.F.HIDDEN;
       if (hiddenNow) near = { hideAction: 'exit' };
@@ -733,13 +816,11 @@ export class GameScene extends Phaser.Scene {
     }
     if (time - this.lastMini > 200) {
       const allies = [];
-      for (const [id, v] of this.views) {
+      if (this.myRole === 'monster') for (const [id, v] of this.views) {
         if (id !== this.meId && v.visibleNow && v.role === this.myRole) allies.push({ ...this.toForest(v.x, v.y), color: v.color, role: v.role });
       }
-      // Vigía (piso de arriba de la mansión): todos los monstruos en el minimapa
-      const watch = this.lastState && this.lastState.me.watch;
-      if (watch) for (const [wx, wy] of watch) allies.push({ ...this.toForest(wx, wy), color: '#ff5a72', role: 'monster' });
-      store.hud.drawMinimap(this.toForest(rp.x, rp.y), allies);
+      this.trapMarks = this.trapMarks.filter(mark => mark.until > time);
+      store.hud.drawMinimap(this.toForest(rp.x, rp.y), allies, this.trapMarks);
       this.lastMini = time;
     }
 
@@ -772,7 +853,7 @@ export class GameScene extends Phaser.Scene {
     const inHouse = MapGen.houseAt(this.map, x, y);
     this.world.roofs.forEach((r, i) => {
       if (!r) return; // el piso superior no tiene tejado
-      const target = i === inHouse ? 0.12 : 1;
+      const target = i === inHouse ? (this.map.campus ? 0 : .12) : 1;
       if (r.alpha !== target) r.setAlpha(Phaser.Math.Linear(r.alpha, target, 0.25));
       if (Math.abs(r.alpha - target) < 0.02) r.setAlpha(target);
     });
@@ -794,5 +875,28 @@ export class GameScene extends Phaser.Scene {
     for (const b of this.fadedBushes) if (!nb.has(b)) b.setAlpha(1);
     for (const b of nb) b.setAlpha(0.45);
     this.fadedBushes = nb;
+  }
+}
+
+/** Evita que dos nombres visibles se dibujen uno encima del otro. */
+function separateLabels(views, decoys) {
+  const names = [];
+  for (const group of [views, decoys]) {
+    for (const view of group.values()) {
+      if (!view.visibleNow || !view.label.visible) continue;
+      const label = view.label;
+      // setPosition ya ha fijado la altura normal de cada etiqueta.
+      let y = label.y;
+      for (let n = 0; n < names.length; n++) {
+        const other = names[n];
+        if (Math.abs(label.x - other.x) > (label.displayWidth + other.displayWidth) / 2 + 3) continue;
+        if (y > other.y - other.displayHeight - 1 && y - label.displayHeight < other.y + 1) {
+          y = other.y - other.displayHeight - 2;
+          n = -1;
+        }
+      }
+      label.y = y;
+      names.push(label);
+    }
   }
 }

@@ -1,12 +1,14 @@
 {
   "name": "hunted",
-  "version": "1.0.0",
-  "description": "HUNTED - videojuego multijugador online de persecución e infección (Phaser 3 + Socket.IO)",
-  "main": "server/server.js",
+  "version": "10.0.0",
+  "description": "HUNTED - videojuego multijugador online de persecuci\u00f3n e infecci\u00f3n (Phaser 3 + Socket.IO)",
+  "main": "desktop-main.js",
   "scripts": {
     "start": "node server/server.js",
     "dev": "node --watch server/server.js",
-    "test": "node --test --test-concurrency=1 tests/"
+    "test": "node --test --test-concurrency=1 tests/bots.test.js tests/sprint.test.js tests/pack.test.js tests/v6.test.js tests/v7.test.js tests/v8.test.js tests/integration.test.js",
+    "desktop": "node node_modules/electron/cli.js .",
+    "build": "electron-builder --win"
   },
   "engines": {
     "node": ">=22.5"
@@ -19,6 +21,9 @@
     "socket.io": "^4.8.1"
   },
   "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "socket.io-client": "^4.8.1"
-  }
+  },
+  "author": "HUNTED Team"
 }

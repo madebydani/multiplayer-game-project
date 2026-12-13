@@ -67,14 +67,15 @@
     ABILITIES: {
       survivor: {
         1: { id: 'sprint', name: 'Sprint', cooldown: 6000, duration: 3000, mult: 1.6, energyCost: 35 },
-        2: { id: 'lure', name: 'Señuelo', cooldown: 18000, duration: 7000 }, // habilidad de distracción
+        2: { id: 'lure', name: 'Señuelo', cooldown: 40000, duration: 7000 }, // habilidad de distracción
         3: { id: 'flash', name: 'Destello', once: true, stunMs: 3000, range: 500 }, // congela 3 s a los monstruos cercanos (la Energía lo recarga)
       },
       monster: {
-        1: { id: 'sprint', name: 'Sprint', cooldown: 7000, duration: 3000, mult: 1.5 },
+        1: { id: 'sprint', name: 'Sprint', cooldown: 6000, duration: 3000, mult: 1.6 },
         2: { id: 'track', name: 'Rastreo', cooldown: 20000, duration: 5000, range: 700 },
         3: { id: 'pack', name: 'Manada', once: true, unlockAt: 0.5, clones: 2, duration: 10000 }, // a mitad de partida: 2 clones 10 s
-        4: { id: 'dash', name: 'Embestida', cooldown: 7000, duration: 350, mult: 2.6 }, // acelerón corto contra el toreo
+        4: { id: 'dash', name: 'Embestida', cooldown: 7000, duration: 350, mult: 2.6, maxUses: 3 }, // acelerón corto contra el toreo
+        5: { id: 'recharge', name: 'Recarga', cooldown: 45000 },
       },
     },
 
@@ -92,7 +93,7 @@
       speed: { team: 'monster', name: 'Velocidad', desc: 'Más velocidad durante unos segundos', duration: 6000, mult: 1.35 },
       tracker: { team: 'monster', name: 'Rastreo', desc: 'Flechas hacia supervivientes cercanos', duration: 8000, range: 1100 },
       radar: { team: 'monster', name: 'Radar', desc: 'Revela por un instante dónde están todos', duration: 3500 },
-      trap: { team: 'monster', name: 'Cepo', desc: 'Trampa invisible: inmoviliza 2 s al que la pise', stunMs: 2000, lifeMs: 60000, radius: 24 },
+      trap: { team: 'monster', name: 'Cepo', desc: 'Trampa invisible: inmoviliza 2 s y marca el impacto 5 s', stunMs: 2000, alertMs: 5000, lifeMs: 60000, radius: 24 },
       teleport: { team: 'survivor', name: 'Teletransporte', desc: 'Te lleva a un punto aleatorio del mapa' },
       medkit: { team: 'survivor', name: 'Botiquín', desc: 'Te salva de una captura (se activa solo)', protectMs: 2500, stunMs: 1500 },
     },
@@ -135,12 +136,14 @@
     COOLDOWN_SCALE: { MONSTER_PER: 0.12, MONSTER_MAX: 1.6, SURVIVOR_PER: 0.1, SURVIVOR_MIN: 0.55 },
 
     // --- Bots ---
+    HUNTED_67_NAMES: ['Elon Musk', 'elXokas', 'Mbappé', 'Pedro Sánchez', 'Anotop at', 'Falete'],
     BOT_NAMES: ['Lince', 'Búho', 'Zorro', 'Tejón', 'Cuervo', 'Lobo', 'Ciervo', 'Halcón'],
     BOT_LEVELS: {
       // thinkMs: cada cuánto decide; sight: hasta dónde "ve"; fear: a qué distancia huye
       // jitter: imprecisión al moverse; skill: probabilidad de usar bien habilidades y objetos
-      normal: { name: 'Normal', thinkMs: 420, sight: 680, fear: 380, jitter: 0.3, skill: 0.55, hesitate: 0.08 },
-      expert: { name: 'Experto', thinkMs: 220, sight: 850, fear: 520, jitter: 0.08, skill: 0.9, hesitate: 0 },
+      easy: { name: 'Fácil', thinkMs: 1250, sight: 240, fear: 190, jitter: 0.88, skill: 0.08, hesitate: 0.40, memoryMs: 1400, survivor: { thinkMs: 330, fear: 520, skill: 0.85, jitter: 0.08 } },
+      normal: { name: 'Normal', thinkMs: 800, sight: 420, fear: 290, jitter: 0.55, skill: 0.25, hesitate: 0.23, memoryMs: 2700, survivor: { thinkMs: 280, fear: 560, skill: 0.92, jitter: 0.06 } },
+      expert: { name: 'Experto', thinkMs: 450, sight: 565, fear: 390, jitter: 0.30, skill: 0.52, hesitate: 0.12, memoryMs: 3700, survivor: { thinkMs: 230, fear: 600, skill: 0.98, jitter: 0.04 } },
     },
 
     // --- Escondites (armarios, troncos huecos, pajares, arcones) ---

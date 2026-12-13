@@ -1,0 +1,275 @@
+import { SKINS, costume, classicHead } from './Classic.js';
+// El mismo dibujo sirve para retratos, señuelos y jugadores de ambos equipos.
+export const cast = {
+  forest: [
+    ['Vega · guía', 'brim'], ['Bruno · rescate', 'helmet'], ['Yara · guarda', 'cap'],
+    ['Lúa · escalada', 'bun'], ['Gael · rastreo', 'beanie'], ['Sol · refugio', 'hood']
+  ],
+  village: [
+    ['Ciro · herrero', 'goggles'], ['Alda · panadera', 'scarf'], ['Olmo · pastor', 'brim'],
+    ['Rosa · boticaria', 'hood'], ['Teo · cartero', 'cap'], ['Inés · farera', 'beanie']
+  ],
+  school: [
+    ['Leo · equipo azul', 'cap'], ['Nora · laboratorio', 'goggles'], ['Dani · radio', 'phones'],
+    ['Maia · atletismo', 'ponytail'], ['Álex · teatro', 'beret'], ['Iris · dibujo', 'pencil']
+  ]
+};
+
+const ink = '#10141f';
+const cream = '#fff1c5';
+const skin = ['#d98d63','#ffcb92','#a56146','#f7a476','#c5835c','#8e5039'];
+const hair = ['#242237','#8a3624','#171827','#482537','#ead7ab','#241722'];
+const coats = ['#28628b','#b24b20','#336445','#a3314f','#5b417a','#b37e20'];
+
+export function paintActor(ctx, theme, index, monster, angle, phase, stride, headOnly = false) {
+  const accent = window.HuntedShared.C.COLORS[index];
+  const hat = theme === '67' ? SKINS[index].style : cast[theme][index][1];
+  const forward = Math.cos(angle), south = Math.sin(angle);
+  const swing = Math.sin(phase) * stride;
+  const sway = Math.sin(phase - .45) * stride;
+  const bob = Math.cos(phase * 2) * stride * 1.7 + Math.sin(phase) * (1 - stride) * 1.3;
+  const classic = !monster && theme === '67' ? SKINS[index] : null;
+  const coat = monster ? '#322537' : classic?.jacket ?? coats[index];
+  const trim = monster ? '#e54c39' : accent;
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.save();
+  ctx.translate(64, 64);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  function shape(fill, points, edge = 0) {
+    ctx.beginPath();
+    for (const [x,y] of points) ctx.lineTo(x,y);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (edge) {
+      ctx.lineWidth = edge;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+    }
+  }
+  function oval(fill, x, y, w, h, edge = 0) {
+    ctx.beginPath();
+    ctx.ellipse(x,y,w,h,0,0,Math.PI*2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (edge) {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = edge;
+      ctx.stroke();
+    }
+  }
+  function line(color, width, ...points) {
+    ctx.beginPath();
+    for (const [x,y] of points) ctx.lineTo(x,y);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+  // Proyección oblicua. Los pies y las manos opuestas avanzan juntos.
+  function point(side, step, height) {
+    return [side * south + step * forward, height + (step * south - side * forward) * .54];
+  }
+  const sides = forward > 0 ? [1,-1] : [-1,1];
+  for (const side of sides) {
+    const lift = Math.max(0, side * Math.cos(phase)) * stride;
+    const foot = point(side * 10, side * swing * 20, 38 - lift * 9);
+    const knee = point(side * 10, side * swing * 10 + lift * 7, 26 - lift * 7);
+    line(ink, 15, point(side * 8, 0, 10), knee, foot);
+    line('#394055', 9, point(side * 8, 0, 10), knee, foot);
+    line(ink, 14, foot, [foot[0]+forward*6,foot[1]+south*4]);
+    line(monster ? '#927479' : accent, 3, [foot[0]-3,foot[1]-3], [foot[0]+3,foot[1]-3]);
+  }
+  ctx.translate(forward * stride * 4,bob);
+  function arm(side) {
+    const reach = -side * sway;
+    const shoulder = point(side * 17, 0, -6);
+    const elbow = point(side * 24, reach * 11, 6);
+    const hand = point(side * (monster ? 32 : 23), reach * 21 + 7, (monster ? 24 : 15) - reach * 10);
+    line(ink, 16, shoulder, elbow, hand);
+    line(coat, 10, shoulder, elbow, hand);
+    oval(trim,...elbow,6,5);
+    oval(monster ? '#a08887' : (classic?.skin ?? skin[index]),...hand,6,6,3);
+    if (monster) {
+      for (let i=-1;i<=1;i++) line(cream,2,[hand[0]+i*3,hand[1]+3],[hand[0]+i*5+forward*4,hand[1]+12]);
+    }
+  }
+  if (!monster && theme === 'school' && index === 3) {
+    const trail = -forward * 15 - 17;
+    line(ink,15,[-9,-33],[trail,-23],[trail+3+sway*6,1]);
+    line('#ae5634',10,[-9,-33],[trail,-23],[trail+3+sway*6,1]);
+  }
+  arm(sides[0]);
+  const width = 17 + Math.abs(south)*4;
+  if (monster) {
+    const tail = -forward * 12 * stride + sway * 5;
+    shape('#241c2a',[[-22,-15],[22,-15],[30+tail,31],[15+tail,22],[10+tail,41],
+      [tail,31],[-14+tail,42],[-17+tail,24],[-30+tail,32]],4);
+    shape('#61303e',[[-20,-5],[6,9],[tail-12,31]],0);
+  }
+  shape(coat,[[-width,-12],[width,-12],[width+1,19],[0,24],[-width-1,19]],4);
+  if (classic) line(trim,3,[-width+3,18],[0,21],[width-3,18]);
+  else line(trim,5,[-width+3,15],[0,18],[width-3,15]);
+  if (south >= 0) {
+    const zip = forward * 13;
+    line(ink,3,[zip,-3],[zip,15]);
+    if (theme === 'village' && !monster) {
+      shape('#744127',[[-10,-4],[9,-4],[15,19],[-14,19]],2);
+      line('#dda86f',3,[-7,6],[6,6]);
+    }
+    if (theme === 'school' && !monster) {
+      shape(cream,[[zip-9,-6],[zip+8,-6],[zip,8]]);
+      line(ink,4,[zip,-3],[zip,9]);
+    }
+  }
+  if (classic) costume(classic,ctx,forward,south,{line,oval,shape});
+  if (!monster && !classic && south < .6) {
+    const x = -forward * 16;
+    ctx.fillStyle = theme === 'school' ? '#293458' : '#513429';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(x-13,-8,26,29,6);
+    ctx.fill();
+    ctx.stroke();
+    line(accent,5,[x-9,3],[x+9,3]);
+    if (theme === 'forest') line('#99a585',8,[x-14,-7],[x+14,-7]);
+  }
+  if (!monster && theme === 'school' && index === 1) {
+    shape('#e2e8de',[[-18,-9],[-6,0],[-3,21],[-19,24]],2);
+    shape('#e2e8de',[[18,-9],[6,0],[3,21],[19,24]],2);
+  }
+  if (!monster && theme === 'village' && index === 4) {
+    line('#422b24',6,[-15,-10],[15,17]);
+    shape('#ce894e',[[1,8],[24,4],[25,20],[3,24]],3);
+    line(cream,3,[5,10],[13,15],[20,9]);
+  }
+  if (!monster && theme === 'forest' && index === 1) {
+    line(cream,5,[-14,10],[14,10]);
+    line(cream,5,[0,3],[0,17]);
+  }
+  arm(sides[1]);
+  if (!monster && theme === 'forest' && index === 3) {
+    for (const radius of [10,6]) oval('#da962f',-16,13,radius,radius+4,2);
+    oval(ink,-16,13,4,8);
+  }
+  if (!monster && theme === 'school' && index === 3 && south >= 0) {
+    shape(cream,[[-10,1],[9,1],[9,17],[-10,17]],2);
+    line(ink,3,[-5,5],[4,5],[-1,14]);
+  }
+  if (!monster && theme === 'village' && index === 5) {
+    line(ink,4,[20,10],[28,4],[33,12]);
+    shape('#ffb332',[[20,11],[34,11],[34,31],[20,31]],3);
+    oval(cream,27,22,4,6);
+  }
+  if (headOnly) ctx.clearRect(-96, -96, 192, 192);
+  // Cuello y cabeza se desplazan con un pequeño desfase respecto al tronco.
+  ctx.translate(forward * 4 + swing * 1.4,-19 + south * 5 + bob * .4);
+  if (!classic) {
+    line(ink,13,[-15,15],[0,18],[15,15]);
+    line(trim,8,[-15,15],[0,18],[15,15]);
+  }
+  const face = forward * (south < 0 ? 18 : 12);
+  const rear = south < -.32;
+  if (monster) {
+    for (const side of [-1,1]) {
+      ctx.save();
+      ctx.scale(side,1);
+      line(ink,8,[13,-11],[29,-24],[35,-37]);
+      line('#bfa68b',4,[13,-11],[29,-24],[35,-37]);
+      line(cream,3,[24,-21],[22,-35],[26,-40]);
+      line(cream,3,[30,-26],[42,-29]);
+      ctx.restore();
+    }
+    shape('#423145',[[-27,9],[-21,-17],[-6,-28],[12,-24],[24,-12],[28,14],[0,22]],4);
+    if (rear) {
+      shape('#271e32',[[-19,1],[0,-19],[19,1],[3,16]]);
+      if (Math.abs(forward) > .3) {
+        const edge = Math.sign(forward);
+        shape(cream,[[edge*20,-11],[edge*30,-6],[edge*22,9]]);
+      }
+    } else {
+      ctx.translate(face,3);
+      ctx.scale(.62 + south * .38,1);
+      shape('#ebd6b1',[[-17,-10],[0,-14],[17,-10],[14,5],[6,10],[4,21],[-5,21],[-8,10],[-15,6]],3);
+      for (const side of [-1,1]) {
+        if (side * forward > .84) continue;
+        oval(ink,side*9,0,6,7);
+        oval('#ff3923',side*9,1,2.7,3.8);
+      }
+      shape(ink,[[-3,14],[0,8],[3,14]]);
+    }
+  } else if (classic) {
+    classicHead(classic,ctx,forward,rear,{line,oval,shape});
+  } else {
+    if (hat === 'bun') oval(hair[index],-forward*14,-22,13,11,4);
+    oval(hat === 'hood' ? coat : hair[index],0,-3,24,24,4);
+    if (rear) {
+      if (Math.abs(forward) > .3) oval(skin[index],Math.sign(forward)*21,4,5,8,2);
+      line('#ffffff26',3,[-13,-4],[-5,4],[6,7]);
+    } else {
+      oval(skin[index],face,3,18-Math.abs(forward)*5,16,3);
+      for (const side of [-1,1]) {
+        if (side * forward > .84) continue;
+        const x = face + side*8 + forward*4;
+        oval(ink,x,4,2.6,4.4);
+        line(ink,2.5,[x-side*3,0],[x+side*3,-2]);
+      }
+      if (hat === 'goggles') {
+        line(ink,12,[face-13,3],[face+13,3]);
+        line('#97d6da',5,[face-11,2],[face-4,2]);
+        line('#97d6da',5,[face+4,2],[face+11,2]);
+      }
+      if (hat === 'scarf') line(accent,9,[face-12,11],[face+12,11]);
+    }
+    if (hat === 'ponytail') {
+      line('#fcdbc3',7,[-20,-7],[0,-10],[20,-7]);
+      line(accent,3,[-20,-7],[0,-10],[20,-7]);
+    } else if (hat === 'pencil') {
+      line('#efa845',5,[18,5],[25,-18]);
+      line(cream,3,[25,-18],[26,-23]);
+      line(accent,5,[-19,-8],[0,-13],[17,-10]);
+    } else if (hat === 'hood') {
+      line(accent,6,[-19,7],[-18,-9],[0,-20],[19,-8],[20,6]);
+    } else if (hat === 'phones' || hat === 'bun') {
+      line(accent,5,[-21,-5],[-14,-19],[0,-23],[15,-18],[21,-4]);
+      if (hat === 'phones') for (const side of sides) oval(accent,side*20-forward*5,1,7,10,3);
+    } else {
+      oval(hat === 'helmet' ? '#ffe4a0' : coat,hat === 'beret' ? -6 : 0,-16,24,12,3);
+      if (hat === 'brim') oval(coat,0,-10,33,8,3);
+      if (hat === 'cap') oval(accent,forward*16,-10+south*4,19,5,2);
+      if (hat === 'beanie') oval(accent,0,-29,7,7,2);
+      line(accent,5,[-17,-12],[0,-10],[17,-12]);
+      if (hat === 'helmet' && !rear) oval(cream,face,-12,6,6,3);
+      if (hat === 'brim' && theme === 'village') {
+        line('#f4ba65',4,[12,-13],[22,-33]);
+        shape('#f4ba65',[[14,-18],[15,-31],[25,-36],[23,-25]]);
+      }
+      if (hat === 'scarf') {
+        oval(cream,0,-23,21,11,3);
+        oval(cream,-16,-20,11,9,2);
+        oval(cream,16,-20,11,9,2);
+      }
+      if (hat === 'beret') line(cream,4,[-16,-25],[-20,-32]);
+      if (hat === 'cap' && theme === 'school') {
+        line(cream,3,[-5,-21],[4,-21],[4,-16],[-5,-16]);
+      }
+    }
+  }
+  ctx.restore();
+}
+
+const portraits = new Map();
+export function portrait(theme,index) {
+  const key = theme + index;
+  if (!portraits.has(key)) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(1.38,0,0,1.38,-24,0);
+    paintActor(ctx,theme,index,false,Math.PI/2,0,0);
+    portraits.set(key,canvas.toDataURL());
+  }
+  return portraits.get(key);
+}
+

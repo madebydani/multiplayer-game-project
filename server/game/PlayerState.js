@@ -29,6 +29,7 @@ function createPlayerState(lobbyPlayer, role, x, y, now) {
     inputBudget: C.INPUT_BUDGET_MAX,
     // recursos y efectos (marcas de tiempo "hasta cuándo")
     energy: C.ENERGY_MAX,
+    dashUses: 0, // cargas de embestida pendientes de recuperar
     fx: { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0 },
     frozenUntil: 0,
     transformUntil: 0,
@@ -42,7 +43,7 @@ function createPlayerState(lobbyPlayer, role, x, y, now) {
     used: { flash: false, pack: false }, // habilidades de un solo uso por partida (tecla R)
     hideFrom: null, // dónde estaba antes de meterse en el escondite
     // tiempos de reutilización: momento en que vuelve a estar disponible
-    cd: { 1: now, 2: now, 4: now, item: now, pickup: now },
+    cd: { 1: now, 2: now, 4: now, 5: now, item: now, pickup: now },
     frenzy: false, // Frenesí (lo activa la partida)
     lastTrail: 0, // Rastro: última huella dejada
     inventory: [],
@@ -99,6 +100,8 @@ function transformToMonster(p, now) {
   p.cd[1] = now + C.TRANSFORM_FREEZE_MS;
   p.cd[2] = now + C.TRANSFORM_FREEZE_MS;
   p.cd[4] = now + C.TRANSFORM_FREEZE_MS;
+  p.cd[5] = p.cd[4];
+  p.dashUses = 0;
   p.inputQueue.length = 0;
 }
 

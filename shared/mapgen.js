@@ -182,6 +182,49 @@
     return { solid, corridor, rooms, junctions, hy, verts, cols, rows };
   }
 
+  function planCampus(rng,W,H) {
+    const plaza={x:Math.round(W*.51),y:Math.round(H*.49),r:Math.round(H*.127)};
+    const buildings=[
+      ['classroom',.35,.20,326,179,'bottom'],
+      ['library',.65,.20,312,175,'bottom'],
+      ['gym',.78,.51,308,241,'left'],
+      ['canteen',.62,.76,308,169,'top'],
+      ['classroom',.32,.76,306,177,'top'],
+      ['lab',.22,.48,294,173,'right'],
+    ].map(([type,u,v,w,h,entry])=>{
+      w+=rng.int(-2,2)*16;
+      h+=rng.int(-2,2)*16;
+      const x=Math.round((W*u-w/2+rng.int(-30,30))/8)*8;
+      const y=Math.round((H*v-h/2+rng.int(-24,24))/8)*8;
+      return {type,x,y,w,h,entry};
+    });
+    const paths=buildings.map(({x,y,w,h,entry})=>{
+      const ex=entry==='left'?x:entry==='right'?x+w:x+w*.5;
+      const ey=entry==='top'?y:entry==='bottom'?y+h:y+h*.5;
+      const dx=ex-plaza.x,dy=ey-plaza.y;
+      const scale=plaza.r/Math.hypot(dx,dy);
+      return [[ex,ey],[ex-dx*.23+rng.int(-43,43),ey-dy*.23+rng.int(-43,43)],
+        [plaza.x+dx*scale,plaza.y+dy*scale]];
+    });
+    const ring=buildings.map(({x,y,w,h,entry})=>{
+      const horizontal=entry==='top'||entry==='bottom';
+      const span=horizontal?w:h;
+      const offset=Math.round(span*.64);
+      const gate=horizontal?[x+offset,entry==='bottom'?y:y+h]:
+        [entry==='left'?x+w:x,y+offset];
+      const outward=entry==='bottom'?[0,-1]:entry==='top'?[0,1]:entry==='left'?[1,0]:[-1,0];
+      const verge=[gate[0]+outward[0]*80,gate[1]+outward[1]*80];
+      paths.push([gate,[(gate[0]+verge[0])/2,(gate[1]+verge[1])/2],verge]);
+      return verge;
+    });
+    for(let i=0;i<ring.length;i++){
+      const a=ring[i],b=ring[(i+1)%ring.length];
+      const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+      paths.push([a,[mx+(mx-W/2)*.21,my+(my-H/2)*.21],b]);
+    }
+    return {plaza,buildings,paths};
+  }
+
   /** Convierte las casillas macizas en pocos rectángulos (agrupando por filas y columnas). */
   function rectsFromSolid(solid, cols, rows) {
     const used = new Uint8Array(cols * rows);
@@ -208,8 +251,9 @@
     opts = opts || {};
     const rng = RNG.createRng(seed);
     const big = playerCount >= 4;
-    const cols = big ? 100 : 80;
-    const rows = big ? 75 : 60;
+    const isCampus=opts.type==='school' && opts.mode!=='67';
+    const cols = isCampus ? (big?76:69) : big ? 100 : 80;
+    const rows = isCampus ? (big?56:51) : big ? 75 : 60;
     const W = cols * T;
     const H = rows * T;
 
@@ -221,11 +265,34 @@
     // Tipo de mapa: 'forest' (bosque oscuro) o 'village' (pueblo en ruinas)
     const village = opts.type === 'village';
     const school = opts.type === 'school';
+    const campus = school && opts.mode !== '67' ? planCampus(rng,W,H) : null;
     const pois = [];
     const pathCells = [];
     let schoolPlans = null;
 
-    if (school) {
+    if (campus) {
+      const {plaza,paths}=campus;
+      const mark=(x,y)=>{
+        const id=y*cols+x;
+        if(x>0 && y>0 && x<cols-1 && y<rows-1 && !reserved[id]) {
+          reserved[id]=1;
+          pathCells.push(id);
+        }
+      };
+      for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) {
+        if(Math.hypot((x+.5)*T-plaza.x,(y+.5)*T-plaza.y)<plaza.r) mark(x,y);
+      }
+      for(const path of paths) for(let j=1;j<path.length;j++){
+        const [ax,ay]=path[j-1],[bx,by]=path[j];
+        const steps=Math.ceil(Math.hypot(bx-ax,by-ay)/16);
+        for(let i=0;i<=steps;i++){
+          const x=Math.floor((ax+(bx-ax)*i/steps)/T),y=Math.floor((ay+(by-ay)*i/steps)/T);
+          for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++) mark(x+a,y+b);
+        }
+      }
+      pois.push({x:plaza.x,y:plaza.y,kind:'hall'});
+      campus.buildings.forEach(b=>pois.push({x:b.x+b.w/2,y:b.y+b.h/2,kind:'room'}));
+    } else if (school) {
       // ---------- Instituto: planta baja (todo el mapa) y primera planta (más pequeña) ----------
       const plan0 = planSchool(rng, cols, rows);
       schoolPlans = { plan0 }; // una sola planta: todo pasillos y aulas
@@ -417,7 +484,8 @@
     });
 
     // ---------- Estructuras ----------
-    const placer = makePlacer(W, H);
+    const campusHeight = H+5600;
+    const placer = makePlacer(W, campus ? campusHeight : H);
     const props = [];
     const lights = [];
     function addObstacle(shape, prop) {
@@ -441,6 +509,7 @@
     function addHide(kind, shape) {
       hides.push(Object.assign({ id: hides.length, kind }, shape));
     }
+    const schoolBushes = [];
     const indoor = []; // decoración interior sin colisión (alfombras, sillas...)
     const WT = 16; // grosor de pared
     const DOOR = 80; // ancho de puerta (casi 3 veces el diámetro del jugador)
@@ -507,6 +576,107 @@
           return { x: ax(rx, rw), y: hy + ry, w: rw, h: rh };
         },
       };
+    }
+
+    if(campus) {
+      const {plaza,buildings}=campus;
+      for(let i=0;i<buildings.length;i++) {
+        const facade=buildings[i];
+        const ground=houses.length;
+        houses.push({id:ground,kind:'campusFacade',x:facade.x,y:facade.y,w:facade.w,h:facade.h,type:facade.type,v:i%2});
+        addObstacle({t:'r',x:facade.x,y:facade.y,w:facade.w,h:facade.h});
+        reserveRect(facade.x,facade.y,facade.w,facade.h,3);
+        const {type,entry}=facade;
+        // Cada interior está en su propia zona del mundo, separado por espacio vacío.
+        const x=Math.round(W/2)-288,y=H+512+i*896;
+        const w=type==='library'?576:512,height=type==='gym'?448:384;
+        const cx=x+w/2,cy=y+height/2;
+        const house={id:houses.length,ground,kind:'upper',campusRoom:true,type,x,y,w,h:height,wt:WT,doors:[],v:i%2};
+        houses.push(house);
+        buildWalls(x,y,w,height,[],'campus');
+        const sides={top:[0,-1],bottom:[0,1],left:[-1,0],right:[1,0]};
+        const opposite={top:'bottom',bottom:'top',left:'right',right:'left'};
+        const portals=[];
+        for(const [j,side] of [entry,opposite[entry]].entries()) {
+          const [dx,dy]=sides[side];
+          const offset=j===0?.5:.64;
+          const ex=dx ? facade.x+facade.w*(dx>0?1:0) : facade.x+Math.round(facade.w*offset);
+          const ey=dy ? facade.y+facade.h*(dy>0?1:0) : facade.y+Math.round(facade.h*offset);
+          const outside={x:ex+dx*37,y:ey+dy*37};
+          const sign=j===0?1:-1;
+          const inside={x:cx,y:sign>0?y+height-49:y+49};
+          const trigger=(point,width,height)=>({x:point.x-width/2,y:point.y-height/2,w:width,h:height});
+          const doorOut=trigger(outside,dx?44:86,dy?44:86);
+          const doorIn=trigger(inside,96,44);
+          stairs.push({...doorOut,dir:'in',house:ground,room:house.id,to:{x:cx,y:inside.y-sign*61}});
+          stairs.push({...doorIn,dir:'out',house:house.id,room:house.id,to:{x:outside.x+dx*52,y:outside.y+dy*52}});
+          reserveRect(outside.x-96,outside.y-96,192,192,3);
+          portals.push(inside,{x:cx,y:inside.y-sign*61});
+          lights.push({...outside,r:103,kind:'lamp'});
+        }
+        const zones={
+          classroom:[[-.54,-.58,78,32,'teacher'],[-.38,-.04,49,32,'desk'],[.33,-.21,49,30,'desk'],[-.39,.51,53,30,'desk']],
+          library:[[-.72,-.15,34,132,'shelf'],[-.36,-.18,34,145,'shelf'],[0,0,34,72,'shelf'],
+            [.36,-.14,34,148,'shelf'],[.72,-.21,34,132,'shelf'],
+            [-.6,.58,98,33,'table'],[.57,.58,98,33,'table']],
+          gym:[[-.58,.2,24,106,'bench'],[.38,-.55,86,36,'mat'],[.52,.38,26,94,'bench'],[-.29,-.48,65,26,'mat']],
+          canteen:[[-.25,-.58,138,33,'counter'],[-.55,-.03,76,45,'table'],[.47,.05,79,40,'table'],[-.2,.53,87,36,'table']],
+          lab:[[-.39,-.39,96,39,'counter'],[.4,-.17,64,28,'counter'],[-.3,.46,87,37,'table']],
+        };
+        const blockedDoor=shape=>portals.some(p=>Collision.distanceTo(shape,p.x,p.y)<34);
+        function furnish(u,v,w,h,style) {
+          const fx=Math.round(cx+u*(cx-x)-w/2+rng.int(-9,9));
+          const fy=Math.round(cy+v*(cy-y)-h/2+rng.int(-8,8));
+          const shape={t:'r',x:fx,y:fy,w,h};
+          if(blockedDoor(shape)) return;
+          tryPlace(shape,{type:'schoolFurniture',style,x:fx,y:fy,w,h,v:rng.int(0,3)},42);
+        }
+        zones[type].forEach(args=>furnish(...args));
+        for(const [u,v] of [[.13,.09],[.29,.09],[.72,.09],[.87,.09],[.13,.81],[.86,.81]]) {
+          const shape={t:'r',x:Math.round(x+w*u-15),y:Math.round(y+height*v),w:30,h:21};
+          if(!blockedDoor(shape) && tryPlace(shape,{type:'locker',...shape,dir:'down'},8)>=0) addHide('locker',{...shape,houseId:house.id});
+        }
+        function lootSpot(originX,originY,away) {
+          for(const d of [0,32,58,84,108]) for(const [u,v] of [[0,0],[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]) {
+            const x1=Math.round(originX+u*d),y1=Math.round(originY+v*d);
+            if(x1<x+38||y1<y+38||x1>x+w-38||y1>y+height-38) continue;
+            if(away && Math.hypot(x1-away.x,y1-away.y)<76) continue;
+            if(placer.canPlace({t:'c',x:x1,y:y1,r:22},0)) return {x:x1,y:y1};
+          }
+        }
+        house.chest=lootSpot(cx,cy);
+        house.mchest=lootSpot(x+w*.76,y+height*.72,house.chest);
+        for(let j=0;j<20;j++){
+          const px=rng.int(x+26,x+w-26),py=rng.int(y+30,y+height-30);
+          if(!placer.canPlace({t:'c',x:px,y:py,r:8},0)) continue;
+          indoor.push({type:rng.pick(['paper','book','chair']),x:px,y:py,rot:rng.range(-Math.PI,Math.PI)});
+        }
+        if(type==='classroom'||type==='lab') indoor.push({type:'board',x:Math.round(x+w*.33),y:y+17,rot:0});
+        lights.push({x:cx-25,y:cy-34,r:161,kind:'lamp'});
+      }
+      // El patio es una plaza abierta. Árboles y bancos cortan la visión sin cerrar la vuelta.
+      for(const [u,v] of [[-.61,-.45],[.59,-.48],[.5,.57],[-.64,.52]]) {
+        const x=Math.round(plaza.x+u*plaza.r),y=Math.round(plaza.y+v*plaza.r);
+        tryPlace({t:'c',x,y,r:22},{type:'tree',x,y,r:22,canopy:rng.int(53,76),v:rng.int(0,3)},28);
+      }
+      const fountain={t:'c',x:plaza.x,y:plaza.y,r:39};
+      addObstacle(fountain,{type:'fountain',x:plaza.x,y:plaza.y,r:39});
+      lights.push({x:plaza.x,y:plaza.y,r:238,kind:'moon'});
+      totems.push({x:plaza.x+72,y:plaza.y+48});
+      lights.push({x:plaza.x+72,y:plaza.y+48,r:125,kind:'totem'});
+      // Senderos exteriores y zonas arboladas, con espacio alrededor de cada pabellón.
+      for(let i=0;i<350;i++) {
+        const x=rng.int(50,W-50),y=rng.int(50,H-50);
+        if(Math.hypot(x-plaza.x,y-plaza.y)<plaza.r+35) continue;
+        if(buildings.some(b=>x>b.x-75 && y>b.y-75 && x<b.x+b.w+75 && y<b.y+b.h+75)) continue;
+        const cell=Math.floor(y/T)*cols+Math.floor(x/T);
+        if(reserved[cell]===1 || reserved[cell]===3) continue;
+        const closeBorder=x<W*.15 || x>W*.85 || y<H*.13 || y>H*.87;
+        if(!closeBorder && !rng.chance(.42)) continue;
+        const r=rng.int(13,25);
+        if(tryPlace({t:'c',x,y,r},{type:'tree',x,y,r,canopy:rng.int(38,63),v:rng.int(0,3)},43)<0) continue;
+        if(i%3===0) schoolBushes.push({x:x+23,y:y+31,r:23,v:rng.int(0,2)});
+      }
     }
 
     pois.forEach((p) => {
@@ -876,13 +1046,14 @@
 
     // El mundo es más alto que el bosque: debajo está el piso superior de la
     // mansión. Un muro invisible cierra el borde inferior del bosque.
-    const worldHeight = stairs.length ? upperY + 12 * T + 200 : H;
-    if (stairs.length) placer.add({ t: 'r', x: -40, y: H, w: W + 80, h: 60 });
+    const worldHeight = campus ? campusHeight : stairs.length ? upperY + 12 * T + 200 : H;
+    if(campus) placer.add({t:'r',x:-40,y:H,w:W+80,h:60});
+    else if (stairs.length) placer.add({ t: 'r', x: -40, y: H, w: W + 80, h: 60 });
     const obstacles = placer.list;
     const index = Collision.buildIndex(obstacles, W, worldHeight);
 
     // ---------- Arbustos (sin colisión, sirven para esconderse) ----------
-    const bushes = [];
+    const bushes = schoolBushes;
     const bushCount = school ? 0 : Math.round((big ? 170 : 115) * (village ? 0.35 : 1));
     for (let a = 0; a < bushCount * 4 && bushes.length < bushCount; a++) {
       const x = Math.round(rng.range(40, W - 40));
@@ -972,6 +1143,7 @@
     const map = {
       seed,
       theme: school ? 'school' : village ? 'village' : 'forest',
+      ...(campus ? { campus } : {}),
       playerCount,
       cols,
       rows,
@@ -1085,6 +1257,7 @@
       seed: map.seed,
       playerCount: map.playerCount,
       theme: map.theme,
+      ...(map.campus ? { campus:map.campus } : {}),
       cols: map.cols,
       rows: map.rows,
       tile: map.tile,
@@ -1123,7 +1296,9 @@
   function hideAt(map, x, y, range) {
     let best = null;
     let bestD = range;
+    const inside = map.campus ? houseAt(map,x,y) : -1;
     for (const h of map.hides || []) {
+      if(h.houseId !== undefined && h.houseId !== inside) continue;
       const d = Collision.distanceTo(h, x, y);
       if (d <= bestD) {
         bestD = d;
@@ -1148,7 +1323,7 @@
     const hs = map.houses || [];
     for (let i = 0; i < hs.length; i++) {
       const h = hs[i];
-      if (h.kind === 'ruin' || h.kind === 'floor') continue; // sin techo / planta entera: no es un refugio
+      if (h.kind === 'ruin' || h.kind === 'floor' || h.kind === 'campusFacade') continue; // sin techo / planta entera: no es un refugio
       if (x > h.x + h.wt && x < h.x + h.w - h.wt && y > h.y + h.wt && y < h.y + h.h - h.wt) return i;
     }
     return -1;

@@ -1,3 +1,5 @@
+import { drawTitle } from './art/Title.js';
+import { adaptiveResolution } from './systems/Resolution.js';
 /**
  * Punto de entrada del cliente de HUNTED.
  * Crea el juego Phaser, la interfaz HTML y conecta los eventos de partida.
@@ -13,6 +15,8 @@ import { GameScene } from './scenes/GameScene.js';
 import { LightScene } from './scenes/LightScene.js';
 
 applyBodyClasses();
+drawTitle(document.getElementById('cover'));
+drawTitle(document.getElementById('lobby-art'), 'lobby');
 
 const screens = new Screens();
 const hud = new Hud();
@@ -68,6 +72,7 @@ function createPhaser() {
     scene: [BootScene, GameScene, LightScene],
     banner: false,
   });
+  adaptiveResolution(game);
   store.game = game;
   window.HUNTED.game = game;
   game.events.once('hunted:ready', () => {
@@ -106,14 +111,13 @@ Net.on('game:started', (data) => {
   }, 30);
 });
 
-// Primer gesto del usuario: desbloquear audio y ambiente
+// Primer gesto del usuario: desbloquear el audio
 const unlock = () => {
   Sound.unlock();
-  Sound.startAmbient();
-  window.removeEventListener('pointerdown', unlock);
+  window.removeEventListener('pointerup', unlock);
   window.removeEventListener('keydown', unlock);
 };
-window.addEventListener('pointerdown', unlock);
+window.addEventListener('pointerup', unlock);
 window.addEventListener('keydown', unlock);
 
 // Evita gestos del navegador (zoom con doble toque, menú contextual) durante el juego

@@ -13,7 +13,7 @@ const testMode = process.env.HUNTED_TEST === '1';
 const hunted = createApp({ testMode });
 
 hunted.listen(PORT, HOST).then((port) => {
-  console.log(`\n  HUNTED en marcha${testMode ? ' (MODO TEST)' : ''}`);
+  console.log(`\n  HUNTED v8.0 en marcha${testMode ? ' (MODO TEST)' : ''}`);
   console.log(`  - Este equipo:      http://localhost:${port}`);
   // IPs de la red local para jugar desde otros ordenadores o móviles
   const nets = os.networkInterfaces();

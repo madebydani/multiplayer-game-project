@@ -10,7 +10,7 @@
  *   room:bots {count, level}    (anfitrión) rellenar con bots          -> ack
  *   game:start                  (anfitrión) inicia la partida         -> ack
  *   input [seq, dx, dy]         dirección de movimiento (30/s)
- *   action:ability {slot}       habilidad 1 (ESPACIO), 2 (Q), 3 (R), 4 (F) -> ack
+ *   action:ability {slot}       habilidad 1 (ESPACIO), 2 (Q), 3 (R), 4 (F), 5 (G) -> ack
  *   action:pickup               recoger objeto cercano (E)            -> ack
  *   action:useItem {slot}       usar objeto del inventario (1/2)      -> ack
  *   map:full                    pide el mapa completo (checksum KO)   -> ack
@@ -88,10 +88,13 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       reply(ack, { ok: true });
     });
 
+    socket.on('room:eye', eye => currentRoom()?.tapEye(socket.data.playerId, eye));
+
     socket.on('room:settings', (data, ack) => {
       const room = currentRoom();
       if (!room) return reply(ack, { ok: false, error: 'No estás en una sala.' });
-      // se puede cambiar la duración, el mapa o ambos
+      if (data?.mode !== undefined) return reply(ack, { ok:false, error:'Modo no válido.' });
+      // Ajustes de sala
       let res = { ok: true };
       if (data && data.durationMin !== undefined) res = room.setDuration(socket.data.playerId, Number(data.durationMin));
       if (!res.error && data && data.mapType !== undefined) res = room.setMapType(socket.data.playerId, String(data.mapType));
@@ -133,7 +136,7 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
     socket.on('action:ability', (data, ack) => {
       if (!allow('action')) return reply(ack, { ok: false, error: 'Demasiado rápido' });
       const game = currentGame();
-      const slot = cleanSlot(data && data.slot, [1, 2, 3, 4]);
+      const slot = cleanSlot(data && data.slot, [1, 2, 3, 4, 5]);
       if (!game || !slot) return reply(ack, { ok: false, error: 'Acción no válida' });
       const res = game.handleAbility(socket.data.playerId, slot);
       return reply(ack, res.ok ? res : { ok: false, error: res.reason });

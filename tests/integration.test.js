@@ -51,6 +51,45 @@ async function startGame(all, host, extra = {}) {
   return payloads;
 }
 
+function unlock67(host) {
+  for (let i=0;i<6;i++) host.emit('room:eye',-1);
+  for (let i=0;i<7;i++) host.emit('room:eye',1);
+}
+
+test('El secreto solo se activa con los ojos y conserva el reparto de HUNTED 67', async () => {
+  const {host, guests, all} = await lobbyWith(2);
+  try {
+    const guest = guests[0];
+    const initial = await waitFor(host,'room:update',r=>r.players.length===2,2000,true);
+    assert.equal(initial.settings.mode,'normal');
+    assert.equal((await ack(guest,'room:settings',{mode:'cachondeo'})).ok,false);
+    assert.equal((await ack(host,'room:settings',{mode:'desconocido'})).ok,false);
+    for (const mode of ['cachondeo','67']) assert.equal((await ack(host,'room:settings',{mode})).ok,false);
+    unlock67(guest);
+    host.emit('room:eye',-1);
+    host.emit('room:eye',1);
+    const unchanged = waitFor(host,'room:update');
+    await ack(host,'room:settings',{mapType:'forest'});
+    assert.equal((await unchanged).settings.mode,'normal');
+    const changed = waitFor(guest,'room:update',r=>r.settings.mode==='67');
+    unlock67(host);
+    const lobby = await changed;
+    assert.deepEqual(lobby.players.map(p=>p.name), ['Host (Elon Musk)', 'P1 (elXokas)']);
+    const bots = waitFor(guest,'room:update',r=>r.players.length===6);
+    assert.ok((await ack(host,'room:bots',{count:4,level:'normal'})).ok);
+    const names = (await bots).players.map(p=>p.name);
+    assert.deepEqual(names.slice(2),['Bot Mbappé','Bot Pedro Sánchez','Bot Anotop at','Bot Falete']);
+    assert.ok((await ack(host,'room:settings',{mapType:'school'})).ok);
+    const starts = await startGame(all,host);
+    for (const start of starts) {
+      assert.deepEqual(start.players.map(p=>p.name),names);
+      assert.deepEqual(start.players.map(p=>p.monsterName),['Host','P1','Bot Lince','Bot Búho','Bot Zorro','Bot Tejón']);
+    }
+    assert.ok(starts.every(p=>p.mode==='67' && p.mapType==='school'));
+    assert.equal((await ack(host,'room:settings',{mode:'normal'})).ok,false);
+  } finally { all.forEach(s=>s.disconnect()); }
+});
+
 test('mapa determinista y jugable', () => {
   for (const seed of [7, 99, 2024, 31337]) {
     const a = MapGen.generateMap(seed, 6);
@@ -428,7 +467,7 @@ test('casas: se generan varias, son accesibles y dan ventajas fijas', async () =
   all.forEach((s) => s.disconnect());
 });
 
-test('mansión: dos pisos, escaleras, vigía y cofre raro', async () => {
+test('mansión: dos pisos, escaleras, minimapa privado y cofre raro', async () => {
   const m = MapGen.generateMap(31337, 4);
   const ground = m.houses.find((h) => h.kind === 'mansion');
   const upper = m.houses.find((h) => h.kind === 'upper');
@@ -458,11 +497,10 @@ test('mansión: dos pisos, escaleras, vigía y cofre raro', async () => {
   let me = (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === surv.playerId);
   assert.strictEqual(me.house, up.id, 'está en el piso de arriba');
 
-  // Vigía: arriba el superviviente recibe la posición de todos los monstruos
   await ack(mon, 'debug', { cmd: 'teleport', x: gr.x - 400, y: gr.y });
   await wait(200);
-  assert.ok(surv.lastState.me.fx.some(([n]) => n === 'lookout'), 'efecto Vigía');
-  assert.strictEqual(surv.lastState.me.watch.length, 1, 've al monstruo');
+  assert.ok(!surv.lastState.me.fx.some(([n]) => n === 'lookout'));
+  assert.equal(surv.lastState.me.watch, undefined);
   assert.ok(!mon.lastState.p.some((e) => e.i === surv.playerId), 'el monstruo no le ve');
 
   // Bajar
@@ -679,10 +717,10 @@ test('ventajas: botiquín, destello, campanario y manada (clones)', async () => 
 
 test('teletransporte, escondite por dentro y partidas con bots', async () => {
   // --- Teletransporte: a otro punto transitable; los monstruos no ven el destino
-  const { host, all } = await lobbyWith(2);
+  const { host, all } = await lobbyWith(3);
   const [pl] = await startGame(all, host);
-  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
-  const mon = all.find((s) => s !== surv);
+  const mon = all.find(s => s.playerId === pl.players.find(p => p.role === 'monster').id);
+  const [surv, ally] = all.filter(s => s !== mon);
   const map = MapGen.generateMap(pl.seed, pl.playerCount);
   const get = async (sock) => (await ack(host, 'debug', { cmd: 'info' })).players.find((p) => p.id === sock.playerId);
   const before = await get(surv);
@@ -724,7 +762,18 @@ test('teletransporte, escondite por dentro y partidas con bots', async () => {
   const cx = log.t === 'c' ? log.x : log.x + log.w / 2;
   const cy = log.t === 'c' ? log.y : log.y + log.h / 2;
   assert.ok(Math.hypot(inside.x - cx, inside.y - cy) < 1, 'dentro del escondite');
-  await wait(200);
+  await waitFor(ally, 'state', state => state.p.some(p => p.i === surv.playerId && (p.f & C.F.HIDDEN)));
+  assert.ok(ally.events.some(e => e.ev === 'game:hidden' && e.data.id === surv.playerId && e.data.on));
+  await waitFor(mon, 'state', state => !state.p.some(p => p.i === surv.playerId));
+  assert.ok(!mon.events.some(e => e.ev === 'game:hidden'), 'el monstruo no recibe la animación');
+  const live = Array.from(srv.hunted.rooms.rooms.values()).find(r => r.players.has(mon.playerId)).game;
+  const hunter = live.players.get(mon.playerId);
+  const radar = waitFor(mon, 'game:radar');
+  live.sendRadar(hunter, 500);
+  assert.equal((await radar).points.length, 1, 'el radar solo detecta al compañero');
+  hunter.fx.track = Date.now() + 500;
+  hunter.fx.trackRange = Infinity;
+  assert.equal(live.trackingFor(hunter, Date.now()).length, 1, 'el rastreo omite el tronco');
   await ack(surv, 'action:pickup'); // salir
   const out = await get(surv);
   assert.ok(Math.hypot(out.x - spot.x, out.y - spot.y) < 2, 'sale por donde entró');
@@ -797,6 +846,9 @@ test('monstruo reforzado: embestida, sed de sangre, frenesí, rastro, cepo y se�
   assert.strictEqual(sd.ok, false, 'los supervivientes no tienen embestida');
 
   // --- Cepo: invisible para supervivientes, inmoviliza 2 s
+  assert.equal((await ack(s1,'action:ability',{slot:5})).ok,false);
+  const refill = await ack(monster,'action:ability',{slot:5});
+  assert.equal(refill.ability,'recharge');
   const trapSeen = waitFor(monster, 'game:trapPlaced');
   await ack(monster, 'debug', { cmd: 'giveItem', type: 'trap' });
   const t = await ack(monster, 'action:useItem', { slot: 0 });
@@ -805,9 +857,12 @@ test('monstruo reforzado: embestida, sed de sangre, frenesí, rastro, cepo y se�
   await wait(100);
   assert.ok(!s1.events.some((e) => e.ev === 'game:trapPlaced'), 'el superviviente no ve el cepo');
   await ack(monster, 'debug', { cmd: 'teleport', x: free.x + 400, y: free.y }); // que no lo capture
+  const ping = waitFor(monster,'game:trapGone',e=>e.sprung);
   const sprung = waitFor(s1, 'game:trapGone', (e) => e.sprung);
   await ack(s1, 'debug', { cmd: 'teleport', x: trap.x, y: trap.y });
   const ev = await sprung;
+  assert.equal(ev.hit,undefined);
+  assert.deepEqual((await ping).hit,{x:trap.x,y:trap.y,ms:C.ITEMS.trap.alertMs});
   assert.strictEqual(ev.victimId, s1.playerId);
   const a = await get(s1);
   assert.ok(a.frozen > 1500, `superviviente inmovilizado (${a.frozen} ms)`);
@@ -828,9 +883,24 @@ test('monstruo reforzado: embestida, sed de sangre, frenesí, rastro, cepo y se�
 
   // --- Rastro: huellas de un superviviente esprintando, solo para monstruos
   await ack(host, 'debug', { cmd: 'skipFreeze' });
-  await ack(s2, 'debug', { cmd: 'teleport', x: free.x + 200, y: free.y });
-  await ack(monster, 'debug', { cmd: 'teleport', x: free.x - 200, y: free.y });
-  await ack(s2, 'action:ability', { slot: 1 });
+  // El desplazamiento fijo desde un objeto podía caer dentro de una casa
+  // o de un árbol. Comprobar el rastro en un tramo exterior transitable.
+  const trailMap = MapGen.generateMap(pl.seed, pl.playerCount, {type: pl.mapType});
+  const route = trailMap.pathCells.map(cell => ({
+    x: (cell % trailMap.cols + .5) * trailMap.tile,
+    y: (Math.floor(cell / trailMap.cols) + .5) * trailMap.tile
+  })).find(({x,y}) => {
+    if (y < 240 || y + 280 >= trailMap.height || Math.hypot(x-free.x,y-free.y)<500) return false;
+    for (let dy=-160;dy<=260;dy+=8) {
+      if (MapGen.houseAt(trailMap,x,y+dy)>=0 || Collision.blocked(trailMap.index,x,y+dy,C.PLAYER_RADIUS+1)) return false;
+    }
+    return true;
+  });
+  assert.ok(route, 'recta libre para la prueba de huellas');
+  await ack(s2, 'debug', { cmd: 'teleport', ...route });
+  await ack(monster, 'debug', { cmd: 'teleport', x: route.x, y: route.y - 160 });
+  const sprint = await ack(s2, 'action:ability', { slot: 1 });
+  assert.ok(sprint.ok, sprint.error);
   for (let i = 0; i < 20; i++) {
     s2.emit('input', [9000 + i, 0, 1]);
     await wait(34);
@@ -1013,33 +1083,43 @@ test('pueblo: escondites propios (pajares y arcones) y más obstáculos', () => 
   assert.ok(obstV / 5 > 120, `obstáculos urbanos por pueblo: ${obstV / 5}`);
 });
 
-test('mapa "Instituto abandonado": pasillos largos vacíos, aulas a los lados y taquillas', async () => {
+test('mapa "Instituto abandonado": alas comunicadas, patio y taquillas', async () => {
   for (const seed of [12, 345, 6789]) {
     const m = MapGen.generateMap(seed, 6, { type: 'school' });
     assert.strictEqual(m.theme, 'school');
     assert.strictEqual(m.checksum, MapGen.generateMap(seed, 6, { type: 'school' }).checksum, 'determinista');
     assert.ok(m.stats.reachableCells / m.stats.freeCells > 0.98, JSON.stringify(m.stats));
-    assert.ok(m.hides.filter((h) => h.kind === 'locker').length >= 10, 'taquillas');
-    assert.strictEqual(m.stairs.length, 0, 'una sola planta');
-    assert.strictEqual(m.worldHeight, m.height, 'sin pisos de arriba');
-    assert.ok(m.pois.filter((p) => p.kind === 'room').length >= 20, 'muchas aulas');
+    assert.ok(m.hides.filter((h) => h.kind === 'locker').length >= 5, 'taquillas');
+    assert.equal(m.stairs.length,24);
+    const interiors=m.houses.filter(h=>h.campusRoom);
+    assert.equal(interiors.length,6);
+    for(const portal of m.stairs){
+      assert.equal(Collision.blocked(m.index,portal.to.x,portal.to.y,C.PLAYER_RADIUS),false);
+      assert.equal(MapGen.houseAt(m,portal.to.x,portal.to.y),portal.dir==='in'?portal.room:-1);
+    }
+    assert.deepEqual(new Set(m.houses.map(h=>h.type)),new Set(['classroom','library','gym','canteen','lab']));
+    for(const house of interiors) {
+      assert.equal(m.stairs.filter(p=>p.house===house.id && p.dir==='out').length,2);
+      assert.ok(house.w*house.h>2*m.houses[house.ground].w*m.houses[house.ground].h);
+      for(const point of [house.chest,house.mchest]){
+        assert.ok(point);
+        assert.equal(MapGen.houseAt(m,point.x,point.y),house.id);
+        assert.equal(Collision.blocked(m.index,point.x,point.y,C.PLAYER_RADIUS),false);
+      }
+    }
+    for(const locker of m.hides) {
+      assert.ok(m.props.some(p=>p.type==='locker' && p.x===locker.x && p.y===locker.y));
+      assert.equal(MapGen.houseAt(m,locker.x+locker.w/2,locker.y+locker.h/2),locker.houseId);
+    }
+    assert.ok(m.props.some(p=>p.type==='tree'));
+    assert.equal(m.props.some(p=>p.type==='swall'),false);
+    assert.equal(m.lights.some(p=>p.kind==='exit'),false);
     assert.strictEqual(m.totems.length, 1);
     assert.strictEqual(m.bells.length, 1);
-    // pasillos "literales": hay filas de pasillo que cruzan casi todo el mapa
-    let longRows = 0;
-    for (let y = 0; y < m.rows; y++) {
-      let run = 0;
-      let best = 0;
-      for (let x = 0; x < m.cols; x++) {
-        run = m.reserved[y * m.cols + x] === 1 ? run + 1 : 0;
-        best = Math.max(best, run);
-      }
-      if (best > m.cols * 0.9) longRows++;
-    }
-    assert.ok(longRows >= 6, `pasillos largos (${longRows} filas)`);
-    // y están vacíos: ni pupitres ni taquillas en el pasillo
-    const inCorridor = m.props.filter((q) => ['desk', 'tdesk', 'locker'].includes(q.type) && m.reserved[Math.floor((q.y + q.h / 2) / m.tile) * m.cols + Math.floor((q.x + q.w / 2) / m.tile)] === 1);
-    assert.strictEqual(inCorridor.length, 0, 'pasillos sin muebles');
+    assert.deepEqual(MapGen.deserialize(MapGen.serialize(m), true).campus, m.campus);
+    const legacy = MapGen.generateMap(seed, 6, { type:'school', mode:'67' });
+    assert.ok(!legacy.campus);
+    assert.notEqual(legacy.checksum,m.checksum);
   }
 
   // partida en el instituto: esconderse en una taquilla
@@ -1054,7 +1134,12 @@ test('mapa "Instituto abandonado": pasillos largos vacíos, aulas a los lados y 
   await ack(host, 'debug', { cmd: 'skipFreeze' });
   await ack(mon, 'debug', { cmd: 'teleport', x: 100, y: 100 });
   // taquilla (dentro de un aula)
-  const locker = map.hides.find((h) => h.kind === 'locker' && h.y < map.height);
+  const library=map.houses.find(h=>h.campusRoom && h.type==='library');
+  const door=map.stairs.find(p=>p.room===library.id && p.dir==='in');
+  const entered=waitFor(surv,'game:stairs',p=>p.dir==='in');
+  await ack(surv,'debug',{cmd:'teleport',x:door.x+door.w/2,y:door.y+door.h/2});
+  assert.equal((await entered).room,library.id);
+  const locker = map.hides.find(h=>h.kind==='locker' && h.houseId===library.id);
   let spot = null;
   for (let rr = 14; rr <= 30 && !spot; rr += 4) {
     for (let k = 0; k < 24 && !spot; k++) {
@@ -1099,4 +1184,23 @@ test('la Energía recupera el Destello y el Destello congela 3 s', async () => {
   const f3 = await ack(surv, 'action:ability', { slot: 3 });
   assert.ok(f3.ok, `la Energía lo recarga: ${f3.error}`);
   all.forEach((x) => x.disconnect());
+});
+
+test('HUNTED 67 se activa en la sala y se comparte al entrar y al iniciar', async () => {
+  const { host, guests, all, code } = await lobbyWith(2);
+  try {
+    assert.equal((await ack(guests[0], 'room:settings', { mode:'67' })).ok, false);
+    const changed = waitFor(guests[0], 'room:update', room => room.settings.mode === '67');
+    unlock67(host);
+    assert.equal((await changed).players[0].name, 'Host (Elon Musk)');
+    const late = await client();
+    all.push(late);
+    const join = await ack(late, 'room:join', { name:'Invitado', code });
+    assert.equal(join.room.settings.mode, '67');
+    const starts = await startGame(all, host);
+    assert.ok(starts.every(packet => packet.mode === '67'));
+    assert.equal((await ack(host, 'room:settings', { mode:'normal' })).ok, false);
+  } finally {
+    all.forEach(socket => socket.disconnect());
+  }
 });

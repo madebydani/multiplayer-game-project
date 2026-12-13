@@ -6,9 +6,10 @@
  * jugador monstruo también vería.
  *
  * Niveles (C.BOT_LEVELS):
+ *  - easy: reacciona más tarde, detecta menos, duda más y pierde antes el rastro.
  *  - normal: piensa más despacio, ve menos, se mueve con algo de imprecisión
  *    y usa habilidades y objetos solo a veces.
- *  - expert: reacciona rápido, ve más lejos y usa casi siempre la mejor jugada.
+ *  - expert: reacciona rápido, ve más lejos y usa habilidades más a menudo que Normal.
  */
 const C = require('../../shared/constants');
 const MapGen = require('../../shared/mapgen');
@@ -27,6 +28,8 @@ class BotBrain {
     p.bot = {
       level: C.BOT_LEVELS[level] ? level : 'normal',
       cfg,
+      role: p.role,
+      fleeing: false,
       seq: 0,
       path: [],
       goal: null,
@@ -44,8 +47,13 @@ class BotBrain {
   update(p, now) {
     const b = p.bot;
     if (!b) return;
+    if (b.role !== p.role) {
+      b.role = p.role; b.path = []; b.goal = null; b.lastSeen = null;
+      b.pauseUntil = 0; b.fleeing = false; b.nextThink = now;
+    }
     if (now >= b.nextThink) {
-      b.nextThink = now + b.cfg.thinkMs * (0.8 + Math.random() * 0.4);
+      const cfg = p.role === 'survivor' ? b.cfg.survivor : b.cfg;
+      b.nextThink = now + cfg.thinkMs * (0.8 + Math.random() * 0.4);
       try {
         this.think(p, now);
       } catch (err) {
@@ -69,8 +77,8 @@ class BotBrain {
   move(p, now) {
     const b = p.bot;
     if (now < p.frozenUntil || p.hiddenIn !== null) return;
-    if (now < b.pauseUntil) return; // "duda" (bots normales)
-    let dir = steer(p, b.path);
+    if (now < b.pauseUntil) return; // "duda" (según dificultad)
+    let dir = steer(p, b.path, !(p.role === 'survivor' && b.fleeing));
     if (!dir) return;
     if (b.jitter) {
       const a = Math.atan2(dir.y, dir.x) + b.jitter;
@@ -82,14 +90,14 @@ class BotBrain {
   // ------------------------------------------------------------ decisiones
   think(p, now) {
     const b = p.bot;
-    const cfg = b.cfg;
+    const cfg = p.role === 'survivor' ? b.cfg.survivor : b.cfg;
     b.jitter = (Math.random() - 0.5) * cfg.jitter;
     if (cfg.hesitate && Math.random() < cfg.hesitate) b.pauseUntil = now + 250 + Math.random() * 350;
     // atascado: si casi no se ha movido, cambiar de rumbo
     if (b.path.length && dist(p, b.lastPos) < 6 && now >= p.frozenUntil && p.hiddenIn === null) {
       b.path = [];
       b.goal = null;
-      this.goTo(p, this.nav.randomPoint(), now, true);
+      if (!b.fleeing) this.goTo(p, this.nav.randomPoint(), now, true);
     }
     b.lastPos = { x: p.x, y: p.y };
     if (now < p.frozenUntil) return;
@@ -98,7 +106,7 @@ class BotBrain {
   }
 
   chance(p, base) {
-    return Math.random() < base * p.bot.cfg.skill;
+    return Math.random() < base * (p.role === 'survivor' ? p.bot.cfg.survivor.skill : p.bot.cfg.skill);
   }
 
   ability(p, slot) {
@@ -147,6 +155,7 @@ class BotBrain {
     const b = p.bot;
     const cfg = b.cfg;
     const g = this.game;
+    if (p.dashUses > 0 && now >= p.cd[5] && this.chance(p, .75)) this.ability(p, 5);
     // 1. ¿Ve a algún superviviente? (mismas reglas de visibilidad que un jugador)
     let target = null;
     let td = cfg.sight;
@@ -164,8 +173,8 @@ class BotBrain {
       // los expertos se adelantan un poco a la dirección de huida
       const lead = cfg.skill > 0.6 && target.moving ? 40 : 0;
       this.goTo(p, { x: target.x + Math.cos(target.angle) * lead, y: target.y + Math.sin(target.angle) * lead }, now, true);
-      if (td < 150 && this.chance(p, 1)) this.ability(p, 4); // Embestida
-      else if (td < 380 && this.chance(p, 0.9)) this.ability(p, 1); // Sprint
+      if (td < 150 && p.dashUses < C.ABILITIES.monster[4].maxUses && now >= p.cd[4] && this.chance(p, 1)) this.ability(p, 4); // Embestida
+      else if (td < 380 && now >= p.cd[1] && now >= p.fx.sprint && this.chance(p, 0.9)) this.ability(p, 1); // Sprint
       if (td < 700 && g.packReady(p, now) && this.chance(p, 0.8)) this.ability(p, 3); // Manada
       if (td < 500 && p.inventory.includes('speed') && this.chance(p, 1)) this.useItem(p, 'speed');
       return;
@@ -175,7 +184,7 @@ class BotBrain {
     if (p.inventory.includes('tracker') && this.chance(p, 0.8)) this.useItem(p, 'tracker');
     if (p.inventory.includes('trap') && Math.random() < 0.1) this.useItem(p, 'trap');
     // 3. Última posición vista
-    if (b.lastSeen && now - b.lastSeenAt < 5000) {
+    if (b.lastSeen && now - b.lastSeenAt < (cfg.memoryMs ?? 5000)) {
       if (dist(p, b.lastSeen) < 40) {
         // ¿se habrá escondido cerca? registrar
         const h = MapGen.hideAt(g.map, p.x, p.y, C.HIDE.RANGE + 6);
@@ -204,43 +213,36 @@ class BotBrain {
   // ------------------------------------------------------------ superviviente
   thinkSurvivor(p, now) {
     const b = p.bot;
-    const cfg = b.cfg;
+    const cfg = b.cfg.survivor;
     const g = this.game;
-    // monstruo (o clon) más cercano dentro de la distancia de miedo
-    let threat = null;
+    const threats = [];
     let td = cfg.fear;
-    const consider = (m) => {
-      const d = dist(p, m);
-      if (d < td) {
-        td = d;
-        threat = m;
+    const consider = m => {
+      const d = dist(p,m);
+      if (d < cfg.fear && this.nav.gridOf(m) === this.nav.gridOf(p)) {
+        threats.push(m); td = Math.min(td,d);
       }
     };
     for (const m of g.players.values()) if (m.role === 'monster') consider(m);
     for (const c of g.clones.values()) consider(c);
-
-    // escondido: quedarse quieto salvo que se acabe el tiempo
     if (p.hiddenIn !== null) return;
 
-    if (threat) {
-      // huir: el punto (de varios al azar) más lejos del monstruo y no demasiado lejos de mí
-      let best = null;
-      let bestScore = -Infinity;
-      for (let i = 0; i < 12; i++) {
-        const c = this.nav.randomPoint();
-        const dSelf = dist(c, p);
-        if (dSelf > 900) continue;
-        const away = (c.x - p.x) * (p.x - threat.x) + (c.y - p.y) * (p.y - threat.y); // > 0: en dirección contraria al monstruo
-        const score = dist(c, threat) - 0.6 * dSelf + (away > 0 ? 150 : -200);
-        if (score > bestScore) {
-          bestScore = score;
-          best = c;
-        }
+    if (threats.length) {
+      if (td > 95 && td < 350 && now >= p.hideCd && MapGen.hideAt(g.map,p.x,p.y,C.HIDE.RANGE)) {
+        g.handlePickup(p.id);
+        if (p.hiddenIn !== null) { b.path=[]; b.goal=null; b.fleeing=false; return; }
       }
-      if (best) this.goTo(p, best, now, !b.path.length || td < 200);
-      if (td < 140 && this.chance(p, 1)) this.ability(p, 3); // Destello
-      if (td < 260 && p.energy >= C.ABILITIES.survivor[1].energyCost && this.chance(p, 1)) this.ability(p, 1); // Sprint
-      if (td < 320 && this.chance(p, 0.6)) this.ability(p, 2); // Señuelo
+      if (!b.fleeing || !b.path.length || now >= b.repathAt) {
+        const path = this.nav.escapePath(p, threats);
+        if (path && path.length) {
+          b.path = path; b.goal = path[path.length-1]; b.repathAt = now + (td < 220 ? 380 : 650);
+        } else { b.path=[]; b.goal=null; this.wander(p,now); }
+      }
+      b.fleeing = true;
+      b.pauseUntil = 0;
+      if (td < 170 && !p.used.flash && this.chance(p, 1)) this.ability(p, 3); // Destello
+      if (td < 320 && now >= p.cd[1] && now >= p.fx.sprint && p.energy >= C.ABILITIES.survivor[1].energyCost && this.chance(p, 1)) this.ability(p, 1); // Sprint
+      if (td < 360 && now >= p.cd[2] && this.chance(p, 0.8)) this.ability(p, 2); // Señuelo
       if (td < 180 && p.inventory.includes('teleport') && this.chance(p, 1)) this.useItem(p, 'teleport');
       else if (td < 220 && p.inventory.includes('smoke') && this.chance(p, 1)) this.useItem(p, 'smoke');
       else if (td < 260 && p.inventory.includes('invis') && this.chance(p, 1)) this.useItem(p, 'invis');
@@ -249,6 +251,7 @@ class BotBrain {
       return;
     }
     // sin peligro: objetos, escondites y paseo
+    b.fleeing = false;
     if (this.seekItem(p, now, 400)) return;
     const h = MapGen.hideAt(g.map, p.x, p.y, C.HIDE.RANGE);
     if (h && now >= p.hideCd && this.chance(p, 0.35)) {

@@ -20,7 +20,6 @@ const EFFECT_NAMES = {
   protected: 'Protegido',
   shelter: 'Refugio: oculto y energía x3',
   exposed: '¡Olfateado! El refugio ya no te oculta: sal 10 s',
-  lookout: 'Vigía: ves a los monstruos en el minimapa',
   saved: 'Botiquín: protegido',
   slow: 'Campanario: vas más lento',
   hidden: 'Escondido (muévete o E para salir)',
@@ -43,6 +42,7 @@ export class Hud {
     const press = (el, fn) => {
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        if (el.disabled) return;
         el.classList.add('pressed');
         fn();
       });
@@ -52,6 +52,7 @@ export class Hud {
     press($('act-ab2'), () => Input.trigger('ability', 2));
     press($('act-ab3'), () => Input.trigger('ability', 3));
     press($('act-ab4'), () => Input.trigger('ability', 4));
+    press($('act-ab5'), () => Input.trigger('ability', 5));
     press($('act-pickup'), () => Input.trigger('pickup'));
     press($('act-item0'), () => Input.trigger('item', 0));
     press($('act-item1'), () => Input.trigger('item', 1));
@@ -60,10 +61,14 @@ export class Hud {
 
   setIcons(icons) {
     this.icons = icons;
+    this.effectsKey = null;
   }
 
   show(on) {
     this.root.hidden = !on;
+    $('hud-toast').replaceChildren();
+    if (on) $('toasts').replaceChildren();
+    this.radar = [];
     document.body.classList.toggle('touch', on && Input.isTouch());
     if (!on) {
       this.showBanner('');
@@ -74,13 +79,15 @@ export class Hud {
   setRole(role) {
     if (role === this.role) return;
     this.role = role;
+    this.radar = [];
+    if (this.map) this.setMap(this.map);
     const mon = role === 'monster';
     $('hud-team').classList.toggle('monster', mon);
     $('hud-team-name').textContent = mon ? 'MONSTRUO' : 'SUPERVIVIENTE';
     document.body.classList.toggle('monster-team', mon);
     $('ab2-label').textContent = C.ABILITIES[role][2].name.toUpperCase();
     $('ab3-label').textContent = C.ABILITIES[role][3].name.toUpperCase();
-    $('act-ab3').title = role === 'monster' ? 'Manada (R, una vez): a mitad de partida te multiplicas por 3 durante 10 s' : 'Destello (R, una vez): congela 3 s a los monstruos cercanos (la Energía lo recarga)';
+    $('act-ab3').title = role === 'monster' ? 'Manada (R): solo monstruo inicial sin capturas, una vez desde mitad de partida (10 s)' : 'Destello (R, una vez): congela 3 s a los monstruos cercanos (la Energía lo recarga)';
     $('energy').hidden = mon;
   }
 
@@ -95,9 +102,9 @@ export class Hud {
     const ctx = layer.getContext('2d');
     const sx = w / map.width;
     const sy = h / map.height;
-    ctx.fillStyle = '#101c16';
+    ctx.fillStyle = map.theme === 'school' ? '#1e3547' : map.theme === 'village' ? '#241f30' : '#081c26';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = map.theme === 'school' ? 'rgba(110,120,125,0.6)' : 'rgba(120,96,60,0.75)';
+    ctx.fillStyle = map.theme === 'school' ? '#396276' : map.theme === 'village' ? '#654852' : '#816346';
     map.pathCells.forEach((cell) => {
       const cx = cell % map.cols;
       const cy = (cell - cx) / map.cols;
@@ -105,12 +112,13 @@ export class Hud {
     });
     map.obstacles.forEach((o) => {
       if (o.t === 'c') {
-        ctx.fillStyle = o.r > 20 ? 'rgba(110,120,130,0.8)' : 'rgba(40,80,55,0.95)';
+        if (this.role !== 'monster') return;
+        ctx.fillStyle = o.r > 20 ? '#69878b' : map.theme==='village' ? '#77544d' : '#1f5750';
         ctx.beginPath();
         ctx.arc(o.x * sx, o.y * sy, Math.max(1, o.r * sx * 2.2), 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = map.theme === 'school' ? 'rgba(70,80,78,0.95)' : 'rgba(150,110,80,0.95)';
+        ctx.fillStyle = map.theme === 'school' ? '#10212d' : '#b58359';
         ctx.fillRect(o.x * sx, o.y * sy, Math.max(1.5, o.w * sx), Math.max(1.5, o.h * sy));
       }
     });
@@ -119,12 +127,13 @@ export class Hud {
 
   /** Marcas temporales en el minimapa (radar, aullido, silbato). */
   setRadar(points, ms, color = '#ff5a72') {
+    if (this.role !== 'monster') return;
     const until = performance.now() + ms;
     this.radar = this.radar.concat(points.map((p) => ({ ...p, until, color })));
   }
 
   /** Dibuja el minimapa: tu posición y la de tus compañeros visibles. */
-  drawMinimap(me, allies) {
+  drawMinimap(me, allies, trapMarks = []) {
     if (!this.mapLayer) return;
     const ctx = this.mctx;
     const w = this.minimap.width;
@@ -152,6 +161,11 @@ export class Hud {
       } else ctx.arc(a.x * sx, a.y * sy, 2.8, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.beginPath();
+    ctx.strokeStyle = this.role === 'monster' ? '#ff676e' : '#70ffe6';
+    ctx.lineWidth = 1.5;
+    ctx.arc(me.x*sx, me.y*sy, 7, 0, Math.PI*2);
+    ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#000';
     ctx.lineWidth = 1.5;
@@ -159,6 +173,26 @@ export class Hud {
     ctx.arc(me.x * sx, me.y * sy, 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (this.role === 'monster' && trapMarks.length) {
+      ctx.save();
+      ctx.font = 'bold 15px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const mark of trapMarks) {
+        const x = Math.max(10,Math.min(w-10,mark.x*sx));
+        const y = Math.max(10,Math.min(h-10,mark.y*sy));
+        ctx.beginPath();
+        ctx.arc(x,y,9,0,Math.PI*2);
+        ctx.fillStyle = '#ffcb53';
+        ctx.fill();
+        ctx.strokeStyle = '#271617';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#271617';
+        ctx.fillText('!',x,y+1);
+      }
+      ctx.restore();
+    }
   }
 
   update(state) {
@@ -180,15 +214,43 @@ export class Hud {
     // habilidades
     // la recarga total depende de cuántos monstruos haya (me.cm)
     const cm = me.cm || 1;
-    this.setCooldown($('act-ab1'), me.c1, C.ABILITIES[this.role][1].cooldown * cm);
+    const sprint = $('act-ab1');
+    const mon = this.role === 'monster';
+    this.setCooldown(sprint, me.c1, C.ABILITIES[this.role][1].cooldown * cm);
     this.setCooldown($('act-ab2'), me.c2, C.ABILITIES[this.role][2].cooldown * cm);
-    $('act-ab3').classList.toggle('used', !!me.u3);
-    // la Manada se desbloquea a mitad de partida: hasta entonces, candado con cuenta atrás
-    const lock = this.role === 'monster' && !me.u3 && me.r3 > 0 ? me.r3 : 0;
-    $('act-ab3').classList.toggle('locked', lock > 0);
-    $('act-ab3').querySelector('.cd').style.setProperty('--p', lock > 0 ? '100%' : '0%');
-    $('act-ab3').querySelector('.cd-text').textContent = lock > 0 ? Math.ceil(lock / 1000) : '';
-    if (this.role === 'monster') this.setCooldown($('act-ab4'), me.c4 || 0, C.ABILITIES.monster[4].cooldown * cm);
+    const ab3 = $('act-ab3');
+    const blocked = mon && !me.u3 ? me.packBlocked : null;
+    const lock = mon && !me.u3 && !blocked && me.r3 > 0 ? me.r3 : 0;
+    const reason = blocked === 'initialOnly' ? 'Solo el monstruo inicial puede usar Manada' :
+      blocked === 'captured' ? 'Manada bloqueada: ya has capturado a alguien' : '';
+    ab3.classList.toggle('used', !!me.u3);
+    ab3.classList.toggle('unavailable', !!blocked);
+    ab3.classList.toggle('locked', lock > 0);
+    ab3.disabled = mon && (!!blocked || !!me.u3 || lock > 0);
+    $('ab3-label').textContent = mon ? 'MANADA' : 'DESTELLO';
+    ab3.title = mon ? (me.u3 ? 'Manada ya utilizada' : reason || (lock ? `Manada disponible en ${Math.ceil(lock / 1000)} s` : 'Manada: 2 clones durante 10 s, un único uso')) :
+      'Destello (R, una vez): congela 3 s a los monstruos cercanos (la Energía lo recarga)';
+    ab3.setAttribute('aria-label', ab3.title);
+    ab3.querySelector('.cd').style.setProperty('--p', lock > 0 ? '100%' : '0%');
+    ab3.querySelector('.cd-text').textContent = lock > 0 ? Math.ceil(lock / 1000) : blocked ? 'NO' : '';
+    if (mon) {
+      const dash = $('act-ab4');
+      const def = C.ABILITIES.monster[4];
+      const left = me.dashLeft ?? def.maxUses;
+      dash.disabled = left === 0;
+      dash.title = 'Embestida · ' + left + ' de ' + def.maxUses + ' disponibles';
+      dash.setAttribute('aria-label', dash.title);
+      dash.querySelector('.charges').textContent = left + '/' + def.maxUses;
+      this.setCooldown(dash, left ? me.c4 || 0 : 0, def.cooldown * cm);
+      const recharge = $('act-ab5');
+      const refill = C.ABILITIES.monster[5];
+      recharge.disabled = left >= def.maxUses || me.c5 > 0;
+      recharge.title = left >= def.maxUses ? 'Embestidas completas' :
+        me.c5 > 0 ? 'Recarga disponible en ' + Math.ceil(me.c5/1000) + ' s' :
+          'Recarga (G) · Recupera una embestida';
+      recharge.setAttribute('aria-label', recharge.title);
+      this.setCooldown(recharge, me.c5 || 0, refill.cooldown * cm);
+    }
     // inventario
     for (let i = 0; i < 2; i++) {
       const el = $(`act-item${i}`);
@@ -215,13 +277,16 @@ export class Hud {
     }
     // efectos activos (texto + icono + tiempo: no depende solo del color)
     const fx = $('effects');
+    const key = JSON.stringify(me.fx.map(([name, ms]) => [name, ms > 0 ? Math.ceil(ms / 1000) : 0]));
+    if (key === this.effectsKey) return;
     const html = me.fx
       .map(([name, ms]) => {
         const icon = this.icons[name === 'track' ? 'tracker' : name];
         return `<span class="effect">${icon ? `<img src="${icon}" alt="">` : '<span class="dot"></span>'}${EFFECT_NAMES[name] || name}${ms > 0 ? ` <b>${Math.ceil(ms / 1000)}s</b>` : ''}</span>`;
       })
       .join('');
-    if (fx.innerHTML !== html) fx.innerHTML = html;
+    fx.innerHTML = html;
+    this.effectsKey = key;
   }
 
   setCooldown(el, remaining, total) {

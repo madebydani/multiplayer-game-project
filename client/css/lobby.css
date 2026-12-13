@@ -1,0 +1,272 @@
+#screen-lobby {
+  --paper:#f3e7c9;
+  --ember:#ed6040;
+  --gold:#ffbf69;
+  --ink:#101615;
+  --surv:#dbcfac;
+  color:var(--paper);
+  background:var(--ink);
+  isolation:isolate;
+  padding:0;
+  overflow-x:hidden;
+  align-items:flex-start;
+}
+#lobby-art {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+}
+.lobby-poster {
+  position:relative;
+  flex:none;
+  width:100%;
+  height:100%;
+  min-height:625px;
+  container-type:size;
+}
+#screen-lobby .lobby-panel {
+  position:absolute;
+  top:6%;right:max(4%, 50% - 85cqh);width:min(49%, 90cqh);height:90%;
+  display:grid;
+  grid-template-rows:10fr 43fr 6fr repeat(3,6fr) 17fr;
+  gap:0;
+  padding:5.7cqh 4cqh 3cqh min(6.6cqh, 5cqw);
+  max-height:none;
+  border:none;
+  background:none;
+  box-shadow:none;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  overflow:visible;
+  animation:none;
+  font:600 clamp(13px,min(1.33cqw,2.05cqh),23px)/1.12 "Segoe UI",Arial,sans-serif;
+}
+#screen-lobby .lobby-head {align-items:center; flex-wrap:nowrap; gap:.3em; padding:0 1% .35em;}
+#lobby-kind {font-size:.77em; letter-spacing:.04em; color:var(--paper); line-height:1.1; margin:0 0 .25em;}
+#screen-lobby .room-code {gap:.55em; flex-wrap:nowrap;}
+#screen-lobby #lobby-code, #screen-lobby .player-count strong, #screen-lobby .btn {
+  font-family:var(--display);
+  letter-spacing:.035em;
+  font-weight:800;
+  text-shadow:none;
+}
+#screen-lobby #lobby-code {font-size:2.28em;line-height:1.03;color:var(--gold);letter-spacing:.07em;}
+#screen-lobby .player-count strong {font-size:2em;line-height:1.05;}
+#screen-lobby .player-count span {font-size:.69em;color:var(--paper);letter-spacing:.06em;}
+#screen-lobby .btn, #screen-lobby select {
+  min-height:0;
+  border:1px solid #dbcfac88;
+  background:#0b100f;
+  border-radius:.2em;
+  color:var(--paper);
+  box-shadow:none;
+  cursor:pointer;
+  transition:background .15s,color .15s;
+}
+#screen-lobby .room-code .btn {padding:0 .8em; height:2.35em; font-size:.93em;}
+#screen-lobby #lobby-players {
+  display:grid;
+  grid-template-rows:repeat(6,1fr);
+  margin:.28em 0 0;
+  gap:.32em;
+  min-height:0;
+}
+#screen-lobby .player-list li {
+  border-radius:.34em;
+  border:1px solid #c9c19a38;
+  background:#202924;
+  padding:0 .8em;
+  gap:.68em;
+  min-height:0;
+  font-size:1em;
+  line-height:1.06;
+}
+#screen-lobby .player-list li:has(.badge-you) {border-color:#dbcfac99; background:#29352f;}
+#screen-lobby .player-list li.empty {opacity:1;color:#948f7e;background:#151c19;border-color:#494d4199;}
+#screen-lobby .player-list li.empty .pname {font-size:.87em;}
+#screen-lobby .player-list .dot {
+  width:2em;height:2em; overflow:hidden;
+  border:1px solid #e8dfbe66;box-shadow:none;
+}
+#screen-lobby .player-list li.empty .dot {width:1.75em;height:1.75em;background:transparent!important;}
+#screen-lobby .pname {min-width:0;font-weight:700;}
+#screen-lobby .skin-name {font-size:.71em;line-height:1.05;color:#dbcfac;margin-top:.08em;}
+#screen-lobby .badge {font-size:.68em;white-space:nowrap;letter-spacing:.035em;padding:.35em .72em;}
+#screen-lobby .badge-host {background:#302418; border-color:#d39753;}
+#screen-lobby .badge-host svg {height:1em;width:1em;}
+#screen-lobby .badge-bot {background:#202a24; color:#d5cdb6; border-color:#737362;}
+#screen-lobby .lobby-missing {align-self:center; font-size:.85em; margin:0;min-height:0; line-height:1.1;}
+#screen-lobby .lobby-settings {color:var(--paper); margin:0; font-size:.95em; gap:.4em; padding-left:.35em;}
+#screen-lobby .bot-controls {display:flex; width:51%; gap:.6em; background:none; padding:0; border:0;}
+#screen-lobby select {
+  height:clamp(29px,4cqh,48px);
+  font:inherit;
+  font-size:.94em;
+  padding:0 .68em;
+  min-width:0;
+}
+#screen-lobby select {color-scheme:dark;}
+#screen-lobby #lobby-map {width:51%;}
+#screen-lobby #lobby-duration {width:30%;}
+#screen-lobby .bot-controls select {flex:1 1 0;}
+#screen-lobby .menu-buttons {display:grid;grid-template-rows:1.18fr 1fr;gap:.45em; margin:.6em 0 0; align-items:stretch;}
+#screen-lobby .menu-buttons .btn {
+  justify-self:center;
+  width:100%;
+  font-size:.92em;
+  padding:0;
+  border:1px solid #747a67;
+  border-radius:0;
+
+  line-height:1;
+}
+#screen-lobby #btn-start {
+  width:100%;background:var(--ember);border:none;color:var(--ink);font-size:1.05em;
+}
+#screen-lobby #btn-start:disabled {background:#ad614b; opacity:1;cursor:not-allowed;}
+#screen-lobby .btn:enabled:hover, #screen-lobby #btn-start:enabled:hover {
+  background:var(--paper);color:var(--ink);border-color:var(--paper);
+}
+#screen-lobby #lobby-wait {margin:0; align-self:center; text-align:center; font-size:.9em;color:var(--gold);}
+#screen-lobby :disabled {cursor:default;}
+@media (max-aspect-ratio: 6/5), (max-width: 965px) {
+  #screen-lobby .lobby-panel {
+    right:2%;width:60%;padding:5cqh 2.4cqw 2.2cqh 5.4cqw;
+    font-size:clamp(13px,min(1.9cqw,2.1cqh),21px);
+  }
+}
+@media (max-width:740px), (max-aspect-ratio: 4/5) {
+  .lobby-poster {min-height:825px;}
+  #screen-lobby .lobby-panel {
+    top:19%;height:80%;right:1.5%;width:97%;padding:3.2cqh 2.5cqw 1.5cqh;
+    font-size:clamp(13px,3.4vw,17px);
+  }
+  #screen-lobby .lobby-settings {padding:0;}
+  #screen-lobby .bot-controls,#screen-lobby #lobby-map {width:60%;}
+  #screen-lobby #lobby-duration {width:42%;}
+  #screen-lobby .player-list li {gap:.4em;padding:0 .45em;}
+  #screen-lobby .room-code {gap:.32em;}
+  #screen-lobby .room-code .btn {padding:0 .46em;font-size:.86em;}
+  #screen-lobby #lobby-code {font-size:1.75em;}
+  #screen-lobby .player-count strong {font-size:1.5em;}
+  #screen-lobby .badge {font-size:.65em;padding:.3em .44em;}
+  #screen-lobby .player-list .dot {transform:none;}
+
+}
+
+
+@media (min-width:741px) and (max-height:530px) {
+  .lobby-poster {width:100%; min-height:360px;}
+  #screen-lobby .lobby-panel {
+    width:75%; height:92%; top:6%; right:1%; padding:4.7cqh 1.6% 1.5cqh 2.8%;
+    transform:none; grid-template-columns:1.15fr 1fr;
+    grid-template-rows:1.4fr repeat(3,1fr) 2fr;
+    column-gap:2%; font-size:13px;
+  }
+  #screen-lobby .lobby-head {grid-column:1;grid-row:1;gap:3px;}
+  #screen-lobby .room-code {gap:4px;}
+  #screen-lobby .room-code .btn {padding:0 .46em;font-size:.85em;}
+  #screen-lobby #lobby-code {font-size:1.65em;}
+  #screen-lobby .player-count strong {font-size:1.5em;}
+  #screen-lobby #lobby-players {grid-row:2/6;grid-column:1;}
+  #screen-lobby .player-list li {gap:.35em;padding:0 .4em;}
+  #screen-lobby .badge {font-size:.64em;padding:.35em;}
+  #screen-lobby .lobby-settings,#screen-lobby .menu-buttons,#screen-lobby .lobby-missing {grid-column:2;}
+  #screen-lobby .bot-controls,#screen-lobby #lobby-map {width:71%;gap:3px;}
+  #screen-lobby #lobby-duration {width:48%;}
+  #screen-lobby select {padding:0 .3em;}
+  #screen-lobby .menu-buttons {margin:0;}
+}
+
+/* El cartel secreto se limita a la sala activa. */
+#screen-menu .logo {color:#f3e7c9;}
+#lobby-art {touch-action:manipulation;}
+.odd-brand,.odd-burst {display:none;pointer-events:none;}
+#screen-lobby.odd {
+  --paper:#fff6db;
+  --ember:#dbff52;
+  --ink:#180e2d;
+  --gold:#ff82b4;
+  --surv:#dbff52;
+}
+#screen-lobby.odd .player-list li, #screen-lobby.odd .btn:not(#btn-start),
+#screen-lobby.odd select {
+  background:#281943;
+  border-color:#79549b;
+  color:#fff6db;
+}
+#screen-lobby.odd .player-list li.empty {color:#baabd2;background:#21143a;}
+#screen-lobby.odd .player-list li:has(.badge-you) {border-color:#dbff52;background:#433059;}
+#screen-lobby.odd .badge-you {color:#dbff52;border-color:#dbff52;background:#302047;}
+#screen-lobby.odd #btn-start:disabled {background:#9eaf51;}
+#screen-lobby.odd #lobby-kind {color:#dbff52;}
+#screen-lobby.odd .btn:not(#btn-start):enabled:hover {background:#fff6db;color:#180e2d;}
+.odd .odd-brand {
+  display:flex;
+  align-items:center;
+  position:absolute;
+  bottom:9%;
+  left:3%;
+  width:40%;
+  color:#fff6db;
+  transform:rotate(-7deg);
+  filter:drop-shadow(0 .75cqh #180e2d) drop-shadow(0 .5cqh #ff4e97);
+}
+.odd-brand svg {width:75%;overflow:visible;}
+.odd-brand b,.odd-burst b {
+  font:italic 400 10cqw/.8 Impact,"Arial Black",sans-serif;
+  color:#dbff52;
+  letter-spacing:-.025em;
+}
+.odd-brand b {transform:rotate(12deg);}
+.reveal .lobby-panel {animation:odd-shiver .135s steps(3) .26s 9;}
+.reveal .odd-burst {
+  display:grid;place-items:center;position:absolute;inset:0;overflow:hidden;
+  opacity:0;z-index:5;animation:odd-pop 1.57s 1.4s both;
+}
+.guest-reveal .odd-burst {--burst-duration:2.97s;animation-delay:0s;animation-duration:var(--burst-duration);}
+.guest-reveal .odd-burst::before {animation-delay:0s;animation-duration:2.97s;}
+.odd-burst::before {
+  content:"";position:absolute;width:160vmax;height:160vmax;
+  background:repeating-conic-gradient(#4e2180 0deg 10deg,#341555 10deg 20deg);
+  animation:odd-spin 1.65s 1.36s both;
+}
+.odd-burst b {
+  position:relative;font-size:min(70cqw,76cqh);
+  -webkit-text-stroke:1.6cqh #180e2d;
+  paint-order:stroke fill;
+  text-shadow:1cqh 1.7cqh #ff4e97,1.8cqh 3cqh #180e2d;
+  transform:rotate(-9deg);
+}
+@keyframes odd-shiver {
+  0%,100% {transform:translate(0);}
+  33% {transform:translate(4px,-3px) rotate(.3deg);}
+  70% {transform:translate(-5px,3px) rotate(-.4deg);}
+}
+@keyframes odd-pop {
+  0% {transform:scale(.04) rotate(-30deg);opacity:0;}
+  15% {transform:scale(1.15);opacity:1;}
+  26%,64% {transform:scale(1);opacity:1;}
+  100% {transform:scale(3.2) rotate(33deg);opacity:0;}
+}
+@keyframes odd-spin {to{transform:rotate(110deg);}}
+@media (max-aspect-ratio:6/5),(max-width:965px) {
+  .odd .odd-brand {width:34%;left:1.5%;}
+  .odd-brand b {font-size:8cqw;}
+}
+@media (max-width:740px),(max-aspect-ratio:4/5) {
+  .odd .odd-brand {width:32%;left:3%;bottom:83%;}
+}
+@media (min-width:741px) and (max-height:530px) {
+  .odd .odd-brand {width:21%;bottom:9%;}
+  .odd-brand b {font-size:5cqw;}
+}
+@media (prefers-reduced-motion:reduce) {
+  .reveal .lobby-panel,.odd-burst::before {animation:none;}
+  .reveal .odd-burst {animation-name:odd-fade;animation-duration:var(--burst-duration,1.57s) !important;}
+}
+.reduced .reveal .lobby-panel,.reduced .odd-burst::before {animation:none;}
+.reduced .reveal .odd-burst {animation-name:odd-fade;animation-duration:var(--burst-duration,1.57s) !important;}
+@keyframes odd-fade {0%,100% {opacity:0;} 18%,70% {opacity:1;}}

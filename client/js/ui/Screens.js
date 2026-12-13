@@ -1,3 +1,5 @@
+import { syncSecret } from './Secret67.js';
+import { cast, portrait } from '../art/Cast.js';
 /**
  * Pantallas HTML: menú principal, unirse, sala de espera, ajustes, ayuda,
  * créditos y pantalla final. También los avisos (toasts).
@@ -66,7 +68,7 @@ export class Screens {
         applyBodyClasses();
       });
     };
-    bindToggle('set-ambient', 'ambient');
+    bindToggle('set-menu-music', 'menuMusic');
     bindToggle('set-reduced', 'reducedMotion');
     bindToggle('set-labels', 'bigLabels');
     bindToggle('set-touch', 'forceTouch');
@@ -137,6 +139,8 @@ export class Screens {
     });
     if (push && id && this.current && id !== this.current) this.history.push(this.current);
     this.current = id;
+    if (!store.room) syncSecret(null, false);
+    Sound.setMenuVisible(id !== null && id !== 'screen-end');
     if (id === 'screen-lobby') this.renderLobby();
     if (id === 'screen-credits') this.loadStats();
     const first = id && document.querySelector(`#${id} input, #${id} .btn-primary`);
@@ -144,6 +148,7 @@ export class Screens {
   }
 
   hideAll() {
+    Sound.setMenuVisible(false);
     document.querySelectorAll('.screen').forEach((s) => {
       s.hidden = true;
     });
@@ -236,16 +241,21 @@ export class Screens {
     if (!room) return;
     const me = Net.playerId;
     const isHost = room.hostId === me;
+    syncSecret(room, isHost);
     $('lobby-code').textContent = room.code;
-    $('lobby-kind').textContent = room.isPublic ? 'Partida rápida (sala pública)' : 'Sala privada';
+    $('lobby-kind').textContent = room.settings.mode === '67' ? 'HUNTED 67' : room.isPublic ? 'Partida rápida (sala pública)' : 'Sala privada';
     $('lobby-count').textContent = `${room.players.length}/${room.max}`;
 
+    const secret = room.settings.mode === '67';
+    const theme = room.settings.mapType || 'forest';
     const items = room.players.map((p) => {
       const badges = [];
       if (p.id === room.hostId) badges.push(`<span class="badge badge-host">${CROWN}ANFITRIÓN</span>`);
       if (p.id === me) badges.push('<span class="badge badge-you">TÚ</span>');
       if (p.isBot) badges.push(`<span class="badge badge-bot">BOT · ${esc((C.BOT_LEVELS[p.level] || {}).name || '')}</span>`);
-      return `<li><span class="dot" style="background:${esc(p.color)}"></span><span class="pname">${esc(p.name)}</span>${badges.join('')}</li>`;
+      const index = Math.max(0, C.COLORS.indexOf(p.color));
+      const skin = secret ? '' : ' <small class="skin-name">' + esc(cast[theme][index][0]) + '</small>';
+      return `<li><span class="dot" style="background:${esc(p.color)}"><img alt="" src="${secret ? `assets/skins/v8/surv${index}_down_i0.png` : portrait(theme,index)}"></span><span class="pname${secret ? ' with-character' : ''}">${esc(p.name)}${skin}</span>${badges.join('')}</li>`;
     });
     for (let i = room.players.length; i < room.max; i++) items.push('<li class="empty"><span class="dot" style="background:#2a3a33"></span><span class="pname">Esperando jugador…</span></li>');
     $('lobby-players').innerHTML = items.join('');
@@ -365,13 +375,16 @@ export class Screens {
     else Sound.lose();
   }
 
-  toast(msg, type = '') {
-    const box = $('toasts');
+  toast(msg, type = '', duration = 3500) {
+    const playing = !$('hud').hidden;
+    const box = playing ? $('hud-toast') : $('toasts');
+    if (playing && box.firstElementChild?.textContent === msg) return;
     const d = document.createElement('div');
     d.className = `toast ${type}`;
     d.textContent = msg;
-    box.appendChild(d);
-    setTimeout(() => d.remove(), 3500);
+    if (playing) box.replaceChildren(d);
+    else box.appendChild(d);
+    setTimeout(() => d.remove(), duration);
   }
 
   loading(on) {

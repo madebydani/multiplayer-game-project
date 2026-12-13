@@ -1,9 +1,17 @@
+import { campusFloor, campusRoof, campusWall, paintCampusGround, schoolFurniture } from '../art/School.js';
+import { prepareForest } from '../art/Forest.js';
+import { weather } from './Weather.js';
+import { schoolWall } from '../art/Structure.js';
+import { projectShadows } from './Projection.js';
+import { lightSurfaces } from './SurfaceLight.js';
+import { halo, dressScene } from './Atmosphere.js';
+import { paintGround } from '../art/Terrain.js';
 /**
  * Construye la parte visual del mapa a partir de los datos generados por
  * shared/mapgen.js. No tiene lógica de juego: solo dibuja.
  *
  * Capas (depth):
- *   0 suelo (tilemap)   1 caminos/musgo   2 decoración   3 sombras
+ *   0 suelo por bloques   1 caminos/musgo   2 decoración   3 sombras
  *   4-6 troncos, rocas, estructuras   7 objetos   10 jugadores
  *   20 arbustos (tapan al jugador)   30 copas de árboles   35 humo   40 efectos
  */
@@ -34,43 +42,18 @@ function h(n) {
 }
 
 export function buildWorld(scene, map) {
-  const T = map.tile;
   const firstChild = scene.children.list.length; // para saber qué objetos crea esta función
   const reduced = Settings.get('reducedMotion');
   const village = map.theme === 'village';
   const school = map.theme === 'school';
 
-  // ---- suelo: tilemap con 4 variantes de hierba
-  const data = [];
-  for (let r = 0; r < map.rows; r++) {
-    const row = new Array(map.cols);
-    for (let c = 0; c < map.cols; c++) row[c] = map.ground[r * map.cols + c];
-    data.push(row);
-  }
-  const tilemap = scene.make.tilemap({ data, tileWidth: T, tileHeight: T });
-  const groundKey = school ? 'tiles_school' : village ? 'tiles_village' : 'tiles_grass';
-  const tileset = tilemap.addTilesetImage(groundKey, groundKey, T, T, 0, 0);
-  tilemap.createLayer(0, tileset, 0, 0).setDepth(DEPTH.GROUND);
-
-  // ---- claros alrededor de los puntos de interés
-  map.pois.forEach((p) => {
-    if (village || school) return; // en el pueblo y el instituto no hay claros de hierba
-    scene.add.image(p.x, p.y, 'clearing').setScale(p.kind === 'cabin' ? 3.6 : 2.8).setDepth(DEPTH.PATH).setAlpha(0.9);
-  });
-  // ---- musgo
-  // musgo en el bosque; manchas de quemado en el pueblo
-  if (map.decor) map.decor.moss.forEach((m) => scene.add.image(m.x, m.y, school ? 'stain' : village ? 'scorch' : 'moss').setScale(m.s * (village || school ? 1.3 : 1.6)).setDepth(DEPTH.PATH));
-
-  // ---- caminos: muchas manchas de tierra suaves (Blitter = muy eficiente)
-  // calles empedradas en el pueblo, tierra en el bosque
-  const dirt = scene.add.blitter(0, 0, school ? 'corrfloor' : village ? 'cobble' : 'dirt').setDepth(DEPTH.PATH).setAlpha(village ? 0.7 : 1);
-  map.pathCells.forEach((cell) => {
-    const cx = cell % map.cols;
-    const cy = (cell - cx) / map.cols;
-    const jx = (h(cell) - 0.5) * 10;
-    const jy = (h(cell + 7777) - 0.5) * 10;
-    dirt.create(cx * T + T / 2 - 36 + jx, cy * T + T / 2 - 36 + jy);
-  });
+  const forest = map.theme === 'forest' && !scene.secret67;
+  const campus = !!map.campus && !scene.secret67;
+  const grove = forest || campus;
+  if (grove) prepareForest(scene);
+  const art = key => grove && scene.textures.exists('grove_' + key) ? 'grove_' + key : key;
+  if (campus) paintCampusGround(scene, map);
+  else paintGround(scene, map);
 
   // ---- decoración menuda
   if (map.decor) {
@@ -85,6 +68,11 @@ export function buildWorld(scene, map) {
   // ---- casas: suelo interior, cofre, felpudos y tejado (que se aclara al entrar)
   const roofs = []; // roofs[id de la casa] (null en el piso superior, que no tiene tejado visible)
   (map.houses || []).forEach((hs) => {
+    if (hs.kind==='campusFacade') {
+      scene.add.image(hs.x+hs.w/2+12,hs.y+hs.h/2+15,'shadow').setDisplaySize(hs.w+74,hs.h+65).setAlpha(.8).setDepth(DEPTH.SHADOW);
+      scene.add.image(hs.x+hs.w/2,hs.y+hs.h/2,campusRoof(scene,hs)).setDepth(DEPTH.CANOPY+1);
+      return;
+    }
     if (hs.kind === 'upper' || hs.kind === 'floor') {
       // piso superior: un "recorte" iluminado flotando en la oscuridad
       scene.add.rectangle(hs.x + hs.w / 2, hs.y + hs.h / 2, hs.w + 60, hs.h + 60, 0x050807).setDepth(DEPTH.GROUND);
@@ -92,7 +80,8 @@ export function buildWorld(scene, map) {
       scene.add.image(hs.x + hs.w / 2 + 18, hs.y + hs.h / 2 + 20, 'shadow').setDisplaySize(hs.w * 1.45, hs.h * 1.55).setDepth(DEPTH.SHADOW).setAlpha(0.8);
     }
     const ruin = hs.kind === 'ruin';
-    scene.add.tileSprite(hs.x + hs.w / 2, hs.y + hs.h / 2, hs.w, hs.h, hs.kind === 'floor' ? 'floor_school' : ruin ? 'floor_burnt' : 'floor').setDepth(DEPTH.DECOR + 0.5);
+    if (hs.campusRoom) scene.add.image(hs.x+hs.w/2,hs.y+hs.h/2,campusFloor(scene,hs)).setDepth(DEPTH.DECOR+.5);
+    else scene.add.tileSprite(hs.x + hs.w / 2, hs.y + hs.h / 2, hs.w, hs.h, hs.kind === 'floor' ? 'floor_school' : ruin ? 'floor_burnt' : art('floor')).setDepth(DEPTH.DECOR + 0.5);
     if (hs.chest) scene.add.image(hs.chest.x, hs.chest.y + 2, 'chest').setDepth(DEPTH.DECOR + 0.7).setTint(hs.rare ? 0xd8b8ff : ruin ? 0x9a8a7a : 0xffffff);
     if (ruin) {
       roofs[hs.id] = null; // casa destruida: sin techo
@@ -111,7 +100,7 @@ export function buildWorld(scene, map) {
       return;
     }
     const roof = scene.add
-      .image(hs.x + hs.w / 2, hs.y + hs.h / 2, `houseroof${hs.v}`)
+      .image(hs.x + hs.w / 2, hs.y + hs.h / 2, art(`houseroof${hs.v}`))
       .setDisplaySize(hs.w + 20, hs.h + 20)
       .setDepth(DEPTH.CANOPY + 1);
     roofs[hs.id] = roof;
@@ -128,7 +117,11 @@ export function buildWorld(scene, map) {
   });
   // escaleras y decoración interior (sin colisión)
   (map.stairs || []).forEach((s) => {
-    scene.add.image(s.x + s.w / 2, s.y + s.h / 2, `stairs_${s.dir}`).setDisplaySize(s.w, s.h).setDepth(DEPTH.DECOR + 0.6);
+    const portal=s.dir==='in'||s.dir==='out';
+    const key=portal?'campus_threshold':'stairs_'+s.dir;
+    const sprite=scene.add.image(s.x+s.w/2,s.y+s.h/2,key).setDepth(DEPTH.DECOR+.62);
+    if(portal && s.h>s.w) sprite.setDisplaySize(s.h,s.w).setRotation(Math.PI/2);
+    else sprite.setDisplaySize(s.w,s.h);
   });
   const INDOOR_DEPTH = { rug: 0.55, rug_big: 0.55, candle: 0.8, scorch: 0.52 };
   (map.indoor || []).forEach((d) => {
@@ -149,17 +142,17 @@ export function buildWorld(scene, map) {
         if (p.dead) {
           // árbol quemado: sin hojas, se ve a través
           scene.add.image(p.x + 10, p.y + 12, 'shadow').setDisplaySize(size * 0.8, size * 0.75).setDepth(DEPTH.SHADOW).setAlpha(0.5);
-          scene.add.image(p.x, p.y, 'trunk').setDisplaySize(p.r * 2.5, p.r * 2.5).setDepth(DEPTH.LOW).setRotation(rot).setTint(0x6a6058);
+          scene.add.image(p.x, p.y, art('trunk')).setDisplaySize(p.r * 2.5, p.r * 2.5).setDepth(DEPTH.LOW).setRotation(rot).setTint(0x6a6058);
           const dc = scene.add.image(p.x, p.y, `deadcanopy${p.v % 2}`).setDisplaySize(size, size).setRotation(rot).setDepth(DEPTH.CANOPY + h(i + 99));
           canopies.set(map.obstacles[p.o], dc);
           break;
         }
-        scene.add.image(p.x + 12, p.y + 14, 'shadow').setDisplaySize(size * 1.15, size * 1.05).setDepth(DEPTH.SHADOW).setAlpha(0.75);
-        scene.add.image(p.x, p.y, 'trunk').setDisplaySize(p.r * 2.5, p.r * 2.5).setDepth(DEPTH.LOW).setRotation(rot);
+        scene.add.image(p.x + 12, p.y + 14, 'shadow').setDisplaySize(size * 1.08, size * 1.02).setDepth(DEPTH.SHADOW).setAlpha(0.75);
+        scene.add.image(p.x, p.y, art('trunk')).setDisplaySize(p.r * 2.5, p.r * 2.5).setDepth(DEPTH.LOW).setRotation(rot);
         const canopy = scene.add
-          .image(p.x, p.y - 4, `canopy${p.v}`)
+          .image(p.x, p.y - 4, art(`canopy${p.v}`))
           .setDisplaySize(size, size)
-          .setRotation(rot)
+          .setRotation(forest ? (h(i + 1) - .5) * .85 : rot)
           .setDepth(DEPTH.CANOPY + h(i + 99));
         canopy.baseScale = canopy.scaleX;
         canopies.set(map.obstacles[p.o], canopy);
@@ -167,29 +160,29 @@ export function buildWorld(scene, map) {
       }
       case 'rock':
         scene.add.image(p.x + 5, p.y + 6, 'shadow').setDisplaySize(p.r * 2.8, p.r * 2.4).setDepth(DEPTH.SHADOW);
-        scene.add.image(p.x, p.y, `rock${p.v}`).setDisplaySize(p.r * 2.25, p.r * 2.25).setRotation(rot).setDepth(DEPTH.LOW);
+        scene.add.image(p.x, p.y, art(`rock${p.v}`)).setDisplaySize(p.r * 2.25, p.r * 2.25).setRotation(rot).setDepth(DEPTH.LOW);
         break;
       case 'cabin':
         scene.add.image(p.x + p.w / 2 + 14, p.y + p.h / 2 + 16, 'shadow').setDisplaySize(p.w * 1.5, p.h * 1.6).setDepth(DEPTH.SHADOW);
-        scene.add.image(p.x + p.w / 2, p.y + p.h / 2, `cabin${p.v}`).setDisplaySize(p.w + 6, p.h + 6).setDepth(DEPTH.STRUCT);
+        scene.add.image(p.x + p.w / 2, p.y + p.h / 2, art(`cabin${p.v}`)).setDisplaySize(p.w + 6, p.h + 6).setDepth(DEPTH.STRUCT);
         break;
       case 'crate':
       case 'tent':
         scene.add.image(p.x + p.w / 2 + 4, p.y + p.h / 2 + 5, 'shadow').setDisplaySize(p.w * 1.5, p.h * 1.5).setDepth(DEPTH.SHADOW);
-        scene.add.image(p.x + p.w / 2, p.y + p.h / 2, p.type).setDisplaySize(p.w, p.h).setDepth(DEPTH.STRUCT);
+        scene.add.image(p.x + p.w / 2, p.y + p.h / 2, art(p.type)).setDisplaySize(p.w, p.h).setDepth(DEPTH.STRUCT);
         break;
       case 'log':
         scene.add.image(p.x + p.w / 2 + 3, p.y + p.h / 2 + 5, 'shadow').setDisplaySize(p.w * 1.3, p.h * 2).setDepth(DEPTH.SHADOW);
-        scene.add.image(p.x + p.w / 2, p.y + p.h / 2, 'log').setDisplaySize(p.w, p.h + 4).setDepth(DEPTH.STRUCT);
+        scene.add.image(p.x + p.w / 2, p.y + p.h / 2, art('log')).setDisplaySize(p.w, p.h + 4).setDepth(DEPTH.STRUCT);
         break;
       case 'barrel':
       case 'well':
       case 'monolith':
         scene.add.image(p.x + 4, p.y + 6, 'shadow').setDisplaySize(p.r * 3, p.r * 3).setDepth(DEPTH.SHADOW);
-        scene.add.image(p.x, p.y, p.type).setDisplaySize(p.r * 2.4, p.r * 2.4).setRotation(p.type === 'well' ? 0 : rot).setDepth(DEPTH.STRUCT);
+        scene.add.image(p.x, p.y, art(p.type)).setDisplaySize(p.r * 2.4, p.r * 2.4).setRotation(p.type === 'well' ? 0 : rot).setDepth(DEPTH.STRUCT);
         break;
       case 'campfire': {
-        scene.add.image(p.x, p.y, 'campfire').setDisplaySize(p.r * 4, p.r * 4).setDepth(DEPTH.STRUCT);
+        scene.add.image(p.x, p.y, 'campfire').setDisplaySize(p.r * 3.3, p.r * 3.3).setDepth(DEPTH.STRUCT);
         const flame = scene.add.image(p.x, p.y, 'flame').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.FX).setScale(1.3);
         flames.push(flame);
         break;
@@ -201,12 +194,12 @@ export function buildWorld(scene, map) {
       case 'fountain':
       case 'brazier':
         scene.add.image(p.x + 4, p.y + 6, 'shadow').setDisplaySize(p.r * 3, p.r * 3).setDepth(DEPTH.SHADOW);
-        scene.add.image(p.x, p.y, p.type).setDisplaySize(p.r * 2.4, p.r * 2.4).setDepth(DEPTH.STRUCT);
+        scene.add.image(p.x, p.y, art(p.type)).setDisplaySize(p.r * 2.4, p.r * 2.4).setDepth(DEPTH.STRUCT);
         if (p.type === 'brazier') flames.push(scene.add.image(p.x, p.y, 'flame').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.FX).setScale(0.9));
         break;
       case 'swall':
         // paredes del instituto (los bloques macizos se ven como techo oscuro)
-        scene.add.tileSprite(p.x + p.w / 2, p.y + p.h / 2, p.w, p.h, p.big ? 'wallfill' : 'schoolwall').setDepth(DEPTH.STRUCT);
+        schoolWall(scene, p, DEPTH.STRUCT);
         break;
       case 'locker': {
         const rotBy = { down: 0, up: Math.PI, right: -Math.PI / 2, left: Math.PI / 2 }[p.dir] || 0;
@@ -218,6 +211,9 @@ export function buildWorld(scene, map) {
           .setDepth(DEPTH.STRUCT + 0.2);
         break;
       }
+      case 'schoolFurniture':
+        schoolFurniture(scene,p,DEPTH.STRUCT);
+        break;
       case 'desk':
       case 'tdesk':
         scene.add.image(p.x + p.w / 2 + 3, p.y + p.h / 2 + 4, 'shadow').setDisplaySize(p.w * 1.3, p.h * 1.6).setDepth(DEPTH.SHADOW).setAlpha(0.5);
@@ -231,7 +227,7 @@ export function buildWorld(scene, map) {
         // la barricada vertical es la horizontal girada 90°
         const vertical = p.h > p.w;
         scene.add
-          .image(p.x + p.w / 2, p.y + p.h / 2, p.type)
+          .image(p.x + p.w / 2, p.y + p.h / 2, art(p.type))
           .setDisplaySize(vertical ? p.h : p.w, vertical ? p.w : p.h)
           .setRotation(vertical ? Math.PI / 2 : 0)
           .setDepth(DEPTH.STRUCT);
@@ -248,7 +244,7 @@ export function buildWorld(scene, map) {
       case 'cart':
       case 'fence':
         scene.add.image(p.x + p.w / 2 + 4, p.y + p.h / 2 + 5, 'shadow').setDisplaySize(p.w * 1.3, p.h * 2.2).setDepth(DEPTH.SHADOW).setAlpha(0.6);
-        scene.add.image(p.x + p.w / 2, p.y + p.h / 2, p.type).setDisplaySize(p.w, p.h).setFlipX(!!p.v).setDepth(DEPTH.STRUCT);
+        scene.add.image(p.x + p.w / 2, p.y + p.h / 2, art(p.type)).setDisplaySize(p.w, p.h).setFlipX(!!p.v).setDepth(DEPTH.STRUCT);
         break;
       case 'burning':
         // ruina que sigue ardiendo (sin colisión)
@@ -259,9 +255,13 @@ export function buildWorld(scene, map) {
         scene.add.image(p.x + p.w / 2, p.y + p.h / 2, `furn_${p.sub}`).setDisplaySize(p.w, p.h).setFlipX(!!p.flip).setDepth(DEPTH.STRUCT);
         break;
       case 'hwall': {
+        if (p.style==='campus') {
+          campusWall(scene,p,DEPTH.STRUCT);
+          break;
+        }
         // paredes de troncos de las casas
         const vertical = p.h > p.w;
-        const ts = scene.add.tileSprite(p.x + p.w / 2, p.y + p.h / 2, vertical ? p.h : p.w, 16, p.style === 'ruin' ? 'brickwall' : 'logwall').setDepth(DEPTH.STRUCT);
+        const ts = scene.add.tileSprite(p.x + p.w / 2, p.y + p.h / 2, vertical ? p.h : p.w, 16, p.style === 'ruin' ? 'brickwall' : art('logwall')).setDepth(DEPTH.STRUCT);
         if (vertical) ts.setRotation(Math.PI / 2);
         break;
       }
@@ -284,20 +284,18 @@ export function buildWorld(scene, map) {
 
   // luces del mapa (hogueras, faroles, piedras rúnicas)
   map.lights.forEach((l) => {
-    const color = l.kind === 'fire' ? 0xffa050 : l.kind === 'lamp' ? 0xffd27a : l.kind === 'totem' ? 0xff3d64 : l.kind === 'fluor' ? 0xd8ecff : l.kind === 'exit' ? 0x55ff88 : 0x6fe3ff;
-    const glow = scene.add.image(l.x, l.y, 'light').setBlendMode(Phaser.BlendModes.ADD).setTint(color).setDepth(DEPTH.FX - 1);
-    glow.setDisplaySize(l.r * 1.6, l.r * 1.6).setAlpha(l.kind === 'fire' ? 0.35 : 0.2);
+    const glow = halo(scene, l);
     lights.push({ x: l.x, y: l.y, r: l.r, kind: l.kind, glow });
   });
 
   // ---- arbustos (sin colisión: tapan a quien se esconde dentro)
   const bushes = map.bushes.map((b, i) =>
     scene.add
-      .image(b.x, b.y, `bush${b.v}`)
+      .image(b.x, b.y, art(`bush${b.v}`))
       .setDisplaySize(b.r * 2.6, b.r * 2.6)
       .setRotation(h(i + 555) * Math.PI * 2)
       .setDepth(DEPTH.BUSH)
-      .setTint(village ? 0x7a6a4a : 0xffffff) // en el pueblo: matorrales secos
+      .setTint(village ? 0xe7a571 : 0xffffff) // en el pueblo: matorrales secos
       .setData('r', b.r)
   );
 
@@ -305,7 +303,7 @@ export function buildWorld(scene, map) {
   if (map.decor) {
     map.decor.border.forEach((b, i) => {
       scene.add
-        .image(b.x, b.y, village ? `deadcanopy${b.v % 2}` : `canopy${b.v}`)
+        .image(b.x, b.y, village ? `deadcanopy${b.v % 2}` : art(`canopy${b.v}`))
         .setDisplaySize(b.c * 2.4, b.c * 2.4)
         .setRotation(h(i + 3) * 6.28)
         .setDepth(DEPTH.CANOPY);
@@ -325,10 +323,10 @@ export function buildWorld(scene, map) {
   if (map.decor && !reduced) {
     map.decor.fireflies.forEach((f, i) => {
       const s = scene.add
-        .image(f.x, f.y, 'spark')
+        .image(f.x, f.y, school ? 'spark' : village ? 'cinder' : 'mote')
         .setBlendMode(Phaser.BlendModes.ADD)
         .setTint(school ? 0xbfc8d0 : village ? (i % 3 ? 0xff8a3a : 0xffc070) : i % 3 ? 0xd8ff8a : 0x9affe0)
-        .setScale(school ? 0.3 : village ? 0.4 : 0.55)
+        .setScale(school ? 0.3 : village ? 0.76 : 0.89)
         .setDepth(DEPTH.FX)
         .setAlpha(0);
       if (school) {
@@ -373,13 +371,6 @@ export function buildWorld(scene, map) {
     });
   }
 
-  // Animación de llamas (parpadeo)
-  if (!reduced) {
-    flames.forEach((f, i) => {
-      scene.tweens.add({ targets: f, scale: { from: 1.1, to: 1.6 }, alpha: { from: 0.7, to: 1 }, duration: 160 + i * 20, yoyo: true, repeat: -1 });
-    });
-  }
-
   // Índice espacial simple para los arbustos (para el efecto de transparencia)
   const bushGrid = new Map();
   bushes.forEach((b) => {
@@ -398,7 +389,12 @@ export function buildWorld(scene, map) {
     return out;
   }
 
-  const cull = createCuller(scene.children.list.slice(firstChild));
+  const scenery = scene.children.list.slice(firstChild);
+  const cull = createCuller(scenery);
+  projectShadows(scene, scenery, lights);
+  dressScene(scene, map, lights, flames);
+  weather(scene, map, flames, lights);
+  lightSurfaces(scene);
   return { canopies, bushes, bushesNear, lights, flames, fireflies, roofs, totems, bells, cull };
 }
 
@@ -430,12 +426,16 @@ function createCuller(objects) {
     o.setVisible(false);
   });
   let shown = new Set();
+  let previousBounds = null;
   return function cull(cam, margin = 220) {
     const v = cam.worldView;
     const x0 = Math.floor((v.x - margin) / CELL);
     const x1 = Math.floor((v.right + margin) / CELL);
     const y0 = Math.floor((v.y - margin) / CELL);
     const y1 = Math.floor((v.bottom + margin) / CELL);
+    // Sin cambio de celdas, el conjunto visible es idéntico.
+    if (previousBounds && previousBounds[0] === x0 && previousBounds[1] === x1 && previousBounds[2] === y0 && previousBounds[3] === y1) return shown.size;
+    previousBounds = [x0, x1, y0, y1];
     const now = new Set();
     for (let cy = y0; cy <= y1; cy++) {
       for (let cx = x0; cx <= x1; cx++) {

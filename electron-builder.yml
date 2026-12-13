@@ -1,0 +1,11 @@
+appId: com.hunted.game
+productName: HUNTED
+asar: false
+
+directories:
+  output: dist
+
+win:
+  target:
+    - nsis
+    - portable

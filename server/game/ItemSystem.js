@@ -4,10 +4,13 @@
  */
 const C = require('../../shared/constants');
 
-// el Teletransporte aparece a menudo: 3 de cada 10 objetos de superviviente
-const SURVIVOR_ITEMS = ['boots', 'boots', 'energy', 'energy', 'smoke', 'decoy', 'invis', 'teleport', 'teleport', 'teleport'];
-const MONSTER_ITEMS = ['speed', 'speed', 'tracker', 'radar', 'trap', 'trap'];
-const RARE_ITEMS = ['invis', 'smoke', 'decoy', 'teleport', 'medkit', 'medkit']; // cofre de los pisos de arriba (el Botiquín solo sale aquí)
+// Pesos por equipo, compartidos por la primera aparición y las reposiciones.
+function pool(weights) {
+  return Object.entries(weights).flatMap(([type, count]) => Array(count).fill(type));
+}
+const SURVIVOR_ITEMS = pool({boots: 31, energy: 31, smoke: 15, invis: 15, decoy: 3, teleport: 5});
+const MONSTER_ITEMS = pool({speed: 2, tracker: 1, radar: 1, trap: 2});
+const RARE_ITEMS = pool({invis: 28, smoke: 28, medkit: 34, decoy: 5, teleport: 5});
 
 class ItemSystem {
   constructor(game) {

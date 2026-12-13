@@ -193,7 +193,9 @@ select {
 .team-badge strong { font-size: 0.95rem; letter-spacing: 0.1em; color: var(--surv); }
 .team-badge.monster strong { color: var(--mon); }
 .team-badge.monster { border-color: rgba(255, 90, 114, 0.4); }
-.hud-center { text-align: center; flex: 1; }
+#hud-toast { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(52vw, 420px); pointer-events: none; }
+#hud-toast .toast { padding: 5px 10px; font-size: .8rem; }
+.hud-center { position: relative; text-align: center; flex: 1; }
 .timer {
   display: inline-block; font-family: 'Consolas', 'Courier New', monospace; font-size: 2rem; font-weight: 800;
   padding: 4px 18px; border-radius: 12px; background: var(--panel); border: 1px solid var(--panel-border);
@@ -204,7 +206,7 @@ select {
 @keyframes pulse { 50% { transform: scale(1.06); } }
 .hud-count { margin-top: 6px; font-size: 0.85rem; display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; text-shadow: 0 1px 4px #000; }
 .hud-count b { font-size: 1.05rem; margin-right: 3px; }
-#minimap { width: 168px; height: 126px; border-radius: 12px; border: 1px solid var(--panel-border); background: rgba(6, 12, 10, 0.85); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
+#minimap { width: clamp(204px, 20vw, 264px); height: auto; aspect-ratio: 4 / 3; flex: none; border-radius: 12px; border: 1px solid var(--panel-border); background: rgba(6, 12, 10, 0.85); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); }
 
 .banner {
   position: absolute; left: 50%; top: 26%; transform: translate(-50%, -50%); text-align: center;
@@ -248,10 +250,19 @@ select {
 .act .cd { position: absolute; inset: 0; background: conic-gradient(rgba(0, 0, 0, 0.72) var(--p, 0%), transparent 0); z-index: 1; pointer-events: none; }
 .act .cd-text { position: absolute; z-index: 3; font-weight: 800; font-size: 1.1rem; text-shadow: 0 1px 4px #000; }
 .act.on-cd .label { opacity: 0.4; }
+#act-ab4 { padding: 0; font-variant-numeric: tabular-nums; }
+#act-ab4 svg, #act-ab4 .cd-text { position: absolute; top: 10%; height: 34%; line-height: 1.15; }
+#act-ab4 .label { position: absolute; top: 46%; font-size: 8px; line-height: 11px; letter-spacing: 0; opacity: 1; }
+#act-ab4 .dash-count { position: absolute; bottom: 10%; display: flex; align-items: center; gap: 4px; z-index: 3; font: bold 12px/1 Arial, sans-serif; color: white; }
+#act-ab4 .key { position: static; font: bold 10px/1 Arial, sans-serif; color: #ff9aab; }
+#act-ab4:disabled { opacity: 0.7; cursor: not-allowed; }
+.menu-version { color: var(--muted); font-size: 0.75em; white-space: nowrap; }
 body:not(.monster-team) #act-ab4 { display: none; }
 .act-dash { border-color: rgba(255, 90, 114, 0.6); }
 .act-once { width: 56px; height: 56px; border-color: rgba(242, 196, 90, 0.5); }
 .act-once.used { opacity: 0.35; }
+.act-once.unavailable { opacity: 0.4; cursor: not-allowed; }
+.act-once.unavailable .label { transform: translateY(-10px); }
 .act-once.locked .label { opacity: 0.35; }
 .act-once .cd-text { font-size: 0.8rem; }
 .act-once.used .label::after { content: " ✓"; }
@@ -294,7 +305,7 @@ body:not(.monster-team) #act-ab4 { display: none; }
   .btn { min-height: 44px; }
   .field { margin-bottom: 8px; }
   .timer { font-size: 1.4rem; min-width: 90px; }
-  #minimap { width: 120px; height: 90px; }
+  #minimap { width: clamp(148px, 21vw, 192px); }
   .team-badge { min-width: 0; padding: 6px 10px 6px 6px; }
   .team-badge .team-icon { width: 26px; height: 26px; }
   .hud-count { font-size: 0.75rem; }
@@ -347,3 +358,6 @@ body:not(.monster-team) #act-ab4 { display: none; }
 .big-labels { --label-scale: 1.35; }
 .big-labels .panel { background: rgba(6, 10, 9, 0.97); }
 .big-labels .hud-count, .big-labels .effect { font-size: 1rem; }
+
+/* V6: identificador de skin sin sustituir el nombre del jugador. */
+.skin-name { display: block; font-size: 0.74em; opacity: 0.8; font-weight: normal; }

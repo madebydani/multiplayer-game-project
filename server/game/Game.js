@@ -53,7 +53,7 @@ class Game {
   // ---------------------------------------------------------------- inicio
   start(lobbyPlayers) {
     const now = Date.now();
-    this.map = MapGen.generateMap(this.seed, lobbyPlayers.length, { type: this.mapType });
+    this.map = MapGen.generateMap(this.seed, lobbyPlayers.length, { type: this.mapType, mode: this.room.settings?.mode });
     this.items = new ItemSystem(this);
 
     // Rol aleatorio: un monstruo
@@ -85,6 +85,8 @@ class Game {
     const roster = Array.from(this.players.values()).map((p) => ({
       id: p.id,
       name: p.name,
+      // La etiqueta del monstruo recupera el apodo o el nombre original del bot.
+      monsterName: this.room.settings?.mode === '67' ? this.room.players.get(p.id).name : p.name,
       color: p.color,
       role: p.role,
       x: Math.round(p.x),
@@ -94,6 +96,7 @@ class Game {
       this.io.to(p.socketId).emit('game:started', {
         seed: this.seed,
         mapType: this.mapType,
+        mode: this.room.settings?.mode || 'normal',
         playerCount: lobbyPlayers.length,
         checksum: this.map.checksum,
         durationMs: this.durationMs,
@@ -207,7 +210,14 @@ class Game {
         p.x = st.to.x;
         p.y = st.to.y;
         p.stairsCd = now + 700;
-        this.io.to(p.socketId).emit('game:stairs', { dir: st.dir });
+        if (st.room !== undefined) {
+          p.inputQueue.length=0;
+          if(p.bot) {
+            p.bot.path=[];
+            p.bot.repathAt=0;
+          }
+        }
+        this.io.to(p.socketId).emit('game:stairs', {dir:st.dir,room:st.room});
       }
       // 2. Energía
       // ¿Está dentro de una casa? (-1 si no)
@@ -297,7 +307,6 @@ class Game {
       p.fx.trackRange = M.LAIR_TRACK_RANGE;
       this.io.to(p.socketId).emit('game:notice', { kind: 'lair', text: 'Guarida: Rastreo gratis durante 6 s' });
     }
-    // Tótem del bosque: recarga el Sprint al instante (cada 30 s como mucho)
     for (const t of this.map.totems || []) {
       if (now < (p.totemCd || 0)) break;
       if ((p.x - t.x) ** 2 + (p.y - t.y) ** 2 <= M.TOTEM_RANGE * M.TOTEM_RANGE) {
@@ -407,8 +416,15 @@ class Game {
     return Math.max(0, this.endsAt - now - this.durationMs * (1 - def.unlockAt));
   }
 
+  /** Solo el monstruo original, sin capturas, puede desbloquear Manada. */
+  packBlockReason(p) {
+    if (p.role !== 'monster' || p.initialRole !== 'monster') return 'initialOnly';
+    if (p.captures > 0) return 'captured';
+    return null;
+  }
+
   packReady(p, now) {
-    return p.role === 'monster' && !p.used.pack && this.packUnlockIn(now) === 0 && now >= p.frozenUntil;
+    return !this.packBlockReason(p) && !p.used.pack && this.packUnlockIn(now) === 0 && now >= p.frozenUntil && p.hiddenIn === null;
   }
 
   /** Manada: el monstruo se "multiplica por 3" (2 clones) durante unos segundos. */
@@ -624,7 +640,18 @@ class Game {
         if ((s.x - t.x) ** 2 + (s.y - t.y) ** 2 > def.radius * def.radius) continue;
         this.traps.delete(id);
         s.frozenUntil = Math.max(s.frozenUntil, now + def.stunMs);
-        this.emitAll('game:trapGone', { id, x: t.x, y: t.y, sprung: true, victimId: s.id });
+        const event = { id, x: t.x, y: t.y, sprung: true, victimId: s.id };
+        // Solo el dueño recibe la posición al pisar el cepo, sin rastreo posterior.
+        const hit = { x: Math.round(s.x), y: Math.round(s.y), ms: def.alertMs };
+        for (const viewer of this.players.values()) {
+          if (viewer.isBot) continue;
+          this.io.to(viewer.socketId).emit('game:trapGone', viewer.id === t.owner ? { ...event, hit } : event);
+        }
+        const owner = this.players.get(t.owner);
+        if (owner?.bot) {
+          owner.bot.lastSeen = { x: hit.x, y: hit.y };
+          owner.bot.lastSeenAt = now;
+        }
         break;
       }
     }
@@ -735,11 +762,16 @@ class Game {
     return false;
   }
 
-  /** Radar: posición aproximada (con ruido) de todos los supervivientes. */
+  // El tronco del bosque protege también de las pistas de posición.
+  inHollowLog(p) {
+    return p.hiddenIn != null && this.map.hides[p.hiddenIn]?.kind === 'hollowlog';
+  }
+
+  /** Radar: posición aproximada con ruido. */
   sendRadar(p, duration) {
     const points = [];
     for (const s of this.players.values()) {
-      if (s.role !== 'survivor') continue;
+      if (s.role !== 'survivor' || this.inHollowLog(s)) continue;
       points.push({ x: Math.round(s.x + (Math.random() - 0.5) * 140), y: Math.round(s.y + (Math.random() - 0.5) * 140) });
     }
     this.io.to(p.socketId).emit('game:radar', { points, ms: duration });
@@ -753,7 +785,7 @@ class Game {
     // ruido que cambia cada segundo para que sea "aproximado"
     const sec = Math.floor(now / 1000);
     for (const s of this.players.values()) {
-      if (s.role !== 'survivor') continue;
+      if (s.role !== 'survivor' || this.inHollowLog(s)) continue;
       const d2 = (s.x - m.x) ** 2 + (s.y - m.y) ** 2;
       if (d2 > range2) continue;
       const jitter = ((((sec * 9301 + s.id.charCodeAt(0) * 49297) % 233280) / 233280) - 0.5) * 0.35;
@@ -773,6 +805,8 @@ class Game {
 
   /** ¿Puede el destinatario (monstruo) ver a este superviviente? */
   visibleTo(viewer, target, now) {
+    if(this.map.campus && viewer!==target && (viewer.y>this.map.height || target.y>this.map.height)
+      && viewer.house!==target.house) return false;
     if (viewer.role !== 'monster' || target.role !== 'survivor' || viewer === target) return true;
     // Escondido en un armario, tronco, pajar o arcón: el monstruo tiene que registrarlo
     if (target.hiddenIn !== null) return false;
@@ -834,10 +868,13 @@ class Game {
         r: viewer.role === 'monster' ? 1 : 0,
         f: computeFlags(viewer, now),
         en: Math.round(viewer.energy),
-        c1: Math.max(0, viewer.cd[1] - now),
+        c1: Math.max(0, viewer.cd[1] - now, viewer.role === 'monster' ? viewer.fx.sprint - now : 0),
+        dashLeft: viewer.role === 'monster' ? C.ABILITIES.monster[4].maxUses - viewer.dashUses : null,
         c2: Math.max(0, viewer.cd[2] - now),
         c4: viewer.role === 'monster' ? Math.max(0, viewer.cd[4] - now) : 0,
-        r3: viewer.role === 'monster' ? this.packUnlockIn(now) : 0, // ms hasta que se desbloquea la Manada
+        c5: viewer.role === 'monster' ? Math.max(0, viewer.cd[5] - now) : 0,
+        packBlocked: viewer.role === 'monster' ? this.packBlockReason(viewer) : null,
+        r3: viewer.role === 'monster' && !viewer.used.pack && !this.packBlockReason(viewer) ? this.packUnlockIn(now) : 0, // cuenta atrás solo si puede desbloquearse
         cm: Math.round(this.cooldownMult(viewer.role) * 100) / 100, // multiplicador de recarga actual
         inv: viewer.inventory,
         u3: viewer.used[C.ABILITIES[viewer.role][3].id] ? 1 : 0, // habilidad R ya usada
@@ -850,12 +887,6 @@ class Game {
         // Refugio con cuenta atrás (Olfato) o aviso de que ya no te oculta
         if (viewer.shelterActive) me.fx.push(['shelter', Math.max(1, C.HOUSE.SHELTER_MS - (now - viewer.buildingSince))]);
         else me.fx.push(['exposed', 0]);
-        // Vigía: desde el piso de arriba de la mansión se ve a todos los monstruos
-        if (this.map.houses[viewer.house].kind === 'upper') {
-          me.fx.push(['lookout', 0]);
-          me.watch = [];
-          for (const m of this.players.values()) if (m.role === 'monster') me.watch.push([Math.round(m.x), Math.round(m.y)]);
-        }
       }
       if (viewer.role === 'monster' && this.trail.length) me.pr = this.trailFor(viewer, now);
       const tr = viewer.role === 'monster' ? this.trackingFor(viewer, now) : undefined;

@@ -1,20 +1,44 @@
-# HUNTED
+# HUNTED v10.0
+
+## Actualización gráfica
+
+La V10 conserva la cámara cenital en 2D, los personajes, las reglas y los controles de la V9. Para cada partida, el cliente viste el mapa que genera el juego con nuevas texturas y sombras que responden a la posición del jugador.
+
+- En el bosque, la lluvia cae entre las copas y deja pequeñas ondas. La luz de las puertas se proyecta hacia fuera.
+- En el pueblo, los braseros sueltan humo y chispas. El agua de la fuente salpica sobre la piedra. Los edificios, puestos y carros tienen materiales nuevos.
+- En el instituto, las paredes muestran hormigón desgastado, conductos y zócalos. Los reflejos de los fluorescentes siguen los cambios de luz sobre las baldosas.
+
+### Inicio rápido
+
+Con Node.js 22.5 o posterior, abre una terminal en la carpeta `hunted` y ejecuta `npm install` la primera vez. Para abrir el juego en ventana, ejecuta `npm run desktop`. Para jugar en el navegador, ejecuta `npm start` y abre `http://localhost:3000`. Usa un solo modo de inicio a la vez porque ambos emplean el puerto 3000.
+
+### Rendimiento
+
+El juego empieza a resolución nativa. Si durante varias mediciones seguidas baja de 34 FPS, reduce la resolución interna del escenario. Cuando hay margen suficiente vuelve a aumentarla. El área visible, la interfaz HTML y el reloj de la partida se mantienen. No hay un límite fijo de 30 FPS. En Ajustes puedes reducir el movimiento de los efectos.
+
+WebGL añade reflejos dinámicos, relieve aparente y la sombra animada del personaje local. Los efectos se aplican antes de la capa de oscuridad para respetar la visibilidad de cada equipo. En dispositivos con Canvas se conservan las texturas nuevas, las sombras del entorno y las partículas. Puedes probar este modo abriendo `http://localhost:3000/?render=canvas`.
+
+Los siete atlas ilustrados con IA se incluyen en `client/assets/ultra/`. El cliente prepara las texturas en `client/js/art/Materials.js` y dibuja los suelos y muros en `Terrain.js` y `Structure.js`. Los módulos de `client/js/systems/` gestionan el relieve (`SurfaceLight.js`), las sombras (`Projection.js`), el ambiente (`Atmosphere.js` y `Weather.js`) y la resolución (`Resolution.js`).
+
+## Historial
+
+**V9** incorporó una portada inspirada en el monstruo original, retratos en la sala, iconos de equipo, resolución dinámica y nuevos escenarios.
+
+**V8:** 168 PNG de 128×128 (28 vistas, cuatro orientaciones por personaje, cuatro fotogramas de marcha y dos de reposo por dirección); monstruo original encapuchado de los bocetos. Se mantiene la cara visible al mirar hacia abajo y se muestran perfiles o espalda al girar. Bots monstruo menos agresivos en los tres niveles: detectan a menor distancia, reaccionan más despacio y usan menos habilidades. Los bots supervivientes reaccionan antes, evalúan conjuntamente las amenazas de su planta y calculan rutas transitables de huida mediante BFS local acotada; usan más sus habilidades, objetos y escondites. No se modifican las velocidades base, las reglas de captura, el sprint ni Manada. Se mantienen los recursos y la configuración Electron de V7.
+
+**V7:** skins de los bocetos aprobados: Elon Musk, El Xokas, Mbappé, Pedro Sánchez, Anotop at (inspirado en Feijóo), La Falete y monstruo con máscara de hockey. 42 fotogramas PNG transparentes, con animaciones de marcha y reposo. El rostro permanece visible con una ligera inclinación al moverse. Se conservan las reglas, dificultad y optimizaciones de V6.
+
+**V6:** dificultad reducida en Fácil, Normal y Experto; sprites originales de seis personajes asignados por el color único de la sala y monstruo con máscara de hockey. Se evita repetir el recorte de objetos si la cámara sigue en las mismas celdas, la búsqueda de objetos cercanos se hace solo al actualizar el HUD y los efectos del HUD se regeneran únicamente si cambian. Sin cambios en velocidad base, colisiones, simulación de red, sprint ni Manada. Los gráficos son caricaturas, no fotos.
+
+**V5:** Manada solo puede usarla el monstruo inicial, una vez por partida, desde la mitad y mientras no haya capturado a ningún superviviente. Los monstruos transformados o de sustitución no pueden usarla. Se conserva Electron y el resto de V4.
+
+**V4:** nueva dificultad Fácil seleccionable en la sala: bots con menos visión, reacción más lenta, más pausas, menor frecuencia de habilidades y memoria de persecución más corta. Normal y Experto conservan sus ajustes. El límite de sprint de V3 sigue vigente.
+
+**V3:** conserva los bots ajustados de V2. Cada monstruo tiene dos sprints de 5 segundos por partida; el HUD muestra los usos restantes. Los supervivientes no cambian.
 
 Videojuego multijugador online de **persecución e infección** para navegador (ordenador y móvil). Un jugador empieza como **monstruo**; cada superviviente que atrapa se transforma en monstruo y se une a la cacería. Los supervivientes ganan si al menos uno aguanta hasta que se acaba el tiempo.
 
-> Proyecto de 2º de DAM. Desarrollado con ayuda de Claude Code. Todos los gráficos y sonidos se generan por código (no hay recursos con derechos de autor).
-
----
-
-## Capturas
-
-| Menú principal | Sala de espera |
-|---|---|
-| ![Menú principal](docs/img/menu.png) | ![Sala de espera con bots](docs/img/sala.png) |
-
-| Partida (como monstruo) | Cómo jugar |
-|---|---|
-| ![Partida](docs/img/partida-2.png) | ![Pantalla Cómo jugar](docs/img/como-jugar.png) |
+> Proyecto de 2º de DAM. Desarrollado con ayuda de Claude Code. Los escenarios y sonidos se generan por código; los personajes V8 usan ilustraciones generadas para los bocetos del proyecto. Son caricaturas ficticias.
 
 ---
 
@@ -76,7 +100,7 @@ hunted/
 │     ├─ entities/PlayerView.js
 │     ├─ systems/          Prediction, Interpolation, Input, WorldRenderer
 │     ├─ ui/               Screens (menús) y Hud
-│     ├─ art/textures.js   todos los sprites dibujados con Canvas 2D
+│     ├─ art/textures.js   texturas de apoyo y animaciones de personajes
 │     └─ audio/Sound.js    efectos sintetizados con Web Audio
 ├─ tests/                  pruebas de integración (clientes Socket.IO reales)
 └─ data/                   (se crea solo) base de datos hunted.db
@@ -118,6 +142,8 @@ Para desarrollo con reinicio automático: `npm run dev`. Para las pruebas: `npm 
 
 ## 7. Cómo crear una sala
 
+Cada sala comienza en modo normal. Si el anfitrión descubre **HUNTED 67**, todos los jugadores de esa sala ven la animación y pasan al modo secreto. Los supervivientes llevan el nombre de su personaje y los monstruos recuperan su apodo original.
+
 1. Escribe tu nombre en el menú principal.
 2. Pulsa **CREAR PARTIDA**. El servidor genera un código de 5 caracteres (por ejemplo `9368S`).
 3. En la sala de espera puedes **COPIAR** el código o copiar un **ENLACE** de invitación (`http://…/?sala=9368S`).
@@ -138,14 +164,15 @@ Para desarrollo con reinicio automático: `npm run dev`. Para las pruebas: `npm 
 | W A S D / flechas | Joystick (mitad izquierda) | Moverse |
 | ESPACIO | Botón grande | Habilidad 1: **Sprint** |
 | Q | Botón pequeño | Habilidad 2: **Señuelo** (superviviente) / **Rastreo** (monstruo) |
-| F | Botón rojo (solo monstruo) | **Embestida**: acelerón muy corto (x2,6 durante 0,35 s), recarga 7 s |
-| R | Botón dorado | Habilidad 3, **una vez por partida**: **Destello** (superviviente) / **Manada** (monstruo, desde la mitad de la partida) |
+| F | Botón rojo (solo monstruo) | **Embestida**: acelerón muy corto (x2,6 durante 0,35 s), recarga base de 7 s y hasta 3 cargas |
+| G | Botón de batería (solo monstruo) | **Recarga** recupera una embestida. Espera base de 45 s. No ocupa inventario ni acorta la espera entre embestidas. |
+| R | Botón dorado | Habilidad 3, **una vez por partida**: **Destello** (superviviente) / **Manada** (solo monstruo inicial sin capturas, desde mitad de partida) |
 | E | RECOGER | Recoger el objeto cercano |
 | 1 / 2 | Ranuras | Usar objeto del inventario (máximo 2) |
 
 **Habilidades** (los cooldowns se ven en los botones):
-- Superviviente: *Sprint* (x1,6 durante 3 s, gasta 35 de energía, cooldown 6 s) y *Señuelo* (un doble tuyo que corre y silba; 7 s, cooldown 18 s).
-- Monstruo: *Sprint* (x1,5 durante 2,5 s, cooldown 9 s) y *Rastreo* (flechas hacia supervivientes a menos de 700 px durante 5 s, cooldown 20 s).
+- Superviviente: *Sprint* (x1,6 durante 3 s, gasta 35 de energía, cooldown 6 s) y *Señuelo* (un doble tuyo que corre y silba; 7 s, recarga base de 40 s).
+- Monstruo: *Sprint* (x1,6 durante 3 s, recarga base de 6 s, sin energía ni límite de usos) y *Rastreo* (flechas hacia supervivientes a menos de 700 px durante 5 s, cooldown 20 s).
 
 **Objetos** (cada jugador solo ve y recoge los de su equipo; reaparecen con el tiempo):
 
@@ -154,7 +181,7 @@ Para desarrollo con reinicio automático: `npm run dev`. Para las pruebas: `npm 
 | Botas | Superviviente | +35 % velocidad durante 6 s |
 | Energía | Superviviente | Energía al máximo, sprint recargado y Destello (R) recuperado |
 | Humo | Superviviente | Nube de 9 s: tapa la vista a todos y el servidor deja de enviar a los monstruos la posición de quien está dentro |
-| Señuelo | Superviviente | Doble que corre 9 s y hace ruido; los monstruos lo ven como un superviviente real y explota si lo tocan |
+| Señuelo | Superviviente | Aparece en el 3 % de los objetos normales de superviviente y en el 5 % de los cofres raros. Doble que corre 9 s y hace ruido; los monstruos lo ven como un superviviente real y explota si lo tocan |
 | Invisibilidad | Superviviente | 6 s: el servidor no envía tu posición a los monstruos salvo que estén a menos de 85 px |
 | Velocidad | Monstruo | +35 % velocidad durante 6 s |
 | Rastreo | Monstruo | Flechas hacia supervivientes a menos de 1100 px durante 8 s |
@@ -188,7 +215,6 @@ Cada mapa tiene **2 casas** (3 en mapas de 4–6 jugadores) y **1 mansión de do
 | **Cofre**: siempre tiene un objeto de superviviente; vuelve a llenarse 20 s después de vaciarse | Centro de cada casa y planta baja de la mansión | Supervivientes |
 | **Cofre raro**: solo invisibilidad, humo, señuelo, **Teletransporte** o **Botiquín** | Piso de arriba de la mansión | Supervivientes |
 | **Objeto de monstruo**: junto a la puerta de abajo; solo lo ven los monstruos; reaparece a los **35 s** (más lento que el de superviviente) | Cada casa y planta baja de la mansión (no arriba) | Monstruos |
-| **Vigía**: ves a todos los monstruos en el minimapa | Piso de arriba de la mansión | Supervivientes |
 
 ### Ventajas nuevas de cada equipo
 
@@ -196,9 +222,9 @@ Cada mapa tiene **2 casas** (3 en mapas de 4–6 jugadores) y **1 mansión de do
 |---|---|---|
 | **Botiquín** | Superviviente | Objeto que solo sale en el cofre raro del piso de arriba de la mansión. No se usa a mano: si te atrapa un monstruo llevándolo, se gasta y **no te transformas**. Quedas protegido 2,5 s con un impulso de velocidad y el monstruo queda aturdido 1,5 s. |
 | **Destello** (R) | Superviviente | Una vez por partida: congela **3 s** a todos los monstruos (y clones) que estén a menos de 500 px. El objeto **Energía** te lo vuelve a cargar. Sustituye al antiguo Silbato. |
-| **Teletransporte** | Superviviente | Objeto frecuente (3 de cada 10 objetos de superviviente): te lleva a un punto **aleatorio** del mapa por el que se pueda andar (puede ser cerca o en la otra punta). Los monstruos ven dónde desapareces, pero no adónde vas. |
+| **Teletransporte** | Superviviente | Objeto poco común (5 % de los objetos de superviviente): te lleva a un punto **aleatorio** del mapa por el que se pueda andar (puede ser cerca o en la otra punta). Los monstruos ven dónde desapareces, pero no adónde vas. |
 | **Campanario** | Superviviente | Una campana junto a una hoguera. Al tocarla, **todos los monstruos van un 20 % más lentos durante 4 s**. Recarga compartida de 60 s. |
-| **Manada** (R) | Monstruo | Se desbloquea a **mitad de partida** (2:30 en una de 5 min) y se usa una vez: aparecen **2 clones** durante **10 s** (el monstruo "se multiplica por 3"). Los clones persiguen al superviviente visible más cercano y capturan por contacto; la captura cuenta para su dueño. El Destello también los congela. Sustituye al antiguo Aullido. |
+| **Manada** (R) | Monstruo inicial sin capturas | Se desbloquea a **mitad de partida** (2:30 en una de 5 min), se usa una única vez y se bloquea definitivamente si captura a alguien antes de usarla: aparecen **2 clones** durante **10 s** (el monstruo "se multiplica por 3"). Los clones persiguen al superviviente visible más cercano y capturan por contacto; la captura cuenta para su dueño. El Destello también los congela. Sustituye al antiguo Aullido. |
 
 ### Bots
 
@@ -206,9 +232,11 @@ En la sala de espera, el anfitrión puede **rellenar con bots** (de 0 hasta comp
 
 | Nivel | Cómo juega |
 |---|---|
+| **Fácil** | Reacciona más lentamente, detecta a menos distancia, duda más, usa menos habilidades y pierde el rastro antes. |
 | **Normal** | Piensa más despacio, ve menos, se mueve con algo de imprecisión y usa habilidades y objetos solo a veces. |
-| **Experto** | Reacciona rápido, ve más lejos, se adelanta a tu dirección de huida y usa casi siempre la mejor jugada (Embestida, Sprint, Manada, Destello, Teletransporte, humo...). |
+| **Experto** | Reacciona rápido, ve más lejos, se adelanta a tu dirección de huida y usa habilidades y objetos con más frecuencia que Normal (Embestida, Sprint, Manada, Destello, Teletransporte, humo...). |
 
+- Ajuste V8: los monstruos de los tres niveles reaccionan más despacio, detectan a menos distancia y usan menos habilidades; los supervivientes tienen parámetros separados, reaccionan antes, escogen rutas de huida transitables y aprovechan mejor los recursos defensivos. Las velocidades base y las reglas de los jugadores no cambian.
 - Así se puede jugar **solo** (1 persona + bots), en pareja o como se quiera.
 - Los bots **no hacen trampas**: un bot monstruo solo persigue a quien un jugador monstruo también vería (no ve a quien está invisible, en humo, escondido o refugiado), y para encontrar escondidos tiene que registrar o usar el Rastreo.
 - Si entra una persona con la sala llena de bots, un bot le deja su sitio. Si se van todas las personas, la sala se cierra.
@@ -232,7 +260,7 @@ Cada mapa tiene sitios donde un superviviente puede meterse con **E**:
 
 ### Recargas según el número de monstruos
 
-Cuantos más monstruos hay, más cuesta a cada uno usar sus habilidades y más ayuda reciben los supervivientes: con cada monstruo de más, **+12 % de recarga para los monstruos** (hasta +60 %) y **-10 % para los supervivientes** (hasta -45 %). Afecta a las habilidades normales (Sprint, Señuelo, Rastreo, Embestida); las de un solo uso no cambian. Los círculos de recarga del HUD tienen en cuenta este cambio.
+Cuantos más monstruos hay, más cuesta a cada uno usar sus habilidades y más ayuda reciben los supervivientes: con cada monstruo de más, **+12 % de recarga para los monstruos** (hasta +60 %) y **-10 % para los supervivientes** (hasta -45 %). Afecta a las habilidades normales (Sprint, Señuelo, Rastreo, Embestida y Recarga); las de un solo uso no cambian. Los círculos de recarga del HUD tienen en cuenta este cambio.
 
 ### Humo
 
@@ -242,12 +270,12 @@ La nube de humo tiene ahora un radio de **200 px** (antes 150), y los monstruos 
 
 Las primeras partidas reales mostraron que el monstruo era demasiado débil: se le podía "torear". Cambios:
 
-- **Valores base**: velocidad 182 (superviviente 160), alcance de captura 38 px, Sprint de 3 s con recarga de 7 s.
+- **Valores base**: velocidad 182 (superviviente 160), alcance de captura 38 px, Sprint de 3 s con recarga base de 6 s y usos ilimitados.
 - **Embestida** (F): acelerón corto para cerrar la distancia en el último momento.
 - **Sed de sangre**: tras capturar, ese monstruo gana 4 s de velocidad.
 - **Frenesí**: en el último minuto, o cuando queda 1 superviviente (en partidas de 3 o más jugadores), todos los monstruos van un 10 % más rápido.
 - **Rastro**: los supervivientes que esprintan o llevan botas dejan huellas durante 3 s, visibles solo para los monstruos (no si son invisibles o están dentro de un edificio).
-- **Cepo** (objeto de monstruo): trampa invisible para los supervivientes; el que la pisa queda inmóvil 2 s.
+- **Cepo** (objeto de monstruo): trampa invisible para los supervivientes; el que la pisa queda inmóvil 2 s. Durante 5 s, quien colocó el cepo ve el nombre, una flecha y el punto de impacto en el minimapa.
 - **Más objetos de monstruo**: la mitad de los objetos sueltos son suyos, y el de las casas reaparece a los 25 s.
 - A cambio, **morder un señuelo aturde al monstruo 2 s** (petición del usuario).
 
@@ -258,13 +286,15 @@ Las primeras partidas reales mostraron que el monstruo era demasiado débil: se 
 | **Atrancar puerta** | Con **E** junto a una puerta (si no hay un objeto cerca) el monstruo la bloquea **5 s** con tablones. Recarga: 20 s. Quien esté en el hueco sale empujado. |
 | **Guarida** | El monstruo **inicial** recibe un **Rastreo gratis** (6 s, alcance 900 px) la primera vez que entra en la mansión. Solo una vez por partida. |
 | **Olfato** | El refugio solo oculta **20 s seguidos** en el mismo edificio (los dos pisos de la mansión cuentan como uno). Después sale "¡Olfateado!" y hay que estar **10 s fuera** para que vuelva a funcionar. Evita que alguien se quede escondido toda la partida. |
-| **Tótem del bosque** | En el centro del círculo de piedras rojas. Al tocarlo, el monstruo **recarga el Sprint al instante**. Como mucho una vez cada 30 s por monstruo. |
+| **Tótem del bosque** | En el centro del círculo de piedras rojas. Al tocarlo, el monstruo **adelanta la recarga del Sprint** sin solapar sprints. Como mucho una vez cada 30 s por monstruo. |
 
 La **escalera** (peldaños con flecha) cambia de piso al pisarla, con una espera de 0,7 s para no rebotar. Los monstruos también pueden entrar y subir: un edificio es un refugio, pero también puede ser una trampa.
 
+Los supervivientes solo ven su propia posición en el minimapa, incluso en la planta superior de la mansión.
+
 Detalle técnico: el piso de arriba está dibujado fuera del bosque (debajo del mapa) y la escalera teletransporta. Así se reutilizan las mismas colisiones, capturas y visibilidad sin tener que programar "capas" de altura. En el minimapa, el piso de arriba se dibuja sobre la posición de la mansión.
 
-**Accesibilidad (AJUSTES)**: volumen general, sonido ambiente, reducir animaciones (sin vibración de cámara, partículas ni parpadeos; también se respeta `prefers-reduced-motion` del sistema), nombres grandes y alto contraste, y forzar los controles táctiles. Los equipos se distinguen por **forma** además de por color (● superviviente, ▲ monstruo).
+**Accesibilidad (AJUSTES)**: volumen general, música del menú, reducir animaciones (sin vibración de cámara, partículas ni parpadeos; también se respeta `prefers-reduced-motion` del sistema), nombres grandes y alto contraste, y forzar los controles táctiles. Los equipos se distinguen por **forma** además de por color (● superviviente, ▲ monstruo).
 
 ## 10. Comunicación Socket.IO
 
@@ -365,7 +395,7 @@ BootScene carga primero esas imágenes y el generador no sobrescribe las que ya 
 npm test
 ```
 
-Son 25 pruebas de integración que arrancan el servidor real en modo test y conectan varios clientes Socket.IO: mapa determinista y jugable; salas (crear, unirse, código inválido, aislamiento, reasignación de anfitrión); inicio (misma semilla, un monstruo, posiciones válidas, nadie entra a mitad de partida); movimiento (sincronización, colisiones, límite de velocidad, inputs basura); capturas (congelación inicial, protección, sin doble captura, victoria de los monstruos, fin de los snapshots, revancha); victoria por tiempo; objetos; habilidades; invisibilidad; desconexiones; partida rápida; casas (generación, refugio, energía ×3, cofre); mansión (dos pisos, escaleras, vigía, cofre raro); ventajas de los monstruos (tótem, guarida, atrancar puerta, olfato); objetos de las casas por equipo y su reaparición; botiquín, silbato, campanario y aullido; refuerzo del monstruo (embestida, sed de sangre, frenesí, rastro, cepo, señuelo que aturde); mapa Pueblo en ruinas (selección, generación, ruinas sin refugio); escondites, humo que frena y recargas según el número de monstruos; escondites y obstáculos propios del pueblo; destello, manada con clones, teletransporte, posición dentro del escondite y partidas con bots; mapa Instituto (laberinto, plantas, taquillas, bots entre plantas); la Energía recupera el Destello.
+Son 25 pruebas de integración que arrancan el servidor real en modo test y conectan varios clientes Socket.IO: mapa determinista y jugable; salas (crear, unirse, código inválido, aislamiento, reasignación de anfitrión); inicio (misma semilla, un monstruo, posiciones válidas, nadie entra a mitad de partida); movimiento (sincronización, colisiones, límite de velocidad, inputs basura); capturas (congelación inicial, protección, sin doble captura, victoria de los monstruos, fin de los snapshots, revancha); victoria por tiempo; objetos; habilidades; invisibilidad; desconexiones; partida rápida; casas (generación, refugio, energía ×3, cofre); mansión (dos pisos, escaleras, minimapa privado, cofre raro); ventajas de los monstruos (tótem, guarida, atrancar puerta, olfato); objetos de las casas por equipo y su reaparición; botiquín, silbato, campanario y aullido; refuerzo del monstruo (embestida, sed de sangre, frenesí, rastro, cepo, señuelo que aturde); mapa Pueblo en ruinas (selección, generación, ruinas sin refugio); escondites, humo que frena y recargas según el número de monstruos; escondites y obstáculos propios del pueblo; destello, manada con clones, teletransporte, posición dentro del escondite y partidas con bots; mapa Instituto (laberinto, plantas, taquillas, bots entre plantas); la Energía recupera el Destello.
 
 El modo test (`HUNTED_TEST=1` o `createApp({testMode:true})`) activa un evento `debug` (teletransporte, saltar la congelación, cambiar el tiempo restante, dar objetos) que **no existe** en el modo normal.
 
