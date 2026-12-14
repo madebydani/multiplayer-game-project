@@ -1,4 +1,5 @@
 import { syncSecret } from './Secret67.js';
+import { playPodium } from '../art/Podium.js';
 import { captureCover, playLobbyExit, startLobbyEntrance, stopLobbyEntrance } from '../art/LobbyEntrance.js';
 import { playPosterExit, showPanelPoster } from '../art/PanelPoster.js';
 import { playHelpExit, showHelpScene } from '../art/HelpScene.js';
@@ -43,6 +44,18 @@ export class Screens {
     this.current = 'screen-menu';
     this.history = [];
     this.busy = false;
+    const full=$('menu-fullscreen');
+    const syncFullscreen=()=>{
+      const active=!!document.fullscreenElement;
+      full.hidden=!document.fullscreenEnabled;
+      full.title=active ? 'Salir de pantalla completa' : 'Pantalla completa';
+      full.setAttribute('aria-label',full.title);
+      full.querySelector('path').setAttribute('d',active
+        ? 'M3 9H9V3 M15 3V9H21 M21 15H15V21 M9 21V15H3'
+        : 'M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15');
+    };
+    document.addEventListener('fullscreenchange',syncFullscreen);
+    syncFullscreen();
     this.swaps = new Map(); // propuestas propias, indexadas por el otro jugador
 
     // nombre guardado
@@ -204,6 +217,7 @@ export class Screens {
 
   // -------------------------------------------------------------- navegación
   show(id, push = true) {
+    if (id !== 'screen-end') this.clearPodium();
     if (id !== 'screen-lobby') stopLobbyEntrance();
     document.querySelectorAll('.screen').forEach((s) => {
       s.hidden = s.id !== id;
@@ -230,6 +244,7 @@ export class Screens {
   }
 
   hideAll() {
+    this.clearPodium();
     stopLobbyEntrance();
     showPanelPoster(null);
     showHelpScene(null);
@@ -259,6 +274,14 @@ export class Screens {
   async action(a) {
     if (this.busy) return;
     switch (a) {
+      case 'fullscreen':
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else await document.documentElement.requestFullscreen();
+        } catch {
+          this.toast('El navegador no permitió cambiar la pantalla completa.', 'err');
+        }
+        return;
       case 'quick':
         return this.enterRoom('room:quick', { name: this.getName(), mode: Mode67.on ? '67' : 'normal' });
       case 'create':
@@ -484,6 +507,11 @@ export class Screens {
   }
 
   // -------------------------------------------------------------- final
+  clearPodium() {
+    this.stopPodium?.();
+    this.stopPodium = null;
+  }
+
   showEnd(summary) {
     const me = summary.players.find((p) => p.id === Net.playerId);
     // Se gana según el papel inicial: un superviviente capturado pierde aunque
@@ -510,22 +538,35 @@ export class Screens {
           : 'Sin ganador';
     if (captured) $('end-winner').innerHTML += `<br><small style="color:var(--muted)">Te transformaron${me.capturedBy ? ` (${esc(me.capturedBy)})` : ''}</small>`;
     const li = (p, extra) => `<li><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}${p.id === Net.playerId ? ' <b>(tú)</b>' : ''}<small>${extra}</small></li>`;
+    const stat = (n,label) => `${n || 0} ${label}${n === 1 ? '' : 's'}`;
+    const survStats = p => [stat(p.deliveries,'entrega'),p.assists ? stat(p.assists,'rescate') : '',
+      stat(p.stuns,'aturdimiento')].filter(Boolean).join(' · ');
+    const caps = n => `${n || 0} captura${n === 1 ? '' : 's'}`;
     const surv = summary.players.filter((p) => p.role === 'survivor');
     const trans = summary.players.filter((p) => p.role === 'monster').sort((a, b) => (a.capturedAtMs || 0) - (b.capturedAtMs || 0));
-    $('end-survivors').innerHTML = surv.length ? surv.map((p) => li(p, 'sobrevivió')).join('') : '<li class="none">Ninguno</li>';
+    $('end-survivors').innerHTML = surv.length ? surv.map((p) => li(p, survStats(p))).join('') : '<li class="none">Ninguno</li>';
     $('end-transformed').innerHTML = trans.length
       ? trans
           .map((p) => {
-            const caps = (n) => `${n} captura${n === 1 ? '' : 's'}`;
             if (p.initialRole === 'monster') return li(p, `monstruo inicial · ${caps(p.captures)}`);
             const by = p.capturedBy ? `por ${esc(p.capturedBy)}` : 'reemplazo';
-            return li(p, `${by} · ${fmtTime(p.capturedAtMs || 0)}${p.captures ? ` · ${caps(p.captures)}` : ''}`);
+            return li(p, `${by} · ${fmtTime(p.capturedAtMs || 0)}${p.captures ? ` · ${caps(p.captures)}` : ''}${p.stuns ? ` · ${stat(p.stuns,'aturdimiento')}` : ''}`);
           })
           .join('')
       : '<li class="none">Ninguno</li>';
     $('end-duration').textContent = fmtTime(summary.durationMs);
     this.history = [];
     this.show('screen-end');
+    this.clearPodium();
+    const winners = (summary.podium || []).map(id => summary.players.find(p => p.id === id)).filter(Boolean);
+    $('end-podium').hidden = !winners.length;
+    const podiumStats = p => {
+      if (p.role === 'survivor') return survStats(p);
+      if (p.captures || !(p.deliveries || p.assists || p.stuns)) return caps(p.captures);
+      return `0 capturas<br>Como superviviente · ${survStats(p)}`;
+    };
+    $('podium-ranks').innerHTML = winners.map(p => `<li><strong>${esc(p.name)}</strong><small>${podiumStats(p)}</small></li>`).join('');
+    if (winners.length) this.stopPodium = playPodium($('podium-art'),summary,winners);
     if (win) Sound.win();
     else Sound.lose();
   }

@@ -142,6 +142,7 @@ class ItemSystem {
     let bestD = (C.PICKUP_RANGE + 8) ** 2;
     for (const it of this.items.values()) {
       if (C.ITEMS[it.type].team !== p.role) continue;
+      if (it.type === 'wood' && p.planks >= C.PLANKS.MAX) continue;
       const d = (it.x - p.x) ** 2 + (it.y - p.y) ** 2;
       if (d <= bestD) {
         bestD = d;
@@ -150,9 +151,7 @@ class ItemSystem {
     }
     if (!best) return { ok: false, reason: 'No hay ningún objeto cerca' };
     // las maderas no ocupan ranura: van a su propia reserva (máx. 3)
-    if (best.type === 'wood') {
-      if (p.planks >= C.PLANKS.MAX) return { ok: false, reason: `Ya llevas ${C.PLANKS.MAX} maderas` };
-    } else if (p.inventory.length >= C.INVENTORY_SIZE) return { ok: false, reason: 'Inventario lleno (máx. 2)' };
+    if (best.type !== 'wood' && p.inventory.length >= C.INVENTORY_SIZE) return { ok: false, reason: 'Inventario lleno (máx. 2)' };
     // Se borra inmediatamente: aunque lleguen dos peticiones a la vez,
     // la segunda ya no lo encontrará (el servidor procesa una por una).
     this.items.delete(best.id);

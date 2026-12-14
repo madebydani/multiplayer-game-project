@@ -54,6 +54,9 @@ function createPlayerState(lobbyPlayer, role, x, y, now) {
     carrying: null, // reliquia del ritual que lleva (id) o null
     // estadísticas
     captures: 0,
+    stuns: 0,
+    ritualDone: 0,
+    ritualAssists: 0,
     capturedBy: null,
     capturedAtMs: null,
   };

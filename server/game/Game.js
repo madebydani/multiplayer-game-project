@@ -487,7 +487,9 @@ class Game {
         if ((m.x - d.x) ** 2 + (m.y - d.y) ** 2 < d2max) {
           this.decoys.delete(id);
           // El monstruo que muerde un señuelo queda aturdido
-          m.frozenUntil = Math.max(m.frozenUntil, now + C.DECOY_STUN_MS);
+          const owner = this.players.get(d.ownerId);
+          if (owner && !m.isClone) this.creditStun(owner,m,now + C.DECOY_STUN_MS);
+          else m.frozenUntil = Math.max(m.frozenUntil, now + C.DECOY_STUN_MS);
           this.emitAll('game:decoyGone', { id, x: Math.round(d.x), y: Math.round(d.y), popped: true, by: m.id });
           if (m.socketId) this.io.to(m.socketId).emit('game:notice', { kind: 'decoyStun', text: '¡Era un señuelo! Aturdido 2 s' });
           break;
@@ -573,13 +575,20 @@ class Game {
     let hit = 0;
     for (const m of this.players.values()) {
       if (m.role !== 'monster' || (m.x - p.x) ** 2 + (m.y - p.y) ** 2 > r2) continue;
-      m.frozenUntil = Math.max(m.frozenUntil, now + def.stunMs);
+      this.creditStun(p,m,now + def.stunMs);
       hit++;
     }
     for (const c of this.clones.values()) {
       if ((c.x - p.x) ** 2 + (c.y - p.y) ** 2 <= r2) c.frozenUntil = Math.max(c.frozenUntil, now + def.stunMs);
     }
     this.emitAll('game:flash', { id: p.id, x: Math.round(p.x), y: Math.round(p.y), r: def.range, hit });
+  }
+
+  /** Cuenta impactos efectivos sobre jugadores monstruo, nunca sobre clones. */
+  creditStun(by, monster, until) {
+    if (until <= monster.frozenUntil) return;
+    monster.frozenUntil = until;
+    by.stuns = (by.stuns || 0) + 1;
   }
 
   /** Teletransporte: a un punto aleatorio transitable del mapa. */
@@ -607,7 +616,8 @@ class Game {
     s.inventory.splice(slot, 1);
     s.shieldUntil = now + def.protectMs;
     s.fx.sprint = Math.max(s.fx.sprint, now + 1500); // pequeño impulso para escapar
-    m.frozenUntil = now + def.stunMs;
+    if (m.isClone) m.frozenUntil = now + def.stunMs;
+    else this.creditStun(s,m,now + def.stunMs);
     this.emitAll('game:saved', { victimId: s.id, monsterId: m.id, x: Math.round(s.x), y: Math.round(s.y) });
   }
 
@@ -773,6 +783,7 @@ class Game {
     this.io.to(monster.socketId).emit('game:notice', { kind: 'bloodlust', text: 'Sed de sangre: velocidad extra 4 s' });
     survivor.capturedAtMs = now - this.startedAt;
     monster.captures++;
+    monster.firstCaptureAt ??= survivor.capturedAtMs;
     // cada captura devuelve una embestida (al monstruo o al dueño del clon)
     if (monster.dashUses > 0) monster.dashUses = Math.max(0, monster.dashUses - C.MONSTER.CAPTURE_DASH);
     // los señuelos del capturado desaparecen
@@ -792,7 +803,7 @@ class Game {
       survivorsLeft,
       monstersCount: this.countRole('monster'),
     });
-    if (survivorsLeft === 0) this.end('monsters', 'all_captured');
+    if (survivorsLeft === 0) this.end('monsters', 'all_captured', survivor.id);
   }
 
   // ---------------------------------------------------------------- efectos
@@ -990,6 +1001,7 @@ class Game {
           r: p.role === 'monster' ? 1 : 0,
           m: p.moving ? 1 : 0,
           f: computeFlags(p, now),
+          b: p.breakKey ? [p.breakKey, Math.round(p.breakMs)] : undefined,
         },
       });
     }
@@ -1016,6 +1028,7 @@ class Game {
         y: Math.round(viewer.y * 100) / 100,
         r: viewer.role === 'monster' ? 1 : 0,
         f: computeFlags(viewer, now),
+        b: viewer.breakKey ? [viewer.breakKey, Math.round(viewer.breakMs)] : undefined,
         en: Math.round(viewer.energy),
         c1: Math.max(0, viewer.cd[1] - now, viewer.role === 'monster' ? viewer.fx.sprint - now : 0),
         dashLeft: viewer.role === 'monster' ? C.ABILITIES.monster[4].maxUses - viewer.dashUses : null,
@@ -1137,7 +1150,7 @@ class Game {
   }
 
   // ---------------------------------------------------------------- fin
-  end(winner, reason) {
+  end(winner, reason, lastSurvivorId = null) {
     if (this.ended) return;
     this.ended = true;
     clearInterval(this.interval);
@@ -1150,17 +1163,35 @@ class Game {
       role: p.role,
       initialRole: p.initialRole,
       captures: p.captures,
+      stuns: p.stuns || 0,
+      deliveries: p.ritualDone || 0,
+      assists: p.ritualAssists || 0,
+      firstCaptureAt: p.firstCaptureAt ?? null,
       capturedBy: p.capturedBy,
       capturedAtMs: p.capturedAtMs,
       // Gana quien empezó en el bando vencedor y sigue en él: un superviviente convertido no gana nunca.
       won: (winner === 'monsters' && p.initialRole === 'monster') || (winner === 'survivors' && p.initialRole === 'survivor' && p.role === 'survivor'),
     }));
+    const podiumRole = winner === 'survivors' ? 'survivor' : winner === 'monsters' ? 'monster' : null;
+    // La última víctima termina la partida antes de poder jugar como monstruo.
+    const podium = podiumRole ? players.filter((p) => p.role === podiumRole && p.id !== lastSurvivorId) : [];
+    const contribution = (a,b) => b.deliveries-a.deliveries || b.assists-a.assists || b.stuns-a.stuns;
+    podium.sort((a,b) => {
+      if (podiumRole === 'survivor') return contribution(a,b);
+      if (a.captures !== b.captures) return b.captures-a.captures;
+      if (!a.captures) return contribution(a,b) || Number(b.won)-Number(a.won);
+      return (a.firstCaptureAt ?? Infinity)-(b.firstCaptureAt ?? Infinity) || Number(b.won)-Number(a.won);
+    });
     const summary = {
       code: this.room.code,
       winner,
       reason,
       durationMs,
       players,
+      mapType: this.mapType,
+      mode: this.room.settings?.mode,
+      podium: podium.slice(0,3).map((p) => p.id),
+      lastSurvivorId,
       captures: this.events,
       ritual: this.ritual.active ? { kind: this.ritual.kind, done: this.ritual.done, total: this.ritual.total } : null,
     };

@@ -335,6 +335,27 @@ export const Sound = {
     tone({ type: 'sine', freq: 1900, to: 1400, dur: 0.22, vol: 0.14, dest, delay: 0.2 });
     noise({ dur: 0.12, vol: 0.12, filter: 'highpass', freq: 2500, dest, delay: 0.05 });
   },
+  woodPlace(dist, pan) {
+    const dest = spatial(dist,pan);
+    if (!dest) return;
+    noise({ dest, dur: .13, vol: .16, filter: 'highpass', freq: 2100, to: 750 });
+    for (const [delay,freq] of [[.035,145],[.095,226]]) {
+      tone({ dest, type: 'triangle', freq, to: freq*.58, dur: .10, vol: .27, delay });
+    }
+  },
+  woodKnock(dist, pan) {
+    const dest = spatial(dist,pan);
+    if (!dest) return;
+    tone({ dest, type: 'triangle', freq: 170, to: 92, dur: .12, vol: .17 });
+    noise({ dest, dur: .075, vol: .15, filter: 'bandpass', freq: 1050, to: 540 });
+  },
+  woodBreak(dist, pan) {
+    const dest = spatial(dist,pan);
+    if (!dest) return;
+    noise({ dest, dur: .18, vol: .34, filter: 'bandpass', freq: 1700, to: 480 });
+    noise({ dest, delay: .035, dur: .24, vol: .19, filter: 'highpass', freq: 1400, to: 850 });
+    tone({ dest, type: 'triangle', freq: 119, to: 53, dur: .15, vol: .26 });
+  },
   pop(dist, pan) {
     const dest = spatial(dist, pan);
     if (!dest) return;

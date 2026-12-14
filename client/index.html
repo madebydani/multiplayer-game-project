@@ -25,6 +25,11 @@
     <section id="screen-menu" class="screen" aria-label="Menú principal">
       <canvas id="cover" width="1200" height="1000" aria-hidden="true"></canvas>
       <canvas id="cover67" width="1200" height="1000" aria-hidden="true"></canvas>
+      <button id="menu-fullscreen" type="button" data-action="fullscreen" aria-label="Pantalla completa" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true">
+          <path d="M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15"/>
+        </svg>
+      </button>
       <div class="odd-burst" aria-hidden="true"><b>LOCURA!</b></div>
       <div class="panel menu-panel">
         <h1 class="logo" id="menu-logo" aria-label="HUNTED">
@@ -337,6 +342,10 @@
         <p class="eyebrow" id="end-reason"></p>
         <h2 id="end-title" class="end-title">VICTORIA</h2>
         <p id="end-winner" class="end-winner"></p>
+        <div id="end-podium" class="end-podium" hidden>
+          <canvas id="podium-art" width="1000" height="410" aria-hidden="true"></canvas>
+          <ol id="podium-ranks" class="podium-ranks" aria-label="Clasificación del equipo ganador"></ol>
+        </div>
         <div class="end-grid">
           <div>
             <h3><i class="ico ico-surv"></i> Supervivientes</h3>

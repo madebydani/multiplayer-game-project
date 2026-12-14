@@ -17,7 +17,7 @@ const skin = ['#d98d63','#ffcb92','#a56146','#f7a476','#c5835c','#8e5039'];
 const hair = ['#242237','#8a3624','#171827','#482537','#ead7ab','#241722'];
 const coats = ['#28628b','#b24b20','#336445','#a3314f','#5b417a','#b37e20'];
 
-export function paintActor(ctx, theme, index, monster, angle, phase, stride, headOnly = false) {
+export function paintActor(ctx, theme, index, monster, angle, phase, stride, headOnly = false, wood = null, hideArms = false) {
   const accent = window.HuntedShared.C.COLORS[index];
   const hat = theme === '67' ? SKINS[index].style : cast[theme][index][1];
   const forward = Math.cos(angle), south = Math.sin(angle);
@@ -76,18 +76,25 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
     line(ink, 14, foot, [foot[0]+forward*6,foot[1]+south*4]);
     line(monster ? '#927479' : accent, 3, [foot[0]-3,foot[1]-3], [foot[0]+3,foot[1]-3]);
   }
-  ctx.translate(forward * stride * 4,bob);
+  const lean = wood ? (monster ? 15 : 9)*wood.strike - 6*wood.pull : 0;
+  const leanX = forward*(stride*4 + lean);
+  const leanY = bob + south*lean*.54 + (wood ? 4*wood.pull : 0);
+  ctx.translate(leanX,leanY);
   function arm(side) {
     const reach = -side * sway;
     const shoulder = point(side * 17, 0, -6);
-    const elbow = point(side * 24, reach * 11, 6);
-    const hand = point(side * (monster ? 32 : 23), reach * 21 + 7, (monster ? 24 : 15) - reach * 10);
+    const power = wood && monster && side !== wood.side ? .36 : 1;
+    const pull = (wood?.pull ?? 0)*power, strike = (wood?.strike ?? 0)*power;
+    const elbow = point(side*(24 + pull*10 - strike*6),reach*11 - pull*11 + strike*13,6-pull*12);
+    const hand = point(side*(monster ? 32 : 23) - side*strike*13,
+      reach*21 + 7 - pull*24 + strike*(monster ? 39 : 27),
+      (monster ? 24 : 15) - reach*10 - pull*36 - strike*15);
     line(ink, 16, shoulder, elbow, hand);
     line(coat, 10, shoulder, elbow, hand);
     oval(trim,...elbow,6,5);
     oval(monster ? '#a08887' : (classic?.skin ?? skin[index]),...hand,6,6,3);
     if (monster) {
-      for (let i=-1;i<=1;i++) line(cream,2,[hand[0]+i*3,hand[1]+3],[hand[0]+i*5+forward*4,hand[1]+12]);
+      for (let i=-1;i<=1;i++) line(cream,2,[hand[0]+i*3,hand[1]+3],[hand[0]+i*5+forward*(4+strike*9),hand[1]+12+south*strike*6]);
     }
   }
   if (!monster && theme === 'school' && index === 3) {
@@ -95,7 +102,8 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
     line(ink,15,[-9,-33],[trail,-23],[trail+3+sway*6,1]);
     line('#ae5634',10,[-9,-33],[trail,-23],[trail+3+sway*6,1]);
   }
-  arm(sides[0]);
+  // true oculta ambos brazos, +1 o -1 solo el que sujeta la copa.
+  if (hideArms !== true && hideArms !== sides[0]) arm(sides[0]);
   const width = 17 + Math.abs(south)*4;
   // Farolillo colgado del cinturón (lado izquierdo). Se balancea al andar y,
   // cuando ese costado da la espalda a la cámara, queda detrás del cuerpo.
@@ -106,7 +114,7 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
     // pegado a la cadera, a la altura del cinturón y por debajo del brazo
     const [bx, by] = point(lanternSide * (width - 3), 0, 12);
     const lx = bx + sway * 1.2, ly = by + 5;
-    lanternAt = { x: lx + forward * stride * 4, y: ly + bob };
+    lanternAt = { x: lx + leanX, y: ly + leanY };
     const halo = ctx.createRadialGradient(lx, ly, 1, lx, ly, 11);
     halo.addColorStop(0, '#ffd98a55');
     halo.addColorStop(1, '#ffd98a00');
@@ -170,7 +178,7 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
     line(cream,5,[-14,10],[14,10]);
     line(cream,5,[0,3],[0,17]);
   }
-  arm(sides[1]);
+  if (hideArms !== true && hideArms !== sides[1]) arm(sides[1]);
   if (!monster && theme === 'forest' && index === 3) {
     for (const radius of [10,6]) oval('#da962f',-16,13,radius,radius+4,2);
     oval(ink,-16,13,4,8);

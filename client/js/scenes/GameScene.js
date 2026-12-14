@@ -303,7 +303,7 @@ export class GameScene extends Phaser.Scene {
     // Romper maderas (E mantenida): progreso en el HUD
     on('game:breaking', (d) => {
       store.hud.setBreaking(d.pct);
-      if (d.done) { Sound.pop(); store.hud.feed('Has roto las maderas'); }
+      if (d.done) store.hud.feed('Has roto las maderas');
     });
     // Puerta atrancada por un monstruo: también colisiona en la predicción local
     on('game:door', (d) => {
@@ -318,7 +318,10 @@ export class GameScene extends Phaser.Scene {
         old.img.destroy();
         this.doorBlocks.delete(key);
       }
-      if (!d.blocked) return;
+      if (!d.blocked) {
+        if (d.broken && old) this.breakDoorEffect(door,d.by);
+        return;
+      }
       const rect = { t: 'r', x: door.x, y: door.y, w: door.w, h: door.h };
       this.map.index.dynamic.push(rect);
       const vertical = door.h > door.w;
@@ -329,7 +332,7 @@ export class GameScene extends Phaser.Scene {
         .setDepth(DEPTH.CANOPY + 2); // por encima del borde del tejado
       this.doorBlocks.set(key, { rect, img });
       this.ringPulse(rect.x + rect.w / 2, rect.y + rect.h / 2, 0xff5a72);
-      if (this.meView) Sound.pop(Phaser.Math.Distance.Between(this.meView.x, this.meView.y, rect.x, rect.y), (rect.x - this.meView.x) / 500);
+      if (this.meView) this.soundAtWood(Sound.woodPlace,rect.x+rect.w/2,rect.y+rect.h/2);
       if (d.by === this.meId) store.hud.feed('Has atrancado la puerta con maderas' + (d.ms ? ` (${Math.round(d.ms / 1000)} s)` : ''));
       else if (this.myRole === 'survivor' && this.meView && MapGen.houseAt(this.map, this.meView.x, this.meView.y) === d.house && this.views.get(d.by)?.role === 'monster') {
         store.hud.showBanner('¡HAN ATRANCADO UNA PUERTA!<small>Sal por otra o espera a que la rompan</small>', 'mon', 2200);
@@ -540,11 +543,14 @@ export class GameScene extends Phaser.Scene {
       }
       this.interp.resetIfStale(e, now);
       this.interp.push(e, now);
+      const target = this.breakTarget(e.b);
+      this.views.get(e.i)?.setDoorBreak(target,e.b?.[1],now);
     }
     this.prediction.reconcile(s.me);
     const role = s.me.r === 1 ? 'monster' : 'survivor';
     if (role !== this.myRole) this.setMyRole(role);
     this.meView.setFlags(s.me.f, this.myRole);
+    this.meView.setDoorBreak(this.breakTarget(s.me.b),s.me.b?.[1],now);
     this.tracks = s.me.tr || null;
     this.renderPrints(s.me.pr || []);
 
@@ -714,6 +720,41 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------ efectos
+  breakTarget(progress) {
+    const rect = progress && this.doorBlocks.get(progress[0])?.rect;
+    return rect ? { key: progress[0], x: rect.x + rect.w/2, y: rect.y + rect.h/2 } : null;
+  }
+
+  soundAtWood(play,x,y) {
+    const dx = x-this.meView.x, dy = y-this.meView.y;
+    play(Math.hypot(dx,dy),dx/500);
+  }
+
+  hitWood(door) {
+    if (this.meView && this.doorBlocks.has(door.key)) this.soundAtWood(Sound.woodKnock,door.x,door.y);
+  }
+
+  breakDoorEffect(door, by) {
+    const x = door.x + door.w/2, y = door.y + door.h/2;
+    const view = this.views.get(by);
+    if (view?.visibleNow) view.finishDoorBreak({ x, y });
+    if (!this.meView) return;
+    const dx = x-this.meView.x, dy = y-this.meView.y;
+    this.soundAtWood(Sound.woodBreak,x,y);
+    if (Settings.get('reducedMotion') || Math.hypot(dx,dy) > 720) return;
+    const vertical = door.h > door.w;
+    for (let i=0;i<9;i++) {
+      const slide = (i/8-.5) * (vertical ? door.h : door.w);
+      const chip = this.add.rectangle(x + (vertical ? 0 : slide),y + (vertical ? slide : 0),
+        4+i%4*2,2+i%2,[0x98603c,0xc18951,0x603a2b][i%3]);
+      chip.setDepth(DEPTH.CANOPY + 3).setRotation(i*.7);
+      const angle = i*2.39;
+      this.tweens.add({ targets: chip, x: chip.x + Math.cos(angle)*(19+i*3),
+        y: chip.y + Math.sin(angle)*(19+i*3), rotation: chip.rotation+1.6,
+        alpha: 0, duration: 230+i*16, ease: 'Quad.easeOut', onComplete: () => chip.destroy() });
+    }
+  }
+
   burst(x, y, tints, qty) {
     if (Settings.get('reducedMotion')) qty = Math.ceil(qty / 3);
     const em = this.add.particles(x, y, 'spark', {
@@ -931,7 +972,7 @@ export class GameScene extends Phaser.Scene {
       const relic = this.ritual && this.myRole === 'survivor' && !meCarry && this.ritual.near(rp.x, rp.y);
       if (relic) near = { relic: relic.type, altar: this.ritual.text.altar };
       else for (const e of this.items.values()) {
-        if (e.team !== this.myRole) continue;
+        if (!e.base.visible) continue;
         const d2 = (e.data.x - rp.x) ** 2 + (e.data.y - rp.y) ** 2;
         if (d2 < best) {
           best = d2;

@@ -297,6 +297,24 @@ Sin tareas en curso. El último cambio terminado figura en la sección 12.
 
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
 
+### 2026-12-14 — Codex — Portada y paneles
+Title.js sincroniza las cuatro ventanas y alterna parpadeos con apagones breves solo en la portada normal. Screens.js alterna pantalla completa sobre el documento. PanelPoster.js prolonga el manto hasta el borde inferior en reposo y durante la transición. Los cabezones retro conservan sus manos originales con copas en el suelo. Verificación en Brave y 80/80 pruebas en la última ejecución.
+
+### 2026-12-14 — Codex — Copas y aplausos continuos
+Sustituye las medallas de la entrada anterior. Podium.js comparte la copa de oro con variantes menores de plata (izquierda del personaje) y bronce (derecha). Cast.js y Usher.js aceptan hideArms=true para ambos brazos o ±1 para uno. El bucle dura hasta cerrar la pantalla, respeta movimiento reducido y se reanuda al volver a la pestaña.
+
+### 2026-12-14 — Codex — Último superviviente, nombres y medallas
+Al cerrar por captura total, Game.end recibe lastSurvivorId y excluye a ese jugador del podio. Podium.js lo muestra en la grada como superviviente sin cambiar estadísticas. Los escalones muestran nombres ajustados al ancho. La cinta tiene posiciones independientes para supervivientes normales, retro, Mergo y Ujier. Verificar los seis colores de ambos modos al cambiar sprites.
+
+### 2026-12-14 — Codex — Medallas, desempate y aviso de maderas en ambos modos
+- `Podium.js` coloca la cinta de Mergo bajo la máscara y ajusta la medalla al pecho del Ujier. `Game.end` prioriza las capturas. Entre monstruos sin capturas se comparan entregas, rescates y aturdimientos como supervivientes, en ese orden. `Screens.js` muestra esa contribución en el podio.
+- `GameScene.js` solo ofrece recoger objetos visibles. `ItemSystem.js` ignora la madera con la reserva llena al buscar el objeto más cercano. Verificados ambos podios y el aviso en partidas normales y 67 en Brave. Pruebas de integración para el desempate y la recogida tras gastar una madera. 80/80 pruebas.
+
+### 2026-12-14 — Codex — Rotura de maderas y podio de final de partida
+- F sigue colocando tablones y E mantenida los rompe en cuatro segundos. El servidor añade el progreso y la puerta al estado de quien rompe. Los demás lo reciben solo si ven al personaje. El superviviente tira de los tablones y el monstruo alterna zarpazos. `PlayerView.js` y los tres pintores conservan la orientación hacia la puerta y vuelven al reposo al cancelar. El último golpe se sincroniza con `game:door`; sonido espacial de colocación, golpes y crujido final. Movimiento reducido conserva los sonidos y omite la pose y las astillas.
+- El servidor calcula el podio del equipo ganador. Supervivientes por entregas del Ritual, rescates con Reclamo que acaban en entrega de otro jugador y, por último, aturdimientos efectivos de Destello, Señuelo y Botiquín. Monstruos por capturas y primera captura más temprana si hay empate. Los transformados pueden aparecer en el podio de su equipo final y mantienen la derrota personal. Los empates restantes conservan el orden del resumen.
+- `Podium.js` monta el escenario en la pantalla final, con hasta tres puestos, trofeo a dos manos, medallas y los demás aplaudiendo. Probado en Brave con victoria de supervivientes y derrota personal con podio de monstruos de 67, ambas con seis participantes. Verificada la rotura y su cancelación con los dos roles en ambos modos. 78/78 antes y 79/79 después.
+
 ### 2026-12-13 — Codex — Salida de sala y cartel de los menús secundarios
 - Ajuste del cartel. Primer plano con máscara ampliada y encuadre adaptado para que se lean las astas. El cuadro baja 24 px al abrirse y se asienta entre las garras. Después hay respiración, parpadeos, movimiento de muñecas y viento. Se reutilizan las capas del bosque y se detiene el dibujo al cerrar el panel, ocultar la pestaña o reducir animaciones.
 - Ajuste de Dreex sobre las garras. En la entrada aparecen al llegar al marco, desde el ms 582. Al salir se recogen y desaparecen en los primeros 146 ms, antes de que el panel se deslice.

@@ -203,3 +203,30 @@
 ### 2026-12-13 — Primer plano animado en los menús secundarios (Codex)
 - El monstruo se ve más grande por encima de Ajustes, Créditos y Cómo jugar. El cuadro se asienta entre sus manos y la criatura respira, parpadea y mueve levemente las garras.
 - Se comprobó la entrada, el movimiento continuo y el modo reducido en las tres pantallas con navegador de escritorio y formato vertical.
+
+### 2026-12-14 — Maderas animadas y podio de resultados (Codex)
+- Al mantener E, el superviviente forcejea con los tablones y el monstruo los golpea con las garras. Se oye la colocación, los golpes y el crujido final con audio espacial. Los tablones sueltan astillas al romperse.
+- Los resultados muestran hasta tres miembros del equipo ganador. En supervivientes priman entregas del Ritual, rescates mediante Reclamo y aturdimientos. En monstruos priman capturas. El primero alza el trofeo, el segundo y el tercero llevan medalla y los demás aplauden.
+- Comprobadas en Brave las roturas en ambos modos y dos escenas de resultados con seis participantes. 79/79 pruebas.
+
+### 2026-12-14 — Ajustes de podio y maderas en normal y 67 (Codex)
+- Medallas adaptadas a Mergo y al Ujier. Entre monstruos sin capturas se valora la contribución previa al escape. Una captura siempre tiene prioridad.
+- Con tres maderas desaparecen tanto el objeto como la pista de recogida. Se pueden recoger otros objetos cercanos. Comprobados ambos modos en Brave y 80/80 pruebas.
+
+### 2026-12-14 — Podio en normal y HUNTED 67
+- La víctima de la captura que cierra la partida aplaude con su aspecto de superviviente. Se conserva el resultado de partida. Pruebas en tests/integration.test.js.
+- Se muestran nombres bajo cada puesto y se ajustan las cintas al pecho según el diseño. Comprobación en Brave con los seis supervivientes del bosque y los seis retro, además de los dos monstruos.
+
+### 2026-12-14 — Copas y grada
+- Sustituidas las medallas por copas bajas a una mano de plata (2.º, izquierda) y bronce (3.º, derecha). Se conserva la copa de oro alzada a dos manos.
+- Eliminado el corte a los nueve segundos. Comprobados en Brave los cuatro podios de supervivientes y monstruos de ambos modos con tiempo simulado superior a doce segundos. Se mantiene la opción de movimiento reducido.
+
+### 2026-12-14 — Codos durante el aplauso
+- Podium.js usa uniones redondas y desplaza ligeramente los codos al separar las manos. Se comprobaron cuatro fases de aplauso en Brave para ambos roles y modos.
+
+### 2026-12-14 — Copas en el suelo para los cabezones
+- Solo los sprites retro de HUNTED 67 conservan exclusivamente sus brazos originales en el podio y en la grada. Sus copas descansan en el escalón junto a los pies, independientes del balanceo. Verificados los seis diseños en Brave. Los monstruos y el modo normal conservan sus gestos.
+
+### 2026-12-14 — Portada y paneles
+- Luz común en las ventanas con apagones de unos dos segundos. Movimiento reducido mantiene la casa iluminada. Botón de pantalla completa para el documento en navegadores compatibles.
+- Manto continuo en Créditos, Ajustes y Cómo jugar. Revisada la entrada y la vista estática de Créditos en Brave, además de la luz y el botón. Pruebas iniciales y finales 80/80. Una ejecución intermedia agotó la espera de game:notice y pasó al repetir.

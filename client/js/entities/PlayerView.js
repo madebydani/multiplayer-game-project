@@ -63,6 +63,9 @@ export class PlayerView {
   setRole(role, silent) {
     if (role === this.role) return;
     this.role = role;
+    this.doorBreak = null;
+    this.lastStrike = null;
+    this.woodPose = null;
     this.drawPose();
     const monster = role === 'monster';
     const size = this.scene.secret67 ? (monster ? 92 : 59) : (monster ? 76 : 58);
@@ -130,14 +133,45 @@ export class PlayerView {
     if (Number.isFinite(angle)) this.targetAngle = angle;
   }
 
+  setDoorBreak(door, ms, now = performance.now()) {
+    if (!door || this.doorBreak?.door.key !== door.key || ms < this.doorBreak.ms) this.woodHit = null;
+    this.doorBreak = door ? { door, ms, now } : null;
+  }
+
+  finishDoorBreak(door) {
+    this.doorBreak = null;
+    this.lastStrike = { door, now: performance.now() };
+  }
+
+  updateDoorPose(now) {
+    const last = this.lastStrike;
+    if (last && now - last.now < 265) {
+      return { x: last.door.x, y: last.door.y, pull: 0, strike: (1 - (now - last.now)/265) ** 2, side: 1 };
+    }
+    this.lastStrike = null;
+    if (!this.doorBreak || now - this.doorBreak.now > 225) return null;
+    const { door, ms, now: received } = this.doorBreak;
+    const elapsed = Math.min(C.PLANKS.BREAK_MS - 1, ms + Math.min(95,now-received));
+    const cycle = elapsed / 800;
+    const t = cycle % 1;
+    const hit = Math.floor(cycle);
+    if (t >= .77 && t <= .96 && this.woodHit !== hit) {
+      this.woodHit = hit;
+      this.scene.hitWood(door);
+    }
+    const pull = t < .58 ? Math.sin(t/.58 * Math.PI*.5) : Math.max(0,1-(t-.58)/.19);
+    const strike = t < .58 ? 0 : t < .79 ? ((t-.58)/.21)**2 : Math.max(0,1-(t-.79)/.21);
+    return { x: door.x, y: door.y, pull, strike, side: Math.floor(cycle)%2 ? -1 : 1 };
+  }
+
   drawPose() {
     const ctx = this.canvas.getContext();
     const monster = this.role === 'monster';
     if (this.scene.secret67 && monster) {
-      paintUsher(ctx,this.angle,this.phase,this.stride);
-    } else if (!this.scene.secret67 || !paintRetro(ctx,this.colorIdx,this.angle,this.phase,this.stride)) {
+      paintUsher(ctx,this.angle,this.phase,this.stride,this.woodPose);
+    } else if (!this.scene.secret67 || !paintRetro(ctx,this.colorIdx,this.angle,this.phase,this.stride,false,this.woodPose)) {
       this.lanternAt = paintActor(ctx,monster ? this.scene.map.theme : this.scene.actorTheme,this.colorIdx,
-        monster,this.angle,this.phase,this.stride);
+        monster,this.angle,this.phase,this.stride,false,this.woodPose);
     }
     this.canvas.refresh();
     this.placeLamp();
@@ -147,11 +181,16 @@ export class PlayerView {
     this.moving = moving;
     const dt = Math.min(delta, 80) / 1000;
     const reduced = Settings.get('reducedMotion');
-    const diff = this.targetAngle - this.angle;
+    const hadWoodPose = !!this.woodPose;
+    const doorPose = this.updateDoorPose(performance.now());
+    this.woodPose = reduced ? null : doorPose;
+    const pose = this.woodPose;
+    const facing = pose ? Math.atan2(pose.y-this.y,pose.x-this.x) : this.targetAngle;
+    const diff = facing - this.angle;
     const turn = Math.atan2(Math.sin(diff), Math.cos(diff));
     this.angle += turn * (reduced ? 1 : 1 - Math.exp(-dt * 26));
     const walking = moving && this.distance > .01;
-    const target = walking ? (reduced ? .55 : 1) : 0;
+    const target = walking ? (reduced || pose ? .55 : 1) : 0;
     this.stride += (target - this.stride) * (1 - Math.exp(-dt * 18));
     const cycle = this.role === 'monster' ? 100 : 84;
     const previousPhase = this.phase;
@@ -159,9 +198,9 @@ export class PlayerView {
     this.distance = 0;
     // Un apoyo por cada medio ciclo, sin disparar pasos al respirar en reposo.
     this.stepped = walking && Math.floor(previousPhase / Math.PI) !== Math.floor(this.phase / Math.PI);
-    if (Math.abs(turn) > .005 || this.scene.time.now >= (this.nextPose || 0)) {
+    if (hadWoodPose !== !!pose || Math.abs(turn) > .005 || this.scene.time.now >= (this.nextPose || 0)) {
       this.drawPose();
-      this.nextPose = this.scene.time.now + (this.stride > .05 ? 24 : 70);
+      this.nextPose = this.scene.time.now + (pose || this.stride > .05 ? 24 : 70);
     }
   }
 

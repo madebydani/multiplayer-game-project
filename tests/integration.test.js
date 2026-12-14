@@ -346,6 +346,8 @@ test('captura, protección, sin doble captura y victoria de los monstruos', asyn
   const summary = await ended;
   assert.strictEqual(summary.winner, 'monsters');
   assert.strictEqual(summary.reason, 'all_captured');
+  assert.equal(summary.lastSurvivorId, last.playerId);
+  assert.deepEqual(new Set(summary.podium), new Set([monster.playerId, target.playerId, s2.playerId]));
   assert.strictEqual(summary.players.filter((p) => p.role === 'survivor').length, 0);
   assert.strictEqual(summary.captures.length, 3);
 
@@ -403,9 +405,71 @@ test('un superviviente convertido no gana, ganen los supervivientes o los monstr
   g.end('survivors', 'time_up');
   const won = (sum) => Object.fromEntries(sum.players.map((p) => [p.id, p.won]));
   assert.deepStrictEqual(won(ended[0]), { m: false, c: false, s: true });
+  assert.deepStrictEqual(ended[0].podium, ['s']);
   g.ended = false;
   g.end('monsters', 'all_captured');
   assert.deepStrictEqual(won(ended[1]), { m: true, c: false, s: false });
+  assert.deepStrictEqual(ended[1].podium, ['m','c']);
+});
+
+test('el podio prioriza entregas y rescates del Ritual; solo suma aturdimientos efectivos', () => {
+  const { Game } = require('../server/game/Game');
+  const g = Object.create(Game.prototype);
+  const roster = [
+    { id: 'm', role: 'monster', frozenUntil: 100 },
+    { id: 'a', role: 'survivor', ritualDone: 1, stuns: 0 },
+    { id: 'b', role: 'survivor', stuns: 10 },
+    { id: 'c', role: 'survivor', ritualAssists: 1, stuns: 0 },
+    { id: 'd', role: 'survivor', stuns: 0 },
+  ];
+  let summary;
+  Object.assign(g, { startedAt: Date.now(), durationMs: 1000, room: { code: 'T' }, events: [],
+    decoys: new Map(), smokes: new Map(), traps: new Map(), clones: new Map(), trail: [], ritual: { active: false },
+    players: new Map(roster.map(p=>[p.id,{...p,initialRole:p.role}])),
+    emitAll: (_,payload) => { summary=payload; } });
+  const a = g.players.get('a'), m = g.players.get('m');
+  g.creditStun(a,m,200);
+  g.creditStun(a,m,150);
+  assert.equal(a.stuns,1);
+  g.end('survivors','ritual');
+  assert.deepStrictEqual(summary.podium,['a','c','b']);
+  assert.equal(summary.players.find(p=>p.id==='a').stuns,1);
+
+  // Una captura siempre supera a cualquier aportación anterior a la conversión.
+  for (const player of g.players.values()) {
+    player.role = 'monster';
+    player.captures = 0;
+  }
+  m.captures = 1;
+  g.ended = false;
+  g.end('monsters','all_captured');
+  assert.deepStrictEqual(summary.podium,['m','a','c']);
+  g.ended = false;
+  g.end('monsters','all_captured','a');
+  assert.deepStrictEqual(summary.podium,['m','c','b'], 'la última víctima queda en la grada aunque haya entregado más');
+  g.ended = false;
+  m.captures = 0;
+  g.end('monsters','time_up');
+  assert.equal(summary.lastSurvivorId,null);
+  assert.deepStrictEqual(summary.podium,['a','c','b']);
+});
+
+test('con tres maderas se recoge el otro objeto y al gastar una se vuelve a poder recoger madera', () => {
+  const { ItemSystem } = require('../server/game/ItemSystem');
+  const items = Object.create(ItemSystem.prototype);
+  items.game = { emitAll() {} };
+  items.pendingRespawns = [];
+  items.pendingWood = [];
+  items.items = new Map([
+    [1, { id: 1, type: 'wood', x: 0, y: 0 }],
+    [2, { id: 2, type: 'boots', x: 5, y: 0 }],
+  ]);
+  const player = { role: 'survivor', x: 0, y: 0, cd: { pickup: 0 }, planks: C.PLANKS.MAX, inventory: [] };
+  assert.equal(items.tryPickup(player,1000).type,'boots');
+  assert.equal(items.tryPickup(player,1500).reason,'No hay ningún objeto cerca');
+  player.planks--;
+  assert.equal(items.tryPickup(player,2000).type,'wood');
+  assert.equal(player.planks,C.PLANKS.MAX);
 });
 
 test('maderas: el superviviente las recoge (máx. 3) y las pone con F sin recarga; no hay una cuarta', async () => {
@@ -719,8 +783,11 @@ test('ventajas de monstruos: atrancar puerta, guarida, olfato y tótem', async (
   const broken = waitFor(surv, 'game:door', (d) => !d.blocked && d.broken, 6500);
   mon.emit('action:hold', { on: true });
   await wait(1500);
+  const [key, progress] = mon.lastState.me.b;
+  assert.equal(key, `${house.id}:0`);
+  assert.ok(progress > 900 && progress < C.PLANKS.BREAK_MS);
   assert.ok((await ack(host, 'debug', { cmd: 'info' })).blockedDoors.length >= 1, 'a 1,5 s aún no se ha roto');
-  await broken;
+  assert.equal((await broken).by, mon.playerId);
   mon.emit('action:hold', { on: false });
   assert.equal((await ack(host, 'debug', { cmd: 'info' })).blockedDoors.length, 0, 'maderas rotas');
   // y las vuelve a poner sin recarga

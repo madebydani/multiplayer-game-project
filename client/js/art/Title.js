@@ -103,7 +103,23 @@ export function drawTitle(canvas, scene = "title") {
   polygon('#64654e',[[550,781],[609,730],[695,730],[735,780]]);
   polygon(black,[[566,784],[609,741],[651,782],[651,830],[566,830]]);
   ctx.fillStyle='#ffb255';
-  for(const x of [596,610,672,687]) ctx.fillRect(x,790,10,16);
+  const windows=[596,610,672,687];
+  for(const x of windows) ctx.fillRect(x,790,10,16);
+  // Las cuatro ventanas comparten una bombilla. A veces tarda en volver.
+  function dimHouse(target,time) {
+    const t=time%47;
+    const dip=(center,width)=>Math.max(0,1-Math.abs(t-center)/width);
+    const flicker=start=>.86*dip(start,.12)+.64*dip(start+.35,.21);
+    const outage=(start,end)=>Math.max(0,Math.min(1,(t-start)/.09,(end-t)/.18));
+    const shade=Math.max(flicker(3.2),flicker(12),outage(12.6,15.4),
+      flicker(23.7),flicker(33.1),outage(33.7,36),dip(36.3,.14)*.55);
+    if (!shade) return;
+    target.save();
+    target.fillStyle=black;
+    target.globalAlpha=shade;
+    for (const x of windows) target.fillRect(x,790,10,16);
+    target.restore();
+  }
   for (let i=0;i<26000;i++) {
     ctx.fillStyle=random()>.5?'#efe3bb17':'#080e0c29';
     ctx.fillRect(random()*1200,random()*1000,1+random()*2,1+random()*2);
@@ -129,6 +145,7 @@ export function drawTitle(canvas, scene = "title") {
     for (const [x,y] of birds) polygon(black,[[x-17,y-5],[x,y],[x+11,y-10],[x,y+6]]);
     sway(foreground.canvas, 1020, animate ? .018 * Math.sin(time * 1.08 + 1.6) : 0);
     target.drawImage(ground.canvas, 0, 0);
+    if (animate) dimHouse(target,time);
   }
 
   registerTitleFrame(target => draw(0, false, 1, target));

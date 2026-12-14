@@ -70,6 +70,7 @@ class Ritual {
   recall(p, now) {
     const r = this.relics.filter((q) => this.away(q)).sort((a, b) => a.droppedAt - b.droppedAt)[0];
     if (!r) return false;
+    r.recalledBy = p.id;
     r.x = p.x;
     r.y = p.y;
     r.defile = null;
@@ -225,6 +226,7 @@ class Ritual {
         this.emit(r, { defile: R.DEFILE_MS, by: m.id });
       } else if (now - r.defile.since >= R.DEFILE_MS) {
         r.defile = null;
+        r.recalledBy = null;
         r.droppedAt = 0;
         r.x = r.home.x;
         r.y = r.home.y;
@@ -271,6 +273,8 @@ class Ritual {
     this.progress = 0;
     this.channeler = null;
     p.ritualDone = (p.ritualDone || 0) + 1;
+    const helper = r.recalledBy && r.recalledBy !== p.id && this.game.players.get(r.recalledBy);
+    if (helper) helper.ritualAssists = (helper.ritualAssists || 0) + 1;
     // el ritual delata: todos los monstruos reciben unos segundos de Rastreo
     for (const m of this.game.players.values()) {
       if (m.role !== 'monster') continue;

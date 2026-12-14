@@ -175,6 +175,16 @@ function paint(canvas, screen, panel) {
       ctx.translate(mid,headY + lower);
       ctx.scale(size,size);
     }
+    // Prolongar el manto en las mismas coordenadas que el torso, también
+    // cuando el panel está quieto. El solape evita una costura en la cintura.
+    const scale=move?.scale ?? size;
+    if (scale>0) {
+      const bottom=Math.max(448,(h-(move?.y ?? (headY+lower))+8)/scale*1.12);
+      const hem=Math.max(204,(halfPanel+60)/scale);
+      const width=196+(hem-196)*(move?.run ?? 1);
+      polygon(ink,[[-150,270],[150,270],[196,444],[width,bottom],
+        [-width,bottom],[-196,444]]);
+    }
     const blink = (time + 2.4) % 6.8;
     const aperture = moving && !move?.exit && blink < .22 ? 1 - .98*Math.sin(blink/.22*Math.PI) : 1;
     // Al volver, la respiración se apaga poco a poco: en la portada la pose es la de reposo.

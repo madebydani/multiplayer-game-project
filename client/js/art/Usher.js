@@ -1,5 +1,5 @@
 // El ujier de la luna. El alto del dibujo no altera el radio de captura.
-export function paintUsher(c,angle,phase,stride) {
+export function paintUsher(c,angle,phase,stride,wood=null,hideArms=false) {
   const ink='#090814', cloth='#201c32', edge='#63567f', bone='#fff6df', shade='#aba3c8';
   const fx=Math.cos(angle), fy=Math.sin(angle), step=Math.sin(phase)*stride;
   const breath=Math.sin(phase)*(1-stride), lift=Math.abs(step)*2+breath;
@@ -34,14 +34,17 @@ export function paintUsher(c,angle,phase,stride) {
     line(ink,9,hip,knee,foot,[foot[0]+fx*6,foot[1]+fy*3]);
     line('#383049',3,hip,knee,foot);
   }
-  c.translate(fx*stride*2,-lift);
+  const lean = wood ? 12*wood.strike - 6*wood.pull : 0;
+  c.translate(fx*(stride*2 + lean),-lift + fy*lean*.36);
   function arm(s) {
     const d=-s*step;
     const spread=30+Math.sin(phase+s)*2;
     const shoulder=point(s*13,0,-18);
     const reach= -s*fx*13;
-    const elbow=point(s*24,d*11+reach*.75,3);
-    const wrist=point(s*spread,8+reach+d*13,23-d*6);
+    const power = wood?.side === s ? 1 : .35;
+    const pull = (wood?.pull ?? 0)*power, strike = (wood?.strike ?? 0)*power;
+    const elbow=point(s*(24+8*pull-9*strike),d*11+reach*.75-8*pull+15*strike,3-16*pull);
+    const wrist=point(s*(spread-13*strike),8+reach+d*13-23*pull+37*strike,23-d*6-44*pull-25*strike);
     line(ink,10,shoulder,elbow,wrist);
     line(cloth,6,shoulder,elbow,wrist);
     line(edge,1.7,shoulder,elbow,wrist);
@@ -49,13 +52,14 @@ export function paintUsher(c,angle,phase,stride) {
     line(bone,6,wrist,[x+fx*2,y+5]);
     for(let i=-1;i<=1;i++) {
       const base=[x+fy*i*3,y+4+i*fx*2], joint=[x+fx*4+i*6,y+9];
-      const tip=[x+fx*8+i*5,y+21-3*Math.abs(i)];
+      const tip=[x+fx*(8+10*strike)+i*5,y+21-3*Math.abs(i)+fy*strike*9];
       line(ink,4.5,base,joint,tip);
       line(shade,2,base,joint,tip);
       line(bone,2.1,joint,tip);
     }
   }
-  arm(sides[0]);
+  // true oculta ambos brazos, +1 o -1 solo el que sujeta la copa.
+  if (hideArms !== true && hideArms !== sides[0]) arm(sides[0]);
   const w=10+Math.abs(fy)*6;
   line(edge,2.8,[-w,-23],[-9,4],[-15-fx*6,32]);
   line(edge,2.8,[w,-23],[9,4],[15-fx*6,32]);
@@ -67,7 +71,7 @@ export function paintUsher(c,angle,phase,stride) {
     for(const s of sides)fill(edge,[x+s*8,-23],[x+s*11,-10],[x+s*7,-11],[x,7]);
     fill('#ff397b',[x-4,-20],[x+4,-20],[x+1,-14],[x+3,2],[x,9],[x-3,2],[x-1,-14]);
   }else line(edge,1,[0,-17],[0,14]);
-  arm(sides[1]);
+  if (hideArms !== true && hideArms !== sides[1]) arm(sides[1]);
   line(ink,11,[0,-22],[fx*4,-36]);
   c.translate(fx*5,-39+fy*2);
   c.rotate(fx*.18+Math.sin(phase*.6)*.06);

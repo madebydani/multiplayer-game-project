@@ -19,6 +19,38 @@
   scrollbar-width: thin;
   scrollbar-color: #467a83 #0b1c28;
 }
+.end-panel:has(#end-podium:not([hidden])) {
+  width:min(820px,100%);
+}
+.end-podium {
+  margin:12px 0 16px;
+  border:1px solid #a68d67;
+  background:#101615;
+  color:#f3e7c9;
+}
+#podium-art {
+  display:block;
+  width:100%;
+  height:auto;
+}
+.podium-ranks {
+  display:flex;
+  justify-content:center;
+  gap:1px;
+  margin:0;
+  padding:0;
+  list-style-position:inside;
+}
+.podium-ranks li {
+  flex:1;
+  min-width:0;
+  padding:7px 5px;
+  overflow-wrap:anywhere;
+  background:#202924;
+  font-size:clamp(.72rem,2.1vw,.94rem);
+}
+.podium-ranks li:first-child {color:#ffd385;}
+.podium-ranks small {display:block;color:#cecabd;margin-top:3px;}
 .field > span, .eyebrow { font-weight:700; font-size:.72rem; color:#b5d3d8; letter-spacing:.14em; text-transform:uppercase; }
 .field input[type='text'],select {
   background-color:#04101ad6;
@@ -136,6 +168,23 @@ input::placeholder { color:#7796a2; }
 }
 
 /* Menú principal · cartel del bosque */
+#menu-fullscreen {
+  position:absolute;
+  top:calc(12px + env(safe-area-inset-top));
+  right:calc(12px + env(safe-area-inset-right));
+  z-index:3;
+  display:grid;
+  place-items:center;
+  width:40px;
+  height:40px;
+  padding:0;
+  color:#f3e7c9;
+  background:#101615b8;
+  border:1px solid #f3e7c958;
+  border-radius:4px;
+  cursor:pointer;
+}
+#menu-fullscreen:is(:hover,:focus-visible) {color:#ffb255;border-color:currentColor;}
 #screen-menu {
   isolation:isolate;
   justify-content:flex-start;
