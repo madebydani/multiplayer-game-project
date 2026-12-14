@@ -137,7 +137,7 @@ function paint(canvas, screen, panel) {
       scale: arrival.ratio + (size - arrival.ratio)*run + size*recoil*.014,
       lean: -.13*Math.sin(Math.PI*run),
       antlers: 1 + (antlerHeight - 1)*run,
-      reach: 1 - smooth(ramp(t,430,760)),
+      hands: exit ? smooth(ramp(t,exitMs-200,exitMs)) : smooth(ramp(t,680,920)),
       panelY: (1 - rise)*Math.max(h*.5,260) - recoil*6,
       panelOpacity: ramp(t,430,700),
       wipe: ramp(t,15,250),
@@ -192,16 +192,23 @@ function paint(canvas, screen, panel) {
     paintTitleHunter(ctx,polygon,pose,time,aperture,ink,red,move ? move.antlers : antlerHeight);
     ctx.restore();
 
-    for (const side of [-1,1]) {
+    // Las manos se despliegan desde el manto cuando el marco ya está colocado.
+    // El recorrido depende del tamaño de la mano, no del ancho de la pantalla.
+    const hands = move?.hands ?? 1;
+    const tuck = 1-hands;
+    ctx.save();
+    ctx.globalAlpha = smooth(ramp(hands,0,.55));
+    if (hands>0) for (const side of [-1,1]) {
       const x = mid + side*halfPanel;
       const available = side < 0 ? x : w-x;
       const flex = moving ? Math.sin(time*1.45 + side*.75)*.033 : 0;
       const hover = moving ? Math.sin(time*1.45 + side*.75)*3 : 0;
-      // Al llegar, las palmas suben desde fuera del encuadre y se abren hacia el panel.
-      const reach = move ? move.reach : 0;
-      palm(ctx,x - side*lower*.31 + side*reach*(available + 170),handY + lower + hover + reach*90,-side,
-        Math.min(1.22,available/150),Math.min(1.13,h/635),flex - settle*.16 - reach*.45);
+      const sx = Math.min(1.22,available/150);
+      const inset = Math.min(halfPanel*.6,105*sx);
+      palm(ctx,x - side*(lower*.31 + tuck*inset),handY + lower + hover + tuck*52,-side,
+        sx,Math.min(1.13,h/635),flex - settle*.16 - tuck*.24);
     }
+    ctx.restore();
     ctx.drawImage(grain,0,0,w,h);
     if (move) drawLobbyCut(ctx,{ wipe: move.wipe, dissolve: 0, entry: arrival },w,h,ink,red);
   };

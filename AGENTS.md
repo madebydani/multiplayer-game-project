@@ -297,6 +297,9 @@ Sin tareas en curso. El último cambio terminado figura en la sección 12.
 
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
 
+### 2026-12-14 — Codex — Garras de los paneles
+En PanelPoster.js las manos se abren desde detrás del marco entre 680 y 920 ms y se recogen en los primeros 200 ms de la vuelta. La pose final no cambia. Verificado en Brave y 80/80 pruebas.
+
 ### 2026-12-14 — Codex — Portada y paneles
 Title.js sincroniza las cuatro ventanas y alterna parpadeos con apagones breves solo en la portada normal. Screens.js alterna pantalla completa sobre el documento. PanelPoster.js prolonga el manto hasta el borde inferior en reposo y durante la transición. Los cabezones retro conservan sus manos originales con copas en el suelo. Verificación en Brave y 80/80 pruebas en la última ejecución.
 

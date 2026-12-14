@@ -230,3 +230,6 @@
 ### 2026-12-14 — Portada y paneles
 - Luz común en las ventanas con apagones de unos dos segundos. Movimiento reducido mantiene la casa iluminada. Botón de pantalla completa para el documento en navegadores compatibles.
 - Manto continuo en Créditos, Ajustes y Cómo jugar. Revisada la entrada y la vista estática de Créditos en Brave, además de la luz y el botón. Pruebas iniciales y finales 80/80. Una ejecución intermedia agotó la espera de game:notice y pasó al repetir.
+
+### 2026-12-14 — Entrada de las manos
+- Créditos, Ajustes y Cómo jugar comparten el gesto tardío desde el manto. Se elimina el desplazamiento desde los bordes de la pantalla. Revisada la apertura en Brave a 2100 × 1072. Pruebas antes y después 80/80.
