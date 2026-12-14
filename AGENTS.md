@@ -45,9 +45,9 @@ Nació como un juego *hyper-casual* de clase ("pilla-pilla con infección") y ha
 | ESPACIO | Sprint ×1,6 3 s (35 energía, CD 6 s) | Sprint ×1,6 3 s (CD 6 s, sin energía) |
 | Q | Señuelo (doble que corre, CD 40 s) | Rastreo (flechas 700 px, CD 20 s) |
 | R (1 vez) | Destello: congela 3 s a monstruos a < 500 px (la Energía lo recarga) | Manada: 2 clones 10 s, solo monstruo inicial sin capturas, desde mitad de partida |
-| F | — | Embestida ×2,6 0,35 s (3 cargas, CD 7 s). **Sin Recarga (G)**: +1 carga por captura y el Tótem rellena hasta 3 cargas por monstruo y partida |
-| E | Recoger, esconderse, salir; mantenida 4 s junto a sus maderas: romperlas | Recoger, registrar escondite, poner maderas (15 s, sin recarga); mantenida 4 s: romper maderas |
-| F | **Poner maderas** en la puerta más cercana (máx. 3 en la mochila, sin recarga; duran hasta que se rompan) | Embestida (ver abajo) |
+| Shift | — | Embestida ×2,6 0,35 s (3 cargas, CD 7 s). **Sin Recarga (G)**: +1 carga por captura y el Tótem rellena hasta 3 cargas por monstruo y partida |
+| E | Recoger, esconderse, salir; mantenida 4 s junto a sus maderas: romperlas | Recoger, registrar escondite; mantenida 4 s: romper maderas |
+| F | **Poner maderas** en la puerta más cercana (máx. 3 en la mochila, sin recarga; duran hasta que se rompan) | **Poner maderas** (sin recoger nada, sin recarga, 15 s) |
 | 1 / 2 | Usar objeto (inventario de 2) | Usar objeto |
 
 - **Objetos superviviente**: Botas, Energía, Humo (radio 200, frena monstruos al 70 %), Señuelo, Invisibilidad, Teletransporte, Botiquín (solo cofre raro; evita una captura).
@@ -344,6 +344,9 @@ Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo,
 - Dreex pidió una animación en primer plano al capturar. `client/js/art/Capture.js` dibuja el bosque por capas, la carrera con el personaje asignado, máscara y garras articuladas, cortes de tinta y caída del farol. Integración en `scenes/GameScene.js`, sonido en `audio/Sound.js` y estilos en `client/css/night.css`.
 - Dura 1510 ms dentro de los 1600 ms de transformación. La víctima la ve completa y el cazador en viñeta, salvo la última captura, completa para ambos. Se omite para los demás, en 67, con movimiento reducido y al sustituir a un monstruo que abandona. Sin cambios de red ni de reglas.
 - `npm test` 67/67 antes y al repetir después. Una ejecución intermedia agotó la espera de `game:notice` en la prueba de monstruo reforzado. Revisión en Brave con Canvas, ocho fotogramas y dos salas de prueba con bots forzando capturas en el servidor. Comprobados ambos roles, retirada del lienzo y resultado final.
+
+### 2026-12-14 — Claude Code — Teclas: Shift = embestida, F = maderas
+- **Petición**: la embestida del monstruo pasa a **Shift** y las maderas a **F** (también para el monstruo, que antes las ponía con E). Habilidad 4 = embestida (Shift, solo monstruo); habilidad nueva **6 = maderas** (F, ambos equipos; el 5 sigue sin existir: era la Recarga). `Game.placePlank` cubre al monstruo; la E del monstruo ya solo registra escondites y, mantenida, rompe. Botón de maderas también para el monstruo (∞) y la tecla del botón de embestida pasa a SHIFT; ayuda y README actualizados. `npm test` 78/78.
 
 ### 2026-12-14 — Claude Code — Tótem limpia el Campanario y flecha
 - **Atormentar**: tras acabar el debuff (15 s) el superviviente es inmune 8 s (`hauntGraceMs`, `fx.hauntImmune`) para que no se encadene. Pedido por Dreex.

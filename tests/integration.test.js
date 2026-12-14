@@ -419,14 +419,14 @@ test('maderas: el superviviente las recoge (máx. 3) y las pone con F sin recarg
   const outsideY = door.y === house.y ? door.y - 40 : door.y + door.h + 40;
   const planks = async () => (await ack(host, 'debug', { cmd: 'info' })).planks.find((q) => q.id === surv.playerId).planks;
   assert.equal(await planks(), 0);
-  const noWood = await ack(surv, 'action:ability', { slot: 4 });
+  const noWood = await ack(surv, 'action:ability', { slot: 6 });
   assert.equal(noWood.ok, false, 'sin maderas no se puede');
   await ack(surv, 'debug', { cmd: 'giveItem', type: 'wood' });
   assert.equal(await planks(), 3, 'máximo 3');
   await ack(surv, 'debug', { cmd: 'teleport', x: 40, y: 40 });
-  assert.equal((await ack(surv, 'action:ability', { slot: 4 })).ok, false, 'lejos de una puerta no se pone');
+  assert.equal((await ack(surv, 'action:ability', { slot: 6 })).ok, false, 'lejos de una puerta no se pone');
   await ack(surv, 'debug', { cmd: 'teleport', x: door.x + door.w / 2, y: outsideY });
-  const placed = await ack(surv, 'action:ability', { slot: 4 });
+  const placed = await ack(surv, 'action:ability', { slot: 6 });
   assert.ok(placed.ok, placed.error);
   assert.equal(await planks(), 2);
   assert.ok((await ack(host, 'debug', { cmd: 'info' })).blockedDoors.length >= 1);
@@ -696,7 +696,7 @@ test('ventajas de monstruos: atrancar puerta, guarida, olfato y tótem', async (
   const insideY = door.y === house.y ? door.y + 50 : door.y - 50;
   await ack(mon, 'debug', { cmd: 'teleport', x: door.x + door.w / 2, y: outsideY });
   const doorEv = waitFor(surv, 'game:door', (d) => d.blocked);
-  const r = await ack(mon, 'action:pickup');
+  const r = await ack(mon, 'action:ability', { slot: 6 });
   assert.ok(r.ok && r.door, `puerta atrancada: ${r.error}`);
   await doorEv;
   // el superviviente intenta salir por esa puerta: no puede
@@ -724,9 +724,9 @@ test('ventajas de monstruos: atrancar puerta, guarida, olfato y tótem', async (
   mon.emit('action:hold', { on: false });
   assert.equal((await ack(host, 'debug', { cmd: 'info' })).blockedDoors.length, 0, 'maderas rotas');
   // y las vuelve a poner sin recarga
-  const again = await ack(mon, 'action:pickup');
+  const again = await ack(mon, 'action:ability', { slot: 6 });
   assert.ok(again.ok && again.door, 'el monstruo pone maderas sin recarga');
-  const again2 = await ack(mon, 'action:pickup');
+  const again2 = await ack(mon, 'action:ability', { slot: 6 });
   assert.ok(!again2.door || again2.ok, 'sin recarga');
 
   // --- Olfato: el refugio deja de ocultar a los 20 s (comprobamos que hay cuenta atrás)

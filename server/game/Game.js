@@ -390,7 +390,10 @@ class Game {
 
   /** Maderas del superviviente (tecla F): sin recarga, gasta una de la mochila (máx. 3). */
   placePlank(p, now) {
-    if (p.role !== 'survivor') return { ok: false, reason: 'Las maderas son de los supervivientes' };
+    if (p.role === 'monster') {
+      const res = this.tryBlockDoor(p, now);
+      return res ? { ...res, ability: 'planks' } : { ok: false, reason: 'No hay ninguna puerta libre cerca' };
+    }
     if (p.planks <= 0) return { ok: false, reason: 'No tienes maderas: recógelas en el mapa' };
     const best = this.nearestFreeDoor(p);
     if (!best) return { ok: false, reason: 'No hay ninguna puerta libre cerca' };
@@ -1091,7 +1094,7 @@ class Game {
     // esconderse solo si no hay ningún objeto al alcance (con el inventario lleno, mejor avisar)
     if (p.role === 'survivor') return res.reason === 'No hay ningún objeto cerca' ? this.tryHide(p, now) || res : res;
     // Monstruo sin objeto cerca: registrar un escondite o atrancar una puerta
-    return this.searchHide(p, now) || this.tryBlockDoor(p, now) || res;
+    return this.searchHide(p, now) || res;
   }
 
   /** Un jugador se desconecta o abandona en mitad de la partida. */

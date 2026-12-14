@@ -8,7 +8,7 @@ function useAbility(game, p, slot, now) {
   if (now < p.frozenUntil) return { ok: false, reason: 'No puedes actuar ahora' };
   if (p.spectral) {
     // el fantasma solo puede poner tablones (F, sin recarga)
-    if (slot === 4) return game.tryBlockDoor(p, now) || { ok: false, reason: 'No hay ninguna puerta libre cerca' };
+    if (slot === 6) return game.tryBlockDoor(p, now) || { ok: false, reason: 'No hay ninguna puerta libre cerca' };
     return { ok: false, reason: 'Modo espectral: F pone tablones, E vuelve a tu cuerpo' };
   }
   if (p.hiddenIn !== null) return { ok: false, reason: 'Estás escondido (muévete o pulsa E para salir)' };
@@ -17,7 +17,7 @@ function useAbility(game, p, slot, now) {
   // Maderas (superviviente, tecla F): sin recarga
   if (def.id === 'planks') {
     const res = game.placePlank(p, now);
-    return res.ok ? { ok: true, ability: 'planks', left: p.planks } : res;
+    return res.ok ? { ...res, ok: true, ability: 'planks', left: p.planks } : res;
   }
   // Habilidades de un solo uso por partida (tecla R): Destello y Manada
   if (def.once) {

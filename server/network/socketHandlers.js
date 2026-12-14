@@ -12,7 +12,7 @@
  *   room:swap                   pedir o responder un intercambio       -> ack
  *   game:start                  (anfitrión) inicia la partida         -> ack
  *   input [seq, dx, dy]         dirección de movimiento (30/s)
- *   action:ability {slot}       habilidad 1 (ESPACIO), 2 (Q), 3 (R), 4 (F), 5 (G) -> ack
+ *   action:ability {slot}       habilidad 1 (ESPACIO), 2 (Q), 3 (R), 4 (Shift, embestida), 6 (F, maderas) -> ack
  *   action:pickup               recoger objeto cercano (E)            -> ack
  *   action:hold {on}            E mantenida / soltada (romper maderas) -> ack
  *   action:useItem {slot}       usar objeto del inventario (1/2)      -> ack
@@ -160,7 +160,7 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
     socket.on('action:ability', (data, ack) => {
       if (!allow('action')) return reply(ack, { ok: false, error: 'Demasiado rápido' });
       const game = currentGame();
-      const slot = cleanSlot(data && data.slot, [1, 2, 3, 4, 5]);
+      const slot = cleanSlot(data && data.slot, [1, 2, 3, 4, 5, 6]);
       if (!game || !slot) return reply(ack, { ok: false, error: 'Acción no válida' });
       const res = game.handleAbility(socket.data.playerId, slot);
       return reply(ack, res.ok ? res : { ok: false, error: res.reason });

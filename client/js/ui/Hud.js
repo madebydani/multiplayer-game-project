@@ -59,7 +59,7 @@ export class Hud {
     const pk = $('act-pickup');
     pk.addEventListener('pointerdown', () => Input.trigger('hold', true));
     ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => pk.addEventListener(ev, () => Input.trigger('hold', false)));
-    press($('act-planks'), () => Input.trigger('ability', 4));
+    press($('act-planks'), () => Input.trigger('ability', 6));
     press($('act-item0'), () => Input.trigger('item', 0));
     press($('act-item1'), () => Input.trigger('item', 1));
     Input.setupJoystick($('joystick'));
@@ -341,10 +341,11 @@ export class Hud {
     // maderas (superviviente, tecla F)
     const pl = $('act-planks');
     const planks = me.pk ?? 0;
-    pl.disabled = planks === 0;
-    pl.title = 'Maderas (F): ' + planks + ' de ' + C.PLANKS.MAX + ' · ponlas en una puerta, sin recarga. Se rompen manteniendo E 4 s (un monstruo, o tú)';
+    const monPl = this.role === 'monster';
+    pl.disabled = !monPl && planks === 0;
+    pl.title = monPl ? 'Maderas (F): ponlas en la puerta más cercana, sin recarga ni recoger nada (duran 15 s). Se rompen manteniendo E 4 s' : 'Maderas (F): ' + planks + ' de ' + C.PLANKS.MAX + ' · ponlas en una puerta, sin recarga. Se rompen manteniendo E 4 s (un monstruo, o tú)';
     pl.setAttribute('aria-label', pl.title);
-    pl.querySelector('.charges').textContent = planks + '/' + C.PLANKS.MAX;
+    pl.querySelector('.charges').textContent = monPl ? '∞' : planks + '/' + C.PLANKS.MAX;
     // inventario
     for (let i = 0; i < 2; i++) {
       const el = $(`act-item${i}`);

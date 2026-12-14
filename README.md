@@ -163,7 +163,7 @@ Cada sala comienza en modo normal. Si el anfitrión descubre **HUNTED 67**, todo
 | W A S D / flechas | Joystick (mitad izquierda) | Moverse |
 | ESPACIO | Botón grande | Habilidad 1: **Sprint** |
 | Q | Botón pequeño | Habilidad 2: **Señuelo** (superviviente) / **Rastreo** (monstruo) |
-| F | Botón rojo (solo monstruo) | **Embestida**: acelerón muy corto (x2,6 durante 0,35 s), 7 s de espera base y hasta 3 cargas. Cada captura devuelve una carga y el **Tótem** rellena las que falten (hasta 3 cargas por monstruo y partida) |
+| Shift | Botón rojo (solo monstruo) | **Embestida**: acelerón muy corto (x2,6 durante 0,35 s), 7 s de espera base y hasta 3 cargas. Cada captura devuelve una carga y el **Tótem** rellena las que falten (hasta 3 cargas por monstruo y partida) |
 | R | Botón dorado | Habilidad 3, **una vez por partida**: **Destello** (superviviente) / **Manada** (solo monstruo inicial sin capturas, desde mitad de partida) |
 | E | RECOGER | Recoger el objeto cercano |
 | 1 / 2 | Ranuras | Usar objeto del inventario (máximo 2) |
@@ -285,7 +285,7 @@ La nube de humo tiene ahora un radio de **200 px** (antes 150), y los monstruos 
 Las primeras partidas reales mostraron que el monstruo era demasiado débil: se le podía "torear". Cambios:
 
 - **Valores base**: velocidad 182 (superviviente 160), alcance de captura 38 px, Sprint de 3 s con recarga base de 6 s y usos ilimitados.
-- **Embestida** (F): acelerón corto para cerrar la distancia en el último momento.
+- **Embestida** (Shift): acelerón corto para cerrar la distancia en el último momento.
 - **Sed de sangre**: tras capturar, ese monstruo gana 4 s de velocidad.
 - **Frenesí**: en el último minuto, o cuando queda 1 superviviente (en partidas de 3 o más jugadores), todos los monstruos van un 10 % más rápido.
 - **Rastro**: los supervivientes que esprintan o llevan botas dejan huellas durante 3 s, visibles solo para los monstruos (no si son invisibles o están dentro de un edificio).

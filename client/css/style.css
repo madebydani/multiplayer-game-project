@@ -255,10 +255,10 @@ select {
 #act-ab4 .label { position: absolute; top: 46%; font-size: 8px; line-height: 11px; letter-spacing: 0; opacity: 1; }
 #act-ab4 .dash-count { position: absolute; bottom: 10%; display: flex; align-items: center; gap: 4px; z-index: 3; font: bold 12px/1 Arial, sans-serif; color: white; }
 #act-ab4 .key { position: static; font: bold 10px/1 Arial, sans-serif; color: #ff9aab; }
+#act-ab4 .key-shift { font-size: 14px; margin-right: 5px; }
 #act-ab4:disabled { opacity: 0.7; cursor: not-allowed; }
 .menu-version { color: var(--muted); font-size: 0.75em; white-space: nowrap; }
 body:not(.monster-team) #act-ab4 { display: none; }
-body.monster-team #act-planks { display: none; }
 #act-planks { padding: 0; font-variant-numeric: tabular-nums; }
 #act-planks svg, #act-planks .cd-text { position: absolute; top: 10%; height: 34%; line-height: 1.15; }
 #act-planks .label { position: absolute; top: 46%; font-size: 8px; line-height: 11px; letter-spacing: 0; opacity: 1; }
@@ -299,6 +299,7 @@ body.monster-team #act-planks { display: none; }
 .touch #act-item1 { grid-column: 2; grid-row: 1; }
 .touch #act-pickup { grid-column: 3; grid-row: 1; }
 .touch #act-ab4, .touch #act-planks { grid-column: 4; grid-row: 1; }
+.touch.monster-team #act-planks { grid-column: 4; grid-row: 3; }
 .touch #act-ab3 { grid-column: 2; grid-row: 2; justify-self: end; }
 .touch #act-ab2 { grid-column: 3; grid-row: 2; justify-self: end; }
 .touch #act-ab1 { grid-column: 4; grid-row: 2; }

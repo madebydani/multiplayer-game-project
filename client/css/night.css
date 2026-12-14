@@ -267,6 +267,7 @@ input::placeholder { color:#7796a2; }
   .touch.monster-team #act-ab1 {grid-column:3;grid-row:3;}
   .touch.monster-team #act-ab4 {grid-column:3;grid-row:2;}
   .touch #act-planks {grid-column:3;grid-row:2;}
+  .touch.monster-team #act-planks {grid-column:2;grid-row:3;}
   .touch.monster-team .stick-base:not(.active) {left:20vw;transform:scale(.82);}
   .touch.monster-team .pickup-hint {
     width:max-content;max-width:94vw;white-space:normal;bottom:211px;

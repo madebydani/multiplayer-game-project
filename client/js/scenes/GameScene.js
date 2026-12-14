@@ -229,6 +229,7 @@ export class GameScene extends Phaser.Scene {
     if (this.ended) return;
     let res;
     if (action === 'hold') { Net.send('action:hold', { on: !!data }); return; } // E mantenida: romper maderas
+    if (action === 'ability' && data === 4 && this.myRole !== 'monster') return; // Shift: solo la embestida del monstruo
     if (action === 'ability') res = await Net.request('action:ability', { slot: data });
     else if (action === 'pickup') res = await Net.request('action:pickup', {});
     else if (action === 'item') res = await Net.request('action:useItem', { slot: data });
@@ -257,7 +258,7 @@ export class GameScene extends Phaser.Scene {
       else if (res.ability === 'rally') Sound.whistle();
       else if (res.ability === 'howl') Sound.howl();
       else if (res.ability === 'dash') Sound.sprint();
-      else if (res.ability === 'planks') store.hud.feed(`Has puesto maderas en la puerta (te quedan ${res.left})`);
+      else if (res.ability === 'planks') store.hud.feed(this.myRole === 'monster' ? 'Has puesto maderas en la puerta (duran 15 s)' : `Has puesto maderas en la puerta (te quedan ${res.left})`);
     } else if (res.error && res.error !== 'Espera un momento') {
       store.screens.toast(res.error, 'err');
     }

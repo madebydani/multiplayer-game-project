@@ -96,20 +96,21 @@
       NAMES: { effigy: 'muñeco de paja', keys: 'llaves del autobús', battery: 'batería', fuel: 'bidón de gasolina', toolbox: 'caja de herramientas' },
     },
 
-    // --- Habilidades por rol (1 = ESPACIO, 2 = Q, 3 = R: una vez por partida, 4 = F: solo monstruo) ---
+    // --- Habilidades por rol (1 = ESPACIO, 2 = Q, 3 = R: una vez por partida, 4 = Shift: embestida del monstruo, 6 = F: maderas) ---
     ABILITIES: {
       survivor: {
         1: { id: 'sprint', name: 'Sprint', cooldown: 6000, duration: 3000, mult: 1.6, energyCost: 35 },
         2: { id: 'lure', name: 'Señuelo', cooldown: 40000, duration: 7000 }, // habilidad de distracción
         3: { id: 'flash', name: 'Destello', once: true, stunMs: 3000, range: 500 }, // congela 3 s a los monstruos cercanos (la Energía lo recarga)
-        4: { id: 'planks', name: 'Maderas' }, // F: pone una madera en la puerta más cercana (sin recarga; máx. 3 en la mochila)
+        6: { id: 'planks', name: 'Maderas' }, // F: pone una madera en la puerta más cercana (sin recarga; máx. 3 en la mochila)
       },
       monster: {
         1: { id: 'sprint', name: 'Sprint', cooldown: 6000, duration: 3000, mult: 1.6 },
         2: { id: 'track', name: 'Rastreo', cooldown: 20000, duration: 5000, range: 700 },
         3: { id: 'pack', name: 'Manada', once: true, unlockAt: 0.5, clones: 2, duration: 10000 }, // a mitad de partida: 2 clones 10 s
         // acelerón corto contra el toreo. Las cargas se recuperan capturando (+1) y en el Tótem
-        4: { id: 'dash', name: 'Embestida', cooldown: 7000, duration: 350, mult: 2.6, maxUses: 3 },
+        4: { id: 'dash', name: 'Embestida', cooldown: 7000, duration: 350, mult: 2.6, maxUses: 3 }, // tecla Shift
+        6: { id: 'planks', name: 'Maderas' }, // F: pone maderas en la puerta más cercana (sin recarga ni recoger nada)
       },
     },
 
