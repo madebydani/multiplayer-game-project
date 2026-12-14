@@ -1,11 +1,12 @@
 import { bindEyes, reaction } from '../ui/Secret67.js';
 import { oddPoster } from './OddPoster.js';
+import { lobbyEntrance, drawLobbyCut } from './LobbyEntrance.js';
 
 // La sala comparte la paleta y los pinos de la portada. Las manos se anclan
 // a los bordes reales del panel para conservar el agarre al cambiar de tamaño.
 export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, breath}) {
   const box = canvas.getBoundingClientRect();
-  const frame = panel.getBoundingClientRect();
+  // Los offsets conservan la posición final del marco durante el deslizamiento.
   const w = box.width, h = box.height;
   if (!w || !h) return;
   const ratio = Math.min(window.devicePixelRatio || 1, 2, 3200 / Math.max(w,h), Math.sqrt(3500000/(w*h)));
@@ -13,8 +14,8 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
   canvas.height = Math.round(h * ratio);
   const ctx = canvas.getContext('2d');
   ctx.scale(canvas.width/w, canvas.height/h);
-  const x = frame.left - box.left, y = frame.top - box.top;
-  const pw = frame.width, ph = frame.height;
+  const x = panel.offsetLeft, y = panel.offsetTop;
+  const pw = panel.offsetWidth, ph = panel.offsetHeight;
   const portrait = pw > w * .85;
   const unit = h/1000;
   const scale = portrait ? Math.min(y/590, w/950) : Math.min(unit, x/650);
@@ -61,7 +62,7 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
     if (layer !== 1) forest.push(snapshot());
   }
   let headLift = 0;
-  function drawHunter(time) {
+  function drawHunter(time, move) {
     headLift = 5 * breath(Math.max(0, time - .14));
     for(const [a,b] of [[-410,-79],[-360,-47],[-389,-18],[-465,-57]]) {
       const bx=cx+a*scale, by=cy+b*scale;
@@ -69,8 +70,9 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
     }
 
     ctx.save();
-    ctx.translate(cx,cy);
-    ctx.scale(scale,scale);
+    ctx.translate(move?.x ?? cx, move?.y ?? cy);
+    ctx.scale(move?.scale ?? scale, move?.scale ?? scale);
+    if (move) ctx.rotate(move.lean);
     // El hombro sube y se abre un poco, con el manto anclado por debajo del panel.
     const chest = breath(time);
     ctx.save();
@@ -89,10 +91,15 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
     path('#1e2824','M-176 166L-233 256 -186 238 -315 484 -227 390 -278 536 -34 232Z');
     ctx.restore();
     // El antebrazo y las garras permanecen apoyados en la tabla.
-    path('#101615','M-402 806L-175 440 151 272 241 212 267 278 277 784Z');
-    path('#29332c','M-430 775L-193 438 52 326 -91 436 -36 417 -205 578 -164 496Z');
-    path('#59604e','M-335 638L-193 438 86 305 -21 380 -7 355 -173 459Z');
-    path('#303a33','M-94 719L52 483 19 501 151 351 221 313 71 552 101 485Z');
+    if (!move || move.reach < .22) {
+      ctx.save();
+      if (move) ctx.globalAlpha = 1 - move.reach/.22;
+      path('#101615','M-402 806L-175 440 151 272 241 212 267 278 277 784Z');
+      path('#29332c','M-430 775L-193 438 52 326 -91 436 -36 417 -205 578 -164 496Z');
+      path('#59604e','M-335 638L-193 438 86 305 -21 380 -7 355 -173 459Z');
+      path('#303a33','M-94 719L52 483 19 501 151 351 221 313 71 552 101 485Z');
+      ctx.restore();
+    }
     ctx.translate(0, -headLift);
     path(ink,'M-189 5L-134 -122 -38 -168 84 -133 151 -43 138 70 197 183 69 162 -23 201 -126 129Z');
     path('#232d28','M-192 7L-134 -122 -38 -168 84 -133 -41 -140 -116 -89Z');
@@ -105,7 +112,7 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
     path(ink,'M119 -197L54 -265 7 -368 61 -300 37 -406 83 -293 122 -247Z');
     path('#303a33','M45 -334L76 -293 97 -251 70 -279Z');
     // Máscara tallada. El hocico apunta hacia el borde que sujeta.
-    ctx.rotate(angle);
+    ctx.rotate(angle + (move?.turn ?? 0));
     path(bone,'M-110 -27L-8 -86 104 -58 101 21 62 68 45 169 6 163 -29 84 -96 54Z');
     path('#b5ad8f','M-8 -86L104 -58 101 21 62 68 45 169 33 168 17 26Z');
     path('#f0e2bd','M-110 -27L-8 -86 17 26 -20 -53Z');
@@ -116,14 +123,19 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
   }
 
   const edge = Math.max(2,unit*5);
-  rect(red,x-edge*1.6,y+edge*1.5,pw+edge*3,ph);
-  rect('#101615',x,y,pw,ph);
-  ctx.strokeStyle=bone;
-  ctx.lineWidth=edge;
-  ctx.strokeRect(x,y,pw,ph);
+  function drawBoard(panelX) {
+    ctx.save();
+    ctx.translate(panelX, 0);
+    rect(red,x-edge*1.6,y+edge*1.5,pw+edge*3,ph);
+    rect('#101615',x,y,pw,ph);
+    ctx.strokeStyle=bone;
+    ctx.lineWidth=edge;
+    ctx.strokeRect(x,y,pw,ph);
+    ctx.restore();
+  }
 
   // La muñeca queda detrás del marco. Las falanges lo cruzan por delante.
-  function grip(left,top,size,turn,time,phase,flip=1) {
+  function grip(left,top,size,turn,time,phase,flip=1,reach=0) {
     ctx.save();
     ctx.translate(left,top);
     ctx.rotate(turn);
@@ -135,8 +147,8 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
       // Los nudillos se mantienen en el canto. Los dedos se cierran uno tras otro.
       const wave = time * 1.65 + phase + dx * .009;
       const flex = time === null ? 0 : (.5 + .5*Math.sin(wave)) ** 3;
-      ctx.translate(dx,dy - 3*flex);
-      ctx.rotate(.075*flex);
+      ctx.translate(dx*(1 + .26*reach),dy - 3*flex);
+      ctx.rotate(.075*flex + dx*.004*reach);
       ctx.scale(k,k*(1 - .09*flex));
       path('#070b0a','M-51 -6L-7 -45 38 -34 55 5 45 41 13 62 20 24 6 2Z');
       path('#273029','M-44 -9L-6 -44 35 -32 48 4 25 -17 -7 -28Z');
@@ -163,6 +175,7 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
   const angle = -.30;
   const eyes = [[-50,20,-1],[61,-2,1]];
   bindEyes((clientX,clientY) => {
+    if (panel.classList.contains('lobby-arriving')) return 0;
     const bounds = canvas.getBoundingClientRect();
     const dx = clientX-bounds.left-cx, dy = clientY-bounds.top-cy + headLift*scale;
     const px = dx*Math.cos(angle)+dy*Math.sin(angle);
@@ -176,25 +189,35 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
   });
 
   let odd;
-  function drawOdd(time) {
+  function drawOdd(time, move) {
     odd ||= oddPoster();
     const size = portrait ? y*1.52 : Math.max(h,x*.92);
     const left = portrait ? (w-size*1.4)/2 : x*.50-size*.70;
     rect('#351952',0,0,w,h);
     ctx.save();
+    if (move) {
+      ctx.translate(move.x,move.y);
+      ctx.scale(move.scale/scale,move.scale/scale);
+      ctx.translate(-cx,-cy);
+    }
     ctx.translate(left,0);
     ctx.scale(size/1000,size/1000);
     odd(ctx,time,-left*1000/size,(w-left)*1000/size);
     ctx.restore();
-    rect('#ff4e97',x-edge*1.6,y+edge*1.5,pw+edge*3,ph);
-    rect('#180e2d',x,y,pw,ph);
-    ctx.strokeStyle='#dbff52';
-    ctx.lineWidth=edge;
-    ctx.strokeRect(x,y,pw,ph);
+    if (!move || move.board) {
+      const left = x + (move?.panelX ?? 0);
+      rect('#ff4e97',left-edge*1.6,y+edge*1.5,pw+edge*3,ph);
+      rect('#180e2d',left,y,pw,ph);
+      ctx.strokeStyle='#dbff52';
+      ctx.lineWidth=edge;
+      ctx.strokeRect(left,y,pw,ph);
+    }
+    if (move) drawLobbyCut(ctx, move, w, h, black, red);
   }
   return function draw(time, animate, aperture) {
+    const move = lobbyEntrance(animate, box, cx, cy, scale, portrait);
     if (screen.classList.contains('odd')) {
-      drawOdd(animate ? time : 0);
+      drawOdd(animate ? time : 0, move);
       return;
     }
     odd = null;
@@ -208,11 +231,13 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
       ctx.drawImage(forest[i],-margin,0,w+2*margin,h);
       ctx.restore();
     }
-    drawHunter(animate ? time : 0);
-    ctx.drawImage(foreground,0,0,w,h);
+    const size = move?.scale ?? scale;
+    const t = animate ? time : null;
+    drawHunter(move ? 0 : (t ?? 0), move);
     ctx.save();
-    ctx.translate(cx,cy - headLift*scale);
-    ctx.scale(scale,scale);
+    ctx.translate(move?.x ?? cx,(move?.y ?? cy) - headLift*size);
+    ctx.scale(size,size);
+    if (move) ctx.rotate(move.lean + move.turn);
     ctx.rotate(angle);
     const {side,amount,stare} = reaction();
     for (const [ex,center,id] of eyes) {
@@ -237,9 +262,71 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
       ctx.restore();
     }
     ctx.restore();
-    const t = animate ? time : null;
-    grip(x+pw*(portrait ? .78 : .45),y,topSize,0,t,0);
-    if(portrait) grip(x+pw*.22,y,topSize,0,t,2.4,-1);
-    else grip(x,y+ph*.64,sideSize,-Math.PI/2,t,2.4);
+    const slide = move?.panelX ?? 0;
+    const reach = move?.reach ?? 0;
+    const hands = [
+      { x: x + pw*(portrait ? .78 : .45) + slide, y: y - 86*scale*reach, size: topSize, turn: -.32*reach, flip: 1 },
+      portrait
+        ? { x: x + pw*.22 + slide, y: y - 64*scale*reach, size: topSize, turn: .39*reach, flip: -1 }
+        : { x: x + slide - 145*scale*reach, y: y + ph*.64 + 56*scale*reach, size: sideSize, turn: -Math.PI/2 - .46*reach, flip: 1 },
+    ];
+    if (move?.board && move.handOpacity > 0 && reach > 0) {
+      hands.forEach((hand,i) => {
+        // La mano se recoge hacia el hombro al soltar, mientras el panel sigue su recorrido.
+        const shoulderX = move.x + (i ? -100 : 102)*size;
+        const shoulderY = move.y + (i ? 216 : 152)*size;
+        hand.x += (move.x + (i ? -136 : 214)*size - hand.x)*reach;
+        hand.y += (move.y + (i ? 253 : 142)*size - hand.y)*reach;
+        const wristX = hand.x - Math.cos(hand.turn)*100*hand.size*hand.flip;
+        const wristY = hand.y - Math.sin(hand.turn)*100*hand.size*hand.flip;
+        const dx = wristX-shoulderX, dy = wristY-shoulderY;
+        const length = Math.hypot(dx,dy) || 1;
+        const nx = -dy/length, ny = dx/length;
+        const fold = (i ? 1 : -1)*Math.min(83*size,length*.34);
+        const elbowX = shoulderX + dx*.42 + nx*fold;
+        const elbowY = shoulderY + dy*.42 + ny*fold;
+        const cuff = hand.size*31;
+        const sleeve = size*49;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1,reach/.22)*move.handOpacity;
+        ctx.beginPath();
+        ctx.moveTo(shoulderX + nx*sleeve,shoulderY + ny*sleeve);
+        ctx.quadraticCurveTo(elbowX + nx*sleeve,elbowY + ny*sleeve,wristX + nx*cuff,wristY + ny*cuff);
+        ctx.lineTo(wristX - nx*cuff,wristY - ny*cuff);
+        ctx.quadraticCurveTo(elbowX - nx*sleeve*.5,elbowY - ny*sleeve*.5,shoulderX - nx*sleeve,shoulderY - ny*sleeve);
+        ctx.fillStyle = '#141d19';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(shoulderX + nx*sleeve*.49,shoulderY + ny*sleeve*.49);
+        ctx.quadraticCurveTo(elbowX + nx*sleeve*.6,elbowY + ny*sleeve*.6,wristX,wristY);
+        ctx.quadraticCurveTo(elbowX + nx*sleeve*.28,elbowY + ny*sleeve*.28,shoulderX,shoulderY);
+        ctx.fillStyle = '#323d34';
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+    if (!move || move.board) drawBoard(slide);
+    ctx.drawImage(foreground,0,0,w,h);
+    if (!move || (move.board && move.handOpacity > 0)) {
+      ctx.save();
+      if (move) ctx.globalAlpha = move.handOpacity;
+      hands.forEach((hand,i) => grip(hand.x,hand.y,hand.size,hand.turn,move ? null : t,i*2.4,hand.flip,reach));
+      ctx.restore();
+    }
+    if (move && move.impact > 0 && move.impact < 1) {
+      // Trazos en los dos puntos de apoyo para marcar el impacto.
+      ctx.save();
+      const p = move.impact;
+      ctx.globalAlpha = (1-p)**1.4;
+      for (const {x: hx,y: hy} of hands) {
+        for (const [dx,dy] of [[-.96,-.55],[.23,-1],[.89,-.62]]) {
+          const length = (49 + 66*p)*scale;
+          const px = hx + dx*length, py = hy + dy*length;
+          polygon(bone,[[px,py],[px - dy*13*scale,py + dx*13*scale],[px + dx*length*.68,py + dy*length*.68]]);
+        }
+      }
+      ctx.restore();
+    }
+    if (move) drawLobbyCut(ctx, move, w, h, black, red);
   };
 }

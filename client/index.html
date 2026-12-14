@@ -24,8 +24,10 @@
     <!-- MENÚ PRINCIPAL -->
     <section id="screen-menu" class="screen" aria-label="Menú principal">
       <canvas id="cover" width="1200" height="1000" aria-hidden="true"></canvas>
+      <canvas id="cover67" width="1200" height="1000" aria-hidden="true"></canvas>
+      <div class="odd-burst" aria-hidden="true"><b>LOCURA!</b></div>
       <div class="panel menu-panel">
-        <h1 class="logo" aria-label="HUNTED">
+        <h1 class="logo" id="menu-logo" aria-label="HUNTED">
           <svg viewBox="0 0 520 132" aria-hidden="true">
             <g id="title-letters" fill="currentColor" fill-rule="evenodd" transform="translate(21 15) skewX(-4)">
               <path d="M0 0H27V37H47V0H74V101H47V60H27V101H0Z"/>
@@ -37,11 +39,12 @@
             </g>
 
           </svg>
+          <b class="logo67" aria-hidden="true">67</b>
         </h1>
-        <p class="tagline">Si te atrapan, cambias de bando.</p>
+        <p class="tagline" data-t67="¿QUÉ ACABA DE PASAR?">Si te atrapan, cambias de bando.</p>
 
         <label class="field">
-          <span>Tu nombre</span>
+          <span data-t67="Tu apodo">Tu nombre</span>
           <input id="input-name" type="text" maxlength="16" autocomplete="nickname" placeholder="Nombre del jugador" />
         </label>
 
@@ -50,9 +53,9 @@
           <button class="btn" data-action="create">CREAR PARTIDA</button>
           <button class="btn" data-action="show-join">UNIRSE A PARTIDA</button>
           <div class="btn-row">
-            <button class="btn btn-ghost" data-action="show-help">CÓMO JUGAR</button>
+            <button class="btn btn-ghost" data-action="show-help" data-t67="¿QUÉ ES ESTO?">CÓMO JUGAR</button>
             <button class="btn btn-ghost" data-action="show-settings">AJUSTES</button>
-            <button class="btn btn-ghost" data-action="show-credits">CRÉDITOS</button>
+            <button class="btn btn-ghost" data-action="show-credits" data-t67="REPARTO">CRÉDITOS</button>
           </div>
         </div>
         <p class="conn-status" id="conn-status" role="status">Conectando…</p>
@@ -81,7 +84,7 @@
         <div class="odd-brand" aria-label="HUNTED 67">
           <svg viewBox="0 0 520 132" aria-hidden="true"><use href="#title-letters"/></svg><b>67</b>
         </div>
-        <div class="odd-burst" aria-hidden="true"><b>67</b></div>
+        <div class="odd-burst" aria-hidden="true"><b>LOCURA!</b></div>
       <div class="panel lobby-panel">
         <div class="lobby-head">
           <div>
@@ -121,9 +124,9 @@
     </section>
 
     <!-- AJUSTES -->
-    <section id="screen-settings" class="screen" hidden aria-label="Ajustes">
+    <section id="screen-settings" class="screen screen-with-poster" hidden aria-label="Ajustes">
       <div class="panel">
-        <h2>Ajustes</h2>
+        <h2><span data-only="normal">Ajustes</span><span data-only="67">Ajustes del 67</span></h2>
         <label class="field range">
           <span>Volumen general <output id="out-volume">80%</output></span>
           <input id="set-volume" type="range" min="0" max="100" step="5" />
@@ -140,43 +143,126 @@
     </section>
 
     <!-- CÓMO JUGAR -->
-    <section id="screen-help" class="screen" hidden aria-label="Cómo jugar">
+    <section id="screen-help" class="screen screen-with-bridge" hidden aria-label="Cómo jugar">
       <div class="panel help-panel">
-        <h2>Cómo jugar</h2>
-        <div class="help-grid">
-          <div>
-            <h3><span class="tag tag-surv">SUPERVIVIENTE</span></h3>
-            <p>Escapa hasta que se acabe el tiempo. Escóndete bajo los árboles y en los arbustos, usa objetos y engaña a los monstruos.</p>
-            <p><strong>Ritual:</strong> en el bosque, quema los muñecos de paja en la Gran Hoguera; en el instituto, lleva las piezas al autobús. Si lo completáis, ganáis al momento. Las reliquias despiertan poco a poco, quien carga una va más lento y su latido le delata.</p>
+        <h2><span data-only="normal">Cómo jugar</span><span data-only="67">¿Qué es esto?</span></h2>
+        <div data-only="67">
+          <p class="help-lead">Un <strong>ujier de máscara de porcelana</strong> persigue a seis caricaturas bajo una luna que no deja de mirar. <strong>Si te atrapan, haces el 67</strong>: cambias de bando y te unes a la cacería. Ganan los supervivientes si aguantan hasta el final.</p>
+          <div class="help-roles">
+            <article class="help-card help-surv">
+              <h3><span class="tag tag-surv">● SUPERVIVIENTE</span></h3>
+              <ul>
+                <li>Cada color de la sala es un personaje distinto, con su nombre.</li>
+                <li>Escóndete, usa objetos y refúgiate en las casas.</li>
+                <li>En el bosque también puedes completar el Ritual con tu equipo.</li>
+              </ul>
+            </article>
+            <article class="help-card help-mon">
+              <h3><span class="tag tag-mon">▲ UJIER</span></h3>
+              <ul>
+                <li>Atrapa a todos antes de que acabe el tiempo.</li>
+                <li>Al caer, cada víctima recupera su apodo y se une a ti.</li>
+                <li>Registra escondites con <kbd>E</kbd> y atranca puertas.</li>
+              </ul>
+            </article>
           </div>
-          <div>
-            <h3><span class="tag tag-mon">MONSTRUO</span></h3>
-            <p>Atrapa a todos los supervivientes. Cada captura convierte a la víctima en un nuevo monstruo de tu equipo.</p>
-            <p><strong>Ritual:</strong> sientes el latido de quien carga una reliquia. Si cae al suelo, quédate encima para profanarla y devolverla a su sitio.</p>
-          </div>
+          <h3 class="help-h">Lo que cambia</h3>
+          <ul class="help-list">
+            <li>La música, los sonidos y las voces son de otro planeta (y de otro «six seven»).</li>
+            <li>El instituto es el de los pasillos largos y las aulas a los lados.</li>
+            <li>Todo lo demás funciona igual: los controles, los objetos y las habilidades.</li>
+          </ul>
         </div>
-        <table class="keys">
-          <tr><th>W A S D / flechas</th><td>Moverse</td></tr>
-          <tr><th>ESPACIO</th><td>Habilidad 1: Sprint (3 s, recarga base de 6 s, solo los supervivientes gastan energía)</td></tr>
-          <tr><th>Q</th><td>Habilidad 2: Señuelo (superviviente, recarga base de 40 s) / Rastreo (monstruo)</td></tr>
-          <tr><th>R</th><td>Una vez por partida: Destello (superviviente, congela 3 s a los monstruos cercanos; la Energía lo recarga) / Manada (solo monstruo inicial sin capturas, una vez desde mitad de partida: 2 clones durante 10 s)</td></tr>
-          <tr><th>F</th><td>Embestida del monstruo. Hasta 3 cargas, con 7 s de espera base entre usos. Cada captura te devuelve una carga y el Tótem rellena las que te falten (hasta 3 cargas por monstruo y partida).</td></tr>
-          <tr><th>Cepo</th><td>Si alguien pisa tu cepo, verás su nombre, una flecha y una marca en el minimapa durante 5 s.</td></tr>
-          <tr><th>E</th><td>Recoger objeto · esconderte en un armario, tronco, pajar o arcón (superviviente) · registrar un escondite o atrancar una puerta (monstruo)</td></tr>
-          <tr><th>1 / 2</th><td>Usar objeto del inventario</td></tr>
-          <tr><th>Móvil</th><td>Joystick a la izquierda, botones a la derecha</td></tr>
-        </table>
+        <div data-only="normal">
+        <p class="help-lead">Un monstruo caza a los supervivientes y <strong>cada uno que cae se une a la cacería</strong>. Si te atrapan, cambias de bando. Los supervivientes ganan si aguantan hasta el final… o si completan el <strong>Ritual</strong>.</p>
+
+        <div class="help-roles">
+          <article class="help-card help-surv">
+            <h3><span class="tag tag-surv">● SUPERVIVIENTE</span></h3>
+            <ul>
+              <li>Escóndete bajo los árboles, en arbustos, troncos huecos y armarios.</li>
+              <li>Las casas son refugio: te ocultan 20 s seguidos y recuperas la energía el triple de rápido.</li>
+              <li>Usa objetos, el Destello y el Campanario, que frena a los monstruos 4 s.</li>
+            </ul>
+          </article>
+          <article class="help-card help-mon">
+            <h3><span class="tag tag-mon">▲ MONSTRUO</span></h3>
+            <ul>
+              <li>Atrapa a todos antes de que acabe el tiempo. Cada captura te da velocidad extra y una embestida.</li>
+              <li>Registra escondites con <kbd>E</kbd> y atranca puertas para cortar el paso.</li>
+              <li>Con 1 superviviente o en el último minuto, todos los monstruos van más rápido.</li>
+            </ul>
+          </article>
+        </div>
+
+        <h3 class="help-h">El Ritual</h3>
+        <p class="help-sub">Un objetivo para ganar sin esperar al final, en el bosque y en el instituto.</p>
+        <div class="help-roles">
+          <article class="help-card">
+            <h4>Bosque: los muñecos de paja</h4>
+            <p>Llévalos a la Gran Hoguera. Crece con cada muñeco que arde.</p>
+          </article>
+          <article class="help-card">
+            <h4>Instituto: el autobús</h4>
+            <p>Reúne llaves, batería, gasolina y herramientas para que arranque.</p>
+          </article>
+        </div>
+        <ul class="help-list">
+          <li>Las reliquias <strong>despiertan por turnos</strong>. Pulsa <kbd>E</kbd> junto a una para cargarla.</li>
+          <li>Quien carga va más lento, no puede esconderse y <strong>su latido delata su posición</strong> a los monstruos.</li>
+          <li>Entrega en el círculo del altar: con ayuda de otro superviviente va el doble de rápido.</li>
+          <li>Si atrapan a quien carga, la reliquia cae. Un monstruo encima 2,5 s la profana y vuelve a su sitio.</li>
+        </ul>
+
+        </div>
+
+        <h3 class="help-h">Controles</h3>
+        <div class="help-keys">
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Moverte (o las flechas). En móvil: joystick a la izquierda y botones a la derecha.</span></div>
+          <div><kbd>ESPACIO</kbd><span>Sprint. Los supervivientes gastan energía; el monstruo no.</span></div>
+          <div><kbd>Q</kbd><span>Señuelo (superviviente) o Rastreo (monstruo).</span></div>
+          <div><kbd>R</kbd><span>Una vez por partida: Destello, que congela a los monstruos cercanos, o Manada (monstruo inicial, desde mitad de partida).</span></div>
+          <div><kbd>F</kbd><span>Embestida del monstruo: 3 cargas. Cada captura te devuelve una y el Tótem rellena las que falten.</span></div>
+          <div><kbd>E</kbd><span>Recoger objetos y reliquias, esconderte o salir, soltar la reliquia. El monstruo registra escondites y atranca puertas.</span></div>
+          <div><kbd>1</kbd><kbd>2</kbd><span>Usar el objeto de cada ranura.</span></div>
+        </div>
+
+        <h3 class="help-h">Objetos</h3>
+        <div class="help-roles">
+          <article class="help-card help-surv">
+            <h4>Supervivientes</h4>
+            <p>Botas, Energía, Humo, Señuelo, Invisibilidad, Teletransporte y Botiquín (te salva de una captura).</p>
+          </article>
+          <article class="help-card help-mon">
+            <h4>Monstruos</h4>
+            <p>Velocidad, Rastreo, Radar y Cepo, una trampa invisible que inmoviliza 2 s.</p>
+          </article>
+        </div>
+
+        <h3 class="help-h">Consejos</h3>
+        <ul class="help-list">
+          <li>Los latidos avisan de que hay un monstruo cerca.</li>
+          <li data-only="normal">Moveos en grupo: la entrega es el doble de rápida y alguien puede rescatar la reliquia.</li>
+          <li>En el móvil, gira el dispositivo en horizontal.</li>
+        </ul>
         <div class="menu-buttons"><button class="btn btn-ghost" data-action="back">VOLVER</button></div>
       </div>
     </section>
 
     <!-- CRÉDITOS -->
-    <section id="screen-credits" class="screen" hidden aria-label="Créditos">
+    <section id="screen-credits" class="screen screen-with-poster" hidden aria-label="Créditos">
       <div class="panel">
-        <h2>Créditos</h2>
-        <p><strong>HUNTED</strong>: proyecto de 2º de DAM.</p>
-        <p>Desarrollo asistido por Claude Code (Anthropic).</p>
-        <p>Personajes y portada dibujados por código. Texturas de los escenarios ilustradas con IA.</p>
+        <h2><span data-only="normal">Créditos</span><span data-only="67">Reparto</span></h2>
+        <div data-only="normal">
+          <p><strong>HUNTED</strong>: proyecto de 2º de DAM.</p>
+          <p>Desarrollo asistido por Claude Code (Anthropic).</p>
+          <p>Personajes y portada dibujados por código. Texturas de los escenarios ilustradas con IA.</p>
+        </div>
+        <div data-only="67">
+          <p><strong>HUNTED 67</strong>: la versión de broma de HUNTED, escondida a propósito.</p>
+          <p>El ujier de la luna persigue a seis caricaturas ficticias: <strong>Elon Musk, elXokas, Mbappé, Pedro Sánchez, Anotop at y Falete</strong>. Están dibujadas por código; no son fotografías ni representan a las personas reales.</p>
+          <p>Proyecto de 2º de DAM.</p>
+        </div>
         <p class="small">Tecnologías: Phaser 3 (MIT), Socket.IO (MIT), Express (MIT), Node.js.</p>
         <h3>Estadísticas del servidor</h3>
         <div id="stats-box" class="stats-box">Cargando…</div>

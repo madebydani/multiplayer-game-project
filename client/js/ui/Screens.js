@@ -1,4 +1,9 @@
 import { syncSecret } from './Secret67.js';
+import { captureCover, playLobbyExit, startLobbyEntrance, stopLobbyEntrance } from '../art/LobbyEntrance.js';
+import { playPosterExit, showPanelPoster } from '../art/PanelPoster.js';
+import { playHelpExit, showHelpScene } from '../art/HelpScene.js';
+import { showOddScene } from '../art/OddPanelScene.js';
+import { Mode67 } from './Mode67.js';
 import { cast, portrait } from '../art/Cast.js';
 /**
  * Pantallas HTML: menú principal, unirse, sala de espera, ajustes, ayuda,
@@ -188,11 +193,16 @@ export class Screens {
 
   // -------------------------------------------------------------- navegación
   show(id, push = true) {
+    if (id !== 'screen-lobby') stopLobbyEntrance();
     document.querySelectorAll('.screen').forEach((s) => {
       s.hidden = s.id !== id;
     });
     if (push && id && this.current && id !== this.current) this.history.push(this.current);
     this.current = id;
+    showPanelPoster(id ? $(id) : null, this.pendingCover);
+    showHelpScene(id ? $(id) : null, this.pendingCover);
+    showOddScene(id ? $(id) : null);
+    this.pendingCover = null;
     if (!store.room) syncSecret(null, false);
     Sound.setMenuVisible(id !== null && id !== 'screen-end');
     if (id === 'screen-lobby') this.renderLobby();
@@ -201,7 +211,18 @@ export class Screens {
     if (first && !('ontouchstart' in window)) setTimeout(() => first.focus(), 50);
   }
 
+  /** Ajustes y Créditos: el monstruo de la portada avanza hasta la pose del cartel. */
+  showFromCover(id) {
+    // En el 67 las pantallas secundarias tienen su propia entrada (CSS), sin fotograma de portada.
+    this.pendingCover = this.current === 'screen-menu' && !Mode67.on ? captureCover($('cover')) : null;
+    return this.show(id);
+  }
+
   hideAll() {
+    stopLobbyEntrance();
+    showPanelPoster(null);
+    showHelpScene(null);
+    showOddScene(null);
     Sound.setMenuVisible(false);
     document.querySelectorAll('.screen').forEach((s) => {
       s.hidden = true;
@@ -228,9 +249,9 @@ export class Screens {
     if (this.busy) return;
     switch (a) {
       case 'quick':
-        return this.enterRoom('room:quick', { name: this.getName() });
+        return this.enterRoom('room:quick', { name: this.getName(), mode: Mode67.on ? '67' : 'normal' });
       case 'create':
-        return this.enterRoom('room:create', { name: this.getName() });
+        return this.enterRoom('room:create', { name: this.getName(), mode: Mode67.on ? '67' : 'normal' });
       case 'show-join':
         return this.show('screen-join');
       case 'join': {
@@ -239,13 +260,43 @@ export class Screens {
         return this.enterRoom('room:join', { name: this.getName(), code });
       }
       case 'show-settings':
-        return this.show('screen-settings');
+        return this.showFromCover('screen-settings');
       case 'show-help':
-        return this.show('screen-help');
+        return this.showFromCover('screen-help');
       case 'show-credits':
-        return this.show('screen-credits');
-      case 'back':
-        return this.back();
+        return this.showFromCover('screen-credits');
+      case 'back': {
+        // Desde Ajustes o Créditos (si se vino del menú): la entrada a la inversa.
+        const posterExit = ['screen-settings', 'screen-credits', 'screen-help'].includes(this.current) &&
+          (this.history[this.history.length - 1] || 'screen-menu') === 'screen-menu';
+        // HUNTED 67: el panel se encoge antes de volver al menú.
+        if (Mode67.on && ['screen-settings', 'screen-credits', 'screen-help'].includes(this.current)) {
+          const leaving = this.current;
+          const panel = $(leaving).querySelector('.panel');
+          this.busy = true;
+          if (!Settings.get('reducedMotion') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            panel.classList.add('odd-leaving');
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            panel.classList.remove('odd-leaving');
+          }
+          this.busy = false;
+          return this.current === leaving ? this.back() : undefined;
+        }
+        if (!posterExit) return this.back();
+        const from = this.current;
+        this.busy = true;
+        await (from === 'screen-help' ? playHelpExit : playPosterExit)(captureCover($('cover'), true));
+        this.busy = false;
+        if (this.current !== from) return undefined;
+        this.back();
+        if (!Settings.get('reducedMotion') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          $('screen-menu').querySelector('.menu-panel').animate(
+            [{ opacity: 0, translate: '-9px 0' }, { opacity: 1, translate: '0 0' }],
+            { duration: 175, easing: 'ease-out' }
+          );
+        }
+        return undefined;
+      }
       case 'copy-code':
         return this.copy(store.room && store.room.code, 'Código copiado');
       case 'copy-link':
@@ -258,13 +309,31 @@ export class Screens {
         return undefined;
       }
       case 'leave':
-      case 'to-menu':
+      case 'to-menu': {
+        const animateExit = a === 'leave' && this.current === 'screen-lobby';
+        this.busy = true;
         await Net.request('room:leave', {});
         this.swaps.clear();
         store.room = null;
         this.history = [];
+        if (animateExit && this.current === 'screen-lobby') {
+          await playLobbyExit($(Mode67.on ? 'cover67' : 'cover'));
+          if (this.current !== 'screen-lobby') {
+            this.busy = false;
+            return undefined;
+          }
+        }
+        this.busy = false;
         if (this.onLeave) this.onLeave();
-        return this.show('screen-menu');
+        this.show('screen-menu');
+        if (animateExit && !Settings.get('reducedMotion') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          $('screen-menu').querySelector('.menu-panel').animate(
+            [{ opacity: 0, translate: '-9px 0' }, { opacity: 1, translate: '0 0' }],
+            { duration: 175, easing: 'ease-out' }
+          );
+        }
+        return undefined;
+      }
       case 'again':
         if (!store.room) return this.show('screen-menu');
         if (this.onLeave) this.onLeave();
@@ -286,6 +355,9 @@ export class Screens {
     store.name = r.name || data.name;
     if (r.name && r.name !== data.name) this.toast(`Ya había alguien llamado así: serás "${r.name}".`);
     this.history = ['screen-menu'];
+    if (this.current === 'screen-menu' && (event === 'room:create' || event === 'room:quick')) {
+      startLobbyEntrance($(Mode67.on ? 'cover67' : 'cover'));
+    }
     this.show('screen-lobby');
     return undefined;
   }

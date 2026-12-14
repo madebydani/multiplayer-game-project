@@ -21,12 +21,13 @@ class RoomManager {
     throw new Error('No se pudo generar un código de sala');
   }
 
-  create(isPublic) {
+  create(isPublic, mode = 'normal') {
     const code = this.generateCode();
     const room = new Room({
       code,
       io: this.io,
       isPublic,
+      mode,
       stats: this.stats,
       onEmpty: (r) => this.rooms.delete(r.code),
     });
@@ -38,11 +39,11 @@ class RoomManager {
     return this.rooms.get(code) || null;
   }
 
-  /** Para "JUGAR": la sala pública en espera con más jugadores (no llena). */
-  findPublic() {
+  /** Para "JUGAR": la sala pública en espera con más jugadores (no llena) y del mismo modo. */
+  findPublic(mode = 'normal') {
     let best = null;
     for (const r of this.rooms.values()) {
-      if (!r.isPublic || r.state !== 'lobby' || r.isFull) continue;
+      if (!r.isPublic || r.state !== 'lobby' || r.isFull || r.settings.mode !== mode) continue;
       if (!best || r.players.size > best.players.size) best = r;
     }
     return best;

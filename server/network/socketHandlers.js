@@ -61,7 +61,8 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       const name = cleanName(data && data.name);
       if (!name) return reply(ack, { ok: false, error: 'Escribe un nombre válido.' });
       leaveCurrent();
-      return enter(rooms.create(false), name, ack);
+      // El menú de HUNTED 67 crea las salas ya en ese modo.
+      return enter(rooms.create(false, data && data.mode === '67' ? '67' : 'normal'), name, ack);
     });
 
     socket.on('room:join', (data, ack) => {
@@ -81,7 +82,8 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       const name = cleanName(data && data.name);
       if (!name) return reply(ack, { ok: false, error: 'Escribe un nombre válido.' });
       leaveCurrent();
-      return enter(rooms.findPublic() || rooms.create(true), name, ack);
+      const mode = data && data.mode === '67' ? '67' : 'normal';
+      return enter(rooms.findPublic(mode) || rooms.create(true, mode), name, ack);
     });
 
     socket.on('room:leave', (_data, ack) => {

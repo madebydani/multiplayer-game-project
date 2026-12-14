@@ -9,7 +9,7 @@ const C = require('../../shared/constants');
 const { Game } = require('../game/Game');
 
 class Room {
-  constructor({ code, io, isPublic, stats, onEmpty }) {
+  constructor({ code, io, isPublic, stats, onEmpty, mode = 'normal' }) {
     this.code = code;
     this.io = io;
     this.isPublic = !!isPublic;
@@ -21,7 +21,7 @@ class Room {
     this.state = 'lobby'; // 'lobby' | 'playing'
     this.eyeStep = 0;
     this.swaps = new Map(); // propuestas entre personas, solo en la sala de espera
-    this.settings = { durationMin: C.DEFAULT_DURATION_MIN, mapType: 'forest', mode: 'normal', bots: 0, botLevel: 'normal' };
+    this.settings = { durationMin: C.DEFAULT_DURATION_MIN, mapType: 'forest', mode: mode === '67' ? '67' : 'normal', bots: 0, botLevel: 'normal' };
     this.game = null;
     this.lastResult = null;
     this.createdAt = Date.now();

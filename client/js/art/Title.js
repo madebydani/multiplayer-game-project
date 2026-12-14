@@ -1,4 +1,7 @@
 import { prepareLobby } from './Lobby.js';
+import { paintTitleHunter } from './TitleHunter.js';
+import { registerTitleFrame } from './LobbyEntrance.js';
+import { eyeOpenness } from './MenuEyes.js';
 
 // Cartel a dos tintas. La semilla fija conserva la composición al redimensionar.
 export function drawTitle(canvas, scene = "title") {
@@ -86,38 +89,6 @@ export function drawTitle(canvas, scene = "title") {
     return .5 - .5 * Math.cos(Math.PI * phase);
   }
 
-  function drawMonster(time, aperture) {
-    const chest = breath(time);
-    const head = 3.8 * breath(Math.max(0, time - .14));
-    const lift = 7 * chest, spread = 2.6 * chest;
-    ctx.save();
-    ctx.translate(680,410);
-    for (const side of [-1,1]) {
-      ctx.save();
-      ctx.scale(side,1);
-      // Solo se elevan los hombros y el cuello. El manto sigue anclado al suelo.
-      polygon(black,[[0,-63-head],[47,-48-head],[67,8-head],[60,66-head],
-        [132+spread,117-lift],[156+spread,176-lift*.7],[203,308],
-        [157,259],[196,447],[-2,445],[-2,-63-head]]);
-      polygon('#242c26',[[55,80-head],[122+spread,126-lift],[138+spread,196-lift*.6],
-        [112,156-lift*.8],[91,183-lift*.6],[95,140-lift*.8]]);
-      // Máscara, ojos y astas se desplazan como una sola pieza.
-      ctx.translate(0,-head);
-      polygon(black,[[22,-25],[106,-95],[128,-172],[165,-225],[147,-165],[139,-114],
-        [191,-150],[223,-215],[215,-151],[176,-108],[123,-72],[51,3]]);
-      polygon(black,[[83,-71],[77,-139],[52,-182],[87,-156],[93,-219],[104,-160],[96,-89]]);
-      polygon(black,[[143,-126],[187,-219],[167,-144]]);
-      polygon('#dbcfac',[[0,-28],[43,-13],[38,27],[20,42],[10,79],[-1,80],[-1,-28]]);
-      polygon(black,[[7,11],[36,-2],[27,23],[15,26]]);
-      polygon(black,[[2,59],[6,42],[9,60]]);
-      polygon('#837f6a',[[39,4],[33,27],[16,34],[12,53],[22,40],[38,26]]);
-      ctx.translate(0,13);
-      ctx.scale(1,aperture);
-      polygon(red,[[17,-1],[25,-5],[21,5]]);
-      ctx.restore();
-    }
-    ctx.restore();
-  }
 
   const birds = Array.from({length:9}, () => [310+random()*200,260+random()*105]);
   const foreground = createLayer();
@@ -137,31 +108,35 @@ export function drawTitle(canvas, scene = "title") {
     ctx.fillStyle=random()>.5?'#efe3bb17':'#080e0c29';
     ctx.fillRect(random()*1200,random()*1000,1+random()*2,1+random()*2);
   }
-  function draw(time, animate, aperture) {
-    output.drawImage(sky.canvas, 0, 0);
+  function draw(time, animate, aperture, target = output) {
+    target.drawImage(sky.canvas, 0, 0);
     function sway(image, base, amount) {
       // La base apenas se mueve y el balanceo aumenta hacia las copas.
-      output.save();
-      output.transform(1, 0, -amount, 1, amount * base, 0);
-      output.drawImage(image, 0, 0);
-      output.restore();
+      target.save();
+      target.transform(1, 0, -amount, 1, amount * base, 0);
+      target.drawImage(image, 0, 0);
+      target.restore();
     }
     forest.forEach((image, i) => {
       const wind = animate ? Math.sin(time * (.82 + .11 * i) + .75 * i) * (.009 + .003 * i) : 0;
       sway(image, 630 + 110 * i, wind);
     });
-    ctx = output;
-    drawMonster(animate ? time : 0, aperture);
+    ctx = target;
+    target.save();
+    target.translate(680,410);
+    paintTitleHunter(target, polygon, breath, animate ? time : 0, side => Math.min(aperture, eyeOpenness(side)), black, red);
+    target.restore();
     for (const [x,y] of birds) polygon(black,[[x-17,y-5],[x,y],[x+11,y-10],[x,y+6]]);
     sway(foreground.canvas, 1020, animate ? .018 * Math.sin(time * 1.08 + 1.6) : 0);
-    output.drawImage(ground.canvas, 0, 0);
+    target.drawImage(ground.canvas, 0, 0);
   }
 
-  animatePoster(canvas.parentElement, draw);
+  registerTitleFrame(target => draw(0, false, 1, target));
+  animatePoster(canvas.parentElement, draw, true);
 }
 
 // Compartimos el ritmo del parpadeo y detenemos el dibujo al abandonar la pantalla.
-function animatePoster(menu, draw) {
+function animatePoster(menu, draw, isMenuCover = false) {
   const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let frame = 0;
   let previous = 0;
@@ -180,7 +155,8 @@ function animatePoster(menu, draw) {
 
   function sync() {
     cancelAnimationFrame(frame);
-    if (document.hidden || menu.hidden) return;
+    // La portada normal se pausa en modo 67; la sala conserva su dibujo siempre.
+    if (document.hidden || menu.hidden || (isMenuCover && document.body.classList.contains('mode67'))) return;
     draw(0, false, 1);
     if (!preference.matches && !document.body.classList.contains('reduced')) {
       start = performance.now();
@@ -194,6 +170,8 @@ function animatePoster(menu, draw) {
   observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   preference.addEventListener('change', sync);
   document.addEventListener('visibilitychange', sync);
+  // Al cerrar un ojo con movimiento reducido no hay bucle: se repinta a mano.
+  if (isMenuCover) menu.addEventListener('eyes-change', () => { if (!frame && !menu.hidden) draw(0, false, 1); });
   sync();
   return sync;
 }

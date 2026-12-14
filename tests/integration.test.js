@@ -1358,6 +1358,35 @@ test('la Energía recupera el Destello y el Destello congela 3 s', async () => {
   all.forEach((x) => x.disconnect());
 });
 
+test('el menú de HUNTED 67 crea las salas ya en ese modo y las partidas rápidas no se mezclan', async () => {
+  const sockets = [];
+  try {
+    const a = await client(); sockets.push(a);
+    const b = await client(); sockets.push(b);
+    const c = await client(); sockets.push(c);
+    const d = await client(); sockets.push(d);
+    // sala privada creada desde el menú 67
+    const created = await ack(a, 'room:create', { name: 'Uno', mode: '67' });
+    assert.ok(created.ok, created.error);
+    assert.equal(created.room.settings.mode, '67');
+    assert.match(created.room.players[0].name, /\(Elon Musk\)$/, 'el apodo lleva el personaje');
+    // modo desconocido: se ignora
+    const odd = await ack(b, 'room:create', { name: 'Dos', mode: 'otra cosa' });
+    assert.equal(odd.room.settings.mode, 'normal');
+    // partida rápida: cada modo tiene sus salas públicas
+    const q67 = await ack(c, 'room:quick', { name: 'Tres', mode: '67' });
+    assert.equal(q67.room.settings.mode, '67');
+    const qn = await ack(d, 'room:quick', { name: 'Cuatro' });
+    assert.equal(qn.room.settings.mode, 'normal');
+    assert.notEqual(qn.room.code, q67.room.code, 'no se mezclan');
+    const q67b = await client(); sockets.push(q67b);
+    const again = await ack(q67b, 'room:quick', { name: 'Cinco', mode: '67' });
+    assert.equal(again.room.code, q67.room.code, 'el segundo jugador del 67 entra en la sala pública del 67');
+  } finally {
+    sockets.forEach((x) => x.disconnect());
+  }
+});
+
 test('HUNTED 67 se activa en la sala y se comparte al entrar y al iniciar', async () => {
   const { host, guests, all, code } = await lobbyWith(2);
   try {

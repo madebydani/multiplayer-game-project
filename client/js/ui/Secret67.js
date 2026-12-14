@@ -1,6 +1,7 @@
 import { loadRetro } from '../art/Retro.js';
 import { Sound } from '../audio/Sound.js';
 import { Net } from '../net.js';
+import { enterMode67 } from './Mode67.js';
 
 const lobby = document.getElementById('screen-lobby');
 const panel = lobby.querySelector('.lobby-panel');
@@ -43,12 +44,21 @@ export function syncSecret(room, isHost) {
   // Los cambios de bots, mapa o anfitrión no deben repetir la entrada.
   if (activeRoom === next) return;
   activeRoom = next;
-  document.title = activeRoom ? 'HUNTED 67' : 'HUNTED';
+  // Se mide antes de arrastrar el menú: si ya estaba en 67, la sala se abre sin revelación.
+  const menu67 = document.body.classList.contains('mode67');
+  if (next) enterMode67();
+  document.title = activeRoom || menu67 ? 'HUNTED 67' : 'HUNTED';
   timers.forEach(clearTimeout);
   timers = [];
   panel.inert = !!activeRoom;
   lobby.classList.remove('odd','reveal','guest-reveal');
-  if (activeRoom) {
+  if (activeRoom && menu67) {
+    // El menú ya estaba en modo 67: la sala se abre directamente con su cartel.
+    hitAt = -Infinity;
+    lobby.classList.add('odd');
+    panel.inert = false;
+    loadRetro();
+  } else if (activeRoom) {
     hitAt = -Infinity;
     // Los invitados entran directamente en la animación del 67.
     lobby.classList.toggle('guest-reveal', !host);
@@ -63,7 +73,7 @@ export function syncSecret(room, isHost) {
       lobby.classList.remove('reveal','guest-reveal');
       panel.inert = false;
     }, 3000));
-  } else {
+  } else if (!menu67) {
     Sound.end67();
   }
   repaint();

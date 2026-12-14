@@ -169,13 +169,14 @@ export const Sound = {
     remix = false;
     syncMenuMusic();
   },
-  reveal67() {
+  // `voice`: la voz «six seven». El menú principal la omite; la sala la conserva.
+  reveal67(voice = true) {
     remix = true;
     introTimer = setTimeout(() => { introTimer = null; syncMenuMusic(); }, 2800);
     syncMenuMusic();
     if (!ensure()) return;
     const start = ctx.currentTime;
-    loadVoice().then(buffer => {
+    if (voice) loadVoice().then(buffer => {
       if (!buffer) return;
       for (const [rate,delay,level] of [[1.24,.63,.94],[1.21,.69,.32],[.92,.68,.19]]) {
         const source = ctx.createBufferSource(), gain = ctx.createGain();
@@ -268,6 +269,17 @@ export const Sound = {
     tone({ type: 'sawtooth', freq: 160, to: 55, dur: 0.6, vol: 0.35, dest });
     tone({ type: 'square', freq: 90, to: 40, dur: 0.5, vol: 0.2, dest, delay: 0.05 });
     noise({ dur: 0.25, vol: 0.4, filter: 'lowpass', freq: 900, to: 120, dest });
+  },
+  /** Las garras del monstruo se cierran sobre el panel de la sala: roce de hueso, chasquidos y golpe sordo. */
+  clawGrab() {
+    if (!ensure()) return;
+    noise({ filter: 'bandpass', freq: 2600, to: 900, q: 1.6, dur: .12, vol: .17 });
+    for (const [delay, freq] of [[.035, 1500], [.085, 1150]]) {
+      tone({ type: 'square', freq, to: freq * .55, dur: .045, vol: .07, delay });
+      noise({ filter: 'highpass', freq: 3200, dur: .035, vol: .12, delay });
+    }
+    tone({ type: 'triangle', freq: 120, to: 52, dur: .2, vol: .3, delay: .05 });
+    noise({ filter: 'lowpass', freq: 700, to: 140, dur: .16, vol: .2, delay: .05 });
   },
   /** El Ujier tensa el pase, lo rasga y remata con dos golpes de metal. */
   oddStrike() {

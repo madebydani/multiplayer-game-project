@@ -187,3 +187,19 @@
 - Cinemática en primera persona con el Ujier de la Luna. Rasga la credencial del superviviente y aparecen las cifras del 67 con dos golpes musicales originales. Se adelantó el tirón para que se distingan las dos mitades antes del estallido.
 - El modo normal conserva «El último farol». Ambas escenas duran 1,51 s y se omiten con movimiento reducido. Se mantienen los tiempos de transformación y las reglas de captura.
 - 70/70 pruebas antes y después. En Brave se comprobaron los dos puntos de vista, la última captura y la retirada del lienzo entre capturas en una partida de prueba con cuatro bots. Pendiente la prueba entre dispositivos.
+
+### 2026-12-13 — Entrada animada a la sala (Codex)
+- Crear sala y Partida rápida muestran una transición de 870 ms al confirmar la sala. Un corte diagonal descubre al monstruo avanzando desde la portada. El panel entra desde la derecha y el monstruo lo agarra con las dos garras antes de quedar en su pose de espera.
+- Verificado en Brave con una sala privada en escritorio y una pública en vertical. Con movimiento reducido se entra directamente.
+
+### 2026-12-13 — Salida de sala y cartel compartido (Codex)
+- Abandonar sala abre las garras, aparta el panel y devuelve la criatura a la portada. Las muñecas se recogen hacia los hombros durante el retroceso. El último tramo se funde con la pose real del menú.
+- Ajustes, Créditos y Cómo jugar comparten un cartel de bosque con luna roja y la criatura con las palmas alzadas a los lados del panel. El fondo se adapta a la posición del cuadro.
+- Verificado en escritorio y vertical en Brave y con movimiento reducido. 70/70 pruebas.
+
+### 2026-12-13 — Ajuste de las garras en las transiciones (Codex)
+- Las garras aparecen al final de la entrada, cuando el panel ya está cerca, y desaparecen en los primeros 146 ms al abandonar la sala. El agarre en reposo se conserva.
+
+### 2026-12-13 — Primer plano animado en los menús secundarios (Codex)
+- El monstruo se ve más grande por encima de Ajustes, Créditos y Cómo jugar. El cuadro se asienta entre sus manos y la criatura respira, parpadea y mueve levemente las garras.
+- Se comprobó la entrada, el movimiento continuo y el modo reducido en las tres pantallas con navegador de escritorio y formato vertical.

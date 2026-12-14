@@ -129,3 +129,9 @@ export function oddPoster() {
     backdrop(grain.canvas);
   };
 }
+
+// Una sola instancia compartida: sus capas son costosas de pintar.
+let shared;
+export function sharedOddPoster() {
+  return shared ||= oddPoster();
+}
