@@ -814,7 +814,7 @@ export class GameScene extends Phaser.Scene {
     el.hidden = false;
     el.style.left = (50 + dx * k * 100) + '%';
     el.style.top = (50 + dy * k * 100) + '%';
-    el.firstElementChild.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    el.firstElementChild.style.transform = `rotate(${Math.atan2(dy * wv.height, dx * wv.width)}rad)`;
     el.lastElementChild.textContent = `${this.ritual.article(r.type).replace(/^(un|una|el|la|las|los) /, '')} caído · ${Math.round(Math.hypot(r.x - this.meView.x, r.y - this.meView.y) / 10)} m`;
   }
 
@@ -836,7 +836,7 @@ export class GameScene extends Phaser.Scene {
     el.hidden = false;
     el.style.left = (50 + dx * k * 100) + '%';
     el.style.top = (50 + dy * k * 100) + '%';
-    el.firstElementChild.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    el.firstElementChild.style.transform = `rotate(${Math.atan2(dy * wv.height, dx * wv.width)}rad)`;
     el.lastElementChild.textContent = `${this.ritual.text.altar} · ${dist} m`;
   }
 

@@ -31,7 +31,7 @@ function createPlayerState(lobbyPlayer, role, x, y, now) {
     energy: C.ENERGY_MAX,
     dashUses: 0, // cargas de embestida gastadas (pendientes de recuperar)
     totemCharges: C.MONSTER.TOTEM_CHARGES, // embestidas que aún puede devolverle el Tótem
-    fx: { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0, haunt: 0 },
+    fx: { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0, haunt: 0, hauntImmune: 0 },
     frozenUntil: 0,
     transformUntil: 0,
     noCaptureUntil: 0,
@@ -104,7 +104,7 @@ function transformToMonster(p, now) {
   p.spectral = null;
   p.hiddenIn = null;
   p.carrying = null; // la reliquia ya se ha soltado antes (Game.capture)
-  p.fx = { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0, haunt: 0 };
+  p.fx = { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0, haunt: 0, hauntImmune: 0 };
   p.shieldUntil = 0;
   p.energy = C.ENERGY_MAX;
   p.frozenUntil = now + C.TRANSFORM_FREEZE_MS;

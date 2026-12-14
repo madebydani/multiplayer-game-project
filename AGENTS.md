@@ -345,6 +345,10 @@ Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo,
 - Dura 1510 ms dentro de los 1600 ms de transformación. La víctima la ve completa y el cazador en viñeta, salvo la última captura, completa para ambos. Se omite para los demás, en 67, con movimiento reducido y al sustituir a un monstruo que abandona. Sin cambios de red ni de reglas.
 - `npm test` 67/67 antes y al repetir después. Una ejecución intermedia agotó la espera de `game:notice` en la prueba de monstruo reforzado. Revisión en Brave con Canvas, ocho fotogramas y dos salas de prueba con bots forzando capturas en el servidor. Comprobados ambos roles, retirada del lienzo y resultado final.
 
+### 2026-12-14 — Claude Code — Tótem limpia el Campanario y flecha
+- **Atormentar**: tras acabar el debuff (15 s) el superviviente es inmune 8 s (`hauntGraceMs`, `fx.hauntImmune`) para que no se encadene. Pedido por Dreex.
+- **Tótem**: un monstruo dentro del rango del Tótem (el que rellena embestidas) se libra del debuff de lentitud del Campanario (`Game.monsterPerks`), aunque no le queden cargas. Prueba nueva. Flechas del altar y de la reliquia caída: ángulo calculado en píxeles (antes salía deformado por la proporción de pantalla).
+
 ### 2026-12-14 — Claude Code — Cómo jugar con Mergo y Créditos
 - **Petición**: en Cómo jugar (modo normal) la criatura se llama **Mergo**, y reflejar los cambios recientes; en Créditos, autores Daniel Chorro y Manuel Molinera y Codex como contribuidor.
 - **Hecho** (`client/index.html`): Mergo en la introducción y en la tarjeta del monstruo; empezar como monstruo/bot monstruo; flecha de reliquia caída y Reclamo; objetos nuevos (Aullido sombrío, Modo espectral con atormentar/F/E); maderas llenas. Créditos normales: «Autores: Daniel Chorro y Manuel Molinera» y «Co-desarrolladores: Codex y Claude». Después, por petición expresa de Dreex, se añadió también a Claude: «Co-desarrolladores: Codex y Claude» (excepción consciente a la regla de autoría, decidida por él). Ojo: el resto de AGENTS.md escribe «Manel Molinera»; los Créditos usan «Manuel» por petición expresa.

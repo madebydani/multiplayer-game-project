@@ -306,6 +306,15 @@ class Game {
       p.fx.trackRange = M.LAIR_TRACK_RANGE;
       this.io.to(p.socketId).emit('game:notice', { kind: 'lair', text: 'Guarida: Rastreo gratis durante 6 s' });
     }
+    // El Tótem también limpia el debuff del Campanario (aunque ya no le queden cargas)
+    if (now < p.fx.slow) {
+      for (const t of this.map.totems || []) {
+        if ((p.x - t.x) ** 2 + (p.y - t.y) ** 2 > M.TOTEM_RANGE * M.TOTEM_RANGE) continue;
+        p.fx.slow = 0;
+        this.io.to(p.socketId).emit('game:notice', { kind: 'totem', text: 'Tótem: te libras de la lentitud del Campanario' });
+        break;
+      }
+    }
     if (!p.dashUses || !(p.totemCharges > 0)) return;
     for (const t of this.map.totems || []) {
       if ((p.x - t.x) ** 2 + (p.y - t.y) ** 2 > M.TOTEM_RANGE * M.TOTEM_RANGE) continue;
@@ -879,8 +888,9 @@ class Game {
     const S = C.ITEMS.spectral;
     const r2 = S.hauntRange * S.hauntRange;
     for (const s of this.players.values()) {
-      if (s.role !== 'survivor' || s.hiddenIn !== null || (s.x - p.x) ** 2 + (s.y - p.y) ** 2 > r2) continue;
+      if (s.role !== 'survivor' || s.hiddenIn !== null || now < s.fx.hauntImmune || (s.x - p.x) ** 2 + (s.y - p.y) ** 2 > r2) continue;
       s.fx.haunt = now + S.hauntMs;
+      s.fx.hauntImmune = s.fx.haunt + S.hauntGraceMs; // tras recuperar la velocidad, unos segundos sin poder atormentarlo de nuevo
       if (!s.bot) this.io.to(s.socketId).emit('game:notice', { kind: 'haunt', text: 'Un espectro te atormenta: vas a la mitad de velocidad' });
       this.io.to(p.socketId).emit('game:notice', { kind: 'haunt', text: `Has atormentado a ${s.name}` });
       this.endSpectral(p, now);

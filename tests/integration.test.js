@@ -1554,6 +1554,13 @@ test('modo espectral: el monstruo deja su cuerpo inmóvil, no captura, va muy r�
   g.updateHaunting(m, now + 1000);
   assert.ok(sv.fx.haunt > now + 14000 && !m.spectral && g.clones.size === 0 && m.x === 300, 'atormenta y vuelve');
   assert.equal(C.getSpeed('survivor', C.F.HAUNTED), C.SPEED.survivor * 0.5);
+  // tras el debuff hay unos segundos de inmunidad: no se le puede atormentar otra vez
+  g.startSpectral(m, now + 2000);
+  const hasta = sv.fx.haunt;
+  g.updateHaunting(m, hasta + 1000);
+  assert.equal(sv.fx.haunt, hasta, 'inmune justo después');
+  assert.ok(m.spectral, 'el fantasma sigue sin volver al cuerpo');
+  g.endSpectral(m, now + 2500);
   m.spectral = null;
   g.startSpectral(m, now);
   g.endSpectral(m, now + 3000);
@@ -1625,4 +1632,17 @@ test('Reclamo: solo aparece con una reliquia tirada ≥15 s, la trae a los pies 
   game.items.recallReadyAt = 0;
   game.items.updateRecall(T);
   assert.equal(loose().length, 0);
+});
+
+test('el Tótem quita el debuff del Campanario al monstruo', () => {
+  const { Game } = require('../server/game/Game');
+  const g = Object.create(Game.prototype);
+  g.map = { totems: [{ x: 500, y: 500 }], houses: [] };
+  g.io = { to: () => ({ emit() {} }) };
+  const m = { initialRole: 'monster', lairUsed: true, house: -1, x: 500, y: 500, dashUses: 0, totemCharges: 0, fx: { slow: 10_000 }, socketId: 'x' };
+  g.monsterPerks(m, 1000);
+  assert.equal(m.fx.slow, 0);
+  const lejos = { ...m, x: 5000, fx: { slow: 10_000 } };
+  g.monsterPerks(lejos, 1000);
+  assert.equal(lejos.fx.slow, 10_000);
 });
