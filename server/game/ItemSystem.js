@@ -11,7 +11,7 @@ function pool(weights) {
 const SURVIVOR_ITEMS = pool({boots: 31, energy: 31, smoke: 15, invis: 15, decoy: 3, teleport: 5});
 // los cofres de las casas también pueden dar maderas (además de las sueltas por el mapa)
 const SURVIVOR_CHEST_ITEMS = pool({boots: 26, energy: 26, smoke: 13, invis: 13, decoy: 3, teleport: 4, wood: 30});
-const MONSTER_ITEMS = pool({speed: 2, tracker: 1, radar: 1, trap: 2});
+const MONSTER_ITEMS = pool({speed: 2, tracker: 1, radar: 1, trap: 2, dread: 2, spectral: 2});
 const RARE_ITEMS = pool({invis: 28, smoke: 28, medkit: 34, decoy: 5, teleport: 5});
 
 class ItemSystem {
@@ -20,6 +20,7 @@ class ItemSystem {
     this.items = new Map(); // id -> {id, type, x, y}
     this.nextId = 1;
     this.pendingRespawns = []; // marcas de tiempo
+    this.recallReadyAt = 0; // el Reclamo no vuelve a aparecer antes de esta hora
     this.pendingWood = []; // reposición de las maderas sueltas
     this.woodTarget = game.map.playerCount >= 4 ? 9 : 6; // maderas sueltas garantizadas por el mapa
     this.target = game.map.playerCount >= 4 ? 18 : 12;
@@ -101,7 +102,23 @@ class ItemSystem {
     return item;
   }
 
+  /** Reclamo: solo existe mientras una reliquia lleva ≥15 s tirada lejos de su sitio. */
+  updateRecall(now) {
+    const rit = this.game.ritual;
+    if (!rit || !rit.active) return;
+    const existing = Array.from(this.items.values()).filter((it) => it.type === 'recall');
+    if (!rit.hasDropped(now)) {
+      for (const it of existing) {
+        this.items.delete(it.id);
+        this.game.emitAll('game:itemCollected', { id: it.id, by: null, type: 'recall' });
+      }
+      return;
+    }
+    if (!existing.length && now >= this.recallReadyAt && rit.hasDropped(now, C.RECALL.DELAY_MS)) this.spawn(true, 'recall');
+  }
+
   update(now) {
+    this.updateRecall(now);
     while (this.pendingRespawns.length && this.pendingRespawns[0] <= now) {
       this.pendingRespawns.shift();
       if (this.looseCount < this.target) this.spawn(true);
@@ -139,6 +156,7 @@ class ItemSystem {
     // Se borra inmediatamente: aunque lleguen dos peticiones a la vez,
     // la segunda ya no lo encontrará (el servidor procesa una por una).
     this.items.delete(best.id);
+    if (best.type === 'recall') this.recallReadyAt = now + C.RECALL.COOLDOWN_MS;
     if (best.type === 'wood') p.planks++;
     else p.inventory.push(best.type);
     if (best.chest !== undefined) {

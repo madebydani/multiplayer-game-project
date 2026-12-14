@@ -35,7 +35,7 @@ class Ritual {
     if (!def) return;
     this.kind = def.kind;
     this.altar = def.altar;
-    this.relics = def.relics.map((q) => ({ id: q.id, type: q.type, home: { x: q.x, y: q.y }, x: q.x, y: q.y, state: 'dormant', carrier: null, defile: null, wakeAt: 0 }));
+    this.relics = def.relics.map((q) => ({ droppedAt: 0, id: q.id, type: q.type, home: { x: q.x, y: q.y }, x: q.x, y: q.y, state: 'dormant', carrier: null, defile: null, wakeAt: 0 }));
     this.total = this.relics.length;
   }
 
@@ -53,7 +53,30 @@ class Ritual {
 
   /** Estado inicial para el cliente (game:started). */
   list(now = Date.now()) {
-    return this.relics.map((r) => ({ id: r.id, type: r.type, x: Math.round(r.x), y: Math.round(r.y), state: r.state, carrier: r.carrier, wakeIn: Math.max(0, r.wakeAt - now) }));
+    return this.relics.map((r) => ({ id: r.id, type: r.type, away: this.away(r), x: Math.round(r.x), y: Math.round(r.y), state: r.state, carrier: r.carrier, wakeIn: Math.max(0, r.wakeAt - now) }));
+  }
+
+  /** ¿Está tirada en el suelo lejos de su sitio de origen? */
+  away(r) {
+    return r.state === 'rest' && (r.x !== r.home.x || r.y !== r.home.y);
+  }
+
+  /** ¿Hay una reliquia tirada desde hace al menos `ms`? */
+  hasDropped(now = Date.now(), ms = 0) {
+    return this.active && this.relics.some((r) => this.away(r) && now - r.droppedAt >= ms);
+  }
+
+  /** Reclamo: la reliquia tirada más antigua aparece en los pies de quien lo usa (y la carga si puede). */
+  recall(p, now) {
+    const r = this.relics.filter((q) => this.away(q)).sort((a, b) => a.droppedAt - b.droppedAt)[0];
+    if (!r) return false;
+    r.x = p.x;
+    r.y = p.y;
+    r.defile = null;
+    r.droppedAt = now;
+    this.emit(r, { recalled: true, by: p.id, name: p.name });
+    this.tryTake(p, now);
+    return true;
   }
 
   carriedBy(p) {
@@ -61,7 +84,7 @@ class Ritual {
   }
 
   emit(r, extra) {
-    this.game.emitAll('game:relic', Object.assign({ id: r.id, state: r.state, x: Math.round(r.x), y: Math.round(r.y), carrier: r.carrier, done: this.done, total: this.total }, extra));
+    this.game.emitAll('game:relic', Object.assign({ id: r.id, away: this.away(r), state: r.state, x: Math.round(r.x), y: Math.round(r.y), carrier: r.carrier, done: this.done, total: this.total }, extra));
   }
 
   /** Reliquia libre al alcance de un superviviente (o null). */
@@ -87,6 +110,7 @@ class Ritual {
     r.state = 'carried';
     r.carrier = p.id;
     r.defile = null;
+    r.droppedAt = 0;
     p.carrying = r.id;
     // empieza a latir enseguida
     this.nextPing = Math.min(this.nextPing, now + 1000);
@@ -103,6 +127,7 @@ class Ritual {
     r.carrier = null;
     r.x = p.x;
     r.y = p.y;
+    r.droppedAt = Date.now();
     if (this.channeler === p.id) {
       this.channeler = null;
       this.progress = 0;
@@ -115,7 +140,7 @@ class Ritual {
     const R = C.RITUAL;
     const a = this.altar;
     for (const m of players) {
-      if (m.role !== 'monster') continue;
+      if (m.role !== 'monster' || m.spectral) continue;
       const near = now >= m.frozenUntil && now >= (m.campGraceUntil || 0) && (m.x - a.x) ** 2 + (m.y - a.y) ** 2 <= R.CAMP_RADIUS * R.CAMP_RADIUS;
       const before = m.campMs || 0;
       // dentro suma; fuera baja al doble de rápido (no se resetea de golpe, para que salir un instante no sirva de nada)
@@ -129,7 +154,7 @@ class Ritual {
         m.frozenUntil = now + R.CAMP_FREEZE_MS;
         m.noCaptureUntil = Math.max(m.noCaptureUntil, now + R.CAMP_FREEZE_MS);
         m.inputQueue.length = 0;
-        this.game.emitAll('game:notice', { kind: 'camp', text: 'Monstruo congelado 10 s por acampar junto al altar' });
+        this.game.emitAll('game:notice', { kind: 'camp', text: 'Monstruo congelado 5 s por acampar junto al altar' });
       }
     }
   }
@@ -187,7 +212,7 @@ class Ritual {
         continue;
       }
       // quien ya la está profanando sigue haciéndolo mientras no se aleje claramente
-      const near = (q, k) => q && q.role === 'monster' && now >= q.frozenUntil && (q.x - r.x) ** 2 + (q.y - r.y) ** 2 <= (R.DEFILE_RANGE * k) ** 2;
+      const near = (q, k) => q && q.role === 'monster' && !q.spectral && now >= q.frozenUntil && (q.x - r.x) ** 2 + (q.y - r.y) ** 2 <= (R.DEFILE_RANGE * k) ** 2;
       const current = r.defile && this.game.players.get(r.defile.by);
       const m = near(current, R.DEFILE_LEAVE) ? current : players.find((q) => near(q, 1));
       if (!m) {
@@ -200,6 +225,7 @@ class Ritual {
         this.emit(r, { defile: R.DEFILE_MS, by: m.id });
       } else if (now - r.defile.since >= R.DEFILE_MS) {
         r.defile = null;
+        r.droppedAt = 0;
         r.x = r.home.x;
         r.y = r.home.y;
         this.emit(r, { returned: true, by: m.id, name: m.name });

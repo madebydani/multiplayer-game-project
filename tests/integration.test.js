@@ -1502,7 +1502,7 @@ test('maderas: las del monstruo caducan, las del superviviente duran y las puede
   assert.equal(g.nearestPlankedDoor(mon), `${house.id}:0`);
 });
 
-test('anti-acampada: un monstruo junto al altar se congela 10 s, pasar un momento no lo castiga', () => {
+test('anti-acampada: un monstruo junto al altar se congela 5 s, pasar un momento no lo castiga', () => {
   const { Ritual } = require('../server/game/Ritual');
   const R = C.RITUAL;
   const notices = [];
@@ -1525,4 +1525,104 @@ test('anti-acampada: un monstruo junto al altar se congela 10 s, pasar un moment
   now = 500000;
   for (let i = 0; i < Math.round(3000 / (dt * 1000)); i++) { Ritual.prototype.updateCamping.call(fake, [t], now, dt); now += dt * 1000; }
   assert.equal(t.frozenUntil, 0, 'pasar 3 s junto al altar no congela');
+});
+
+test('modo espectral: el monstruo deja su cuerpo inmóvil, no captura, va muy rápido y vuelve con E', () => {
+  const { Game } = require('../server/game/Game');
+  const { computeFlags } = require('../server/game/PlayerState');
+  const g = Object.create(Game.prototype);
+  g.map = MapGen.generateMap(5, 2);
+  g.clones = new Map();
+  g.nextFxId = 1;
+  g.emitAll = () => {};
+  const m = { id: 'm', role: 'monster', x: 300, y: 300, angle: 0, name: 'M', fx: { sprint: 0 }, noCaptureUntil: 0, frozenUntil: 0, inputQueue: [], spectral: null };
+  const now = 1000;
+  g.startSpectral(m, now);
+  assert.ok(m.spectral && g.clones.size === 1);
+  const husk = [...g.clones.values()][0];
+  assert.ok(husk.husk && husk.frozenUntil === Infinity, 'el cuerpo no se mueve ni captura');
+  const f = computeFlags(m, now);
+  assert.ok(f & C.F.SPECTRAL, 'flag espectral');
+  assert.ok(C.getSpeed('monster', f) > C.getSpeed('monster', 0) * 2, 'muy rápido');
+  m.x = 900;
+  m.y = 900;
+  // atormentar: pasar sobre un superviviente le aplica la mitad de velocidad y devuelve al cuerpo
+  g.players = new Map();
+  g.io = { to: () => ({ emit() {} }) };
+  const sv = { id: 's', role: 'survivor', x: 900, y: 900, hiddenIn: null, fx: { haunt: 0 }, name: 'S', bot: true };
+  g.players.set('s', sv);
+  g.updateHaunting(m, now + 1000);
+  assert.ok(sv.fx.haunt > now + 14000 && !m.spectral && g.clones.size === 0 && m.x === 300, 'atormenta y vuelve');
+  assert.equal(C.getSpeed('survivor', C.F.HAUNTED), C.SPEED.survivor * 0.5);
+  m.spectral = null;
+  g.startSpectral(m, now);
+  g.endSpectral(m, now + 3000);
+  assert.ok(!m.spectral && g.clones.size === 0 && m.x === 300 && m.y === 300, 'vuelve a su cuerpo');
+  // no se puede usar habilidades ni objetos en modo espectral
+  const { useAbility, useItem } = require('../server/game/Abilities');
+  m.spectral = { until: 99999 };
+  assert.equal(useAbility(g, m, 1, now).ok, false);
+  m.inventory = ['speed'];
+  assert.equal(useItem(g, m, 0, now).ok, false);
+});
+
+test('Aullido sombrío y Modo espectral son objetos de monstruo que aparecen en el mapa', () => {
+  assert.equal(C.ITEMS.dread.team, 'monster');
+  assert.equal(C.ITEMS.spectral.team, 'monster');
+  let found = new Set();
+  for (let seed = 1; seed <= 30 && found.size < 2; seed++) {
+    const { ItemSystem } = require('../server/game/ItemSystem');
+    const g = { map: MapGen.generateMap(seed, 6), players: new Map(), emitAll() {} };
+    const it = new ItemSystem(g);
+    for (let i = 0; i < 400; i++) {
+      const t = it.randomType();
+      if (t === 'dread' || t === 'spectral') found.add(t);
+    }
+    for (const c of it.chests) if (c.team === 'monster') for (let i = 0; i < 100; i++) { it.fillChest(c, false); const x = [...it.items.values()].pop(); if (x.type === 'dread' || x.type === 'spectral') found.add(x.type); }
+  }
+  assert.equal(found.size, 2);
+});
+
+test('Reclamo: solo aparece con una reliquia tirada ≥15 s, la trae a los pies y desaparece si ya no hay ninguna tirada', () => {
+  const { Ritual } = require('../server/game/Ritual');
+  const { ItemSystem } = require('../server/game/ItemSystem');
+  const { useItem } = require('../server/game/Abilities');
+  const map = MapGen.generateMap(7, 3);
+  const events = [];
+  const game = { map, players: new Map(), emitTeam() {}, emitAll: (ev, d) => events.push([ev, d]), io: { to: () => ({ emit() {} }) } };
+  game.ritual = new Ritual(game);
+  assert.ok(game.ritual.active);
+  game.items = new ItemSystem(game);
+  const rel = game.ritual.relics[0];
+  const loose = () => [...game.items.items.values()].filter((i) => i.type === 'recall');
+  const T = 1_000_000;
+  // sin reliquia tirada: no hay Reclamo
+  game.items.updateRecall(T);
+  assert.equal(loose().length, 0);
+  // tirada hace 5 s: aún no
+  rel.state = 'rest'; rel.x = rel.home.x + 400; rel.y = rel.home.y; rel.droppedAt = T - 5000;
+  game.items.updateRecall(T);
+  assert.equal(loose().length, 0, 'antes de 15 s no aparece');
+  rel.droppedAt = T - C.RECALL.DELAY_MS - 1;
+  game.items.updateRecall(T);
+  assert.equal(loose().length, 1, 'a los 15 s aparece');
+  // lo usa un superviviente: la reliquia llega a sus pies y la carga
+  const p = { id: 's', name: 'S', role: 'survivor', x: 50, y: 60, hiddenIn: null, carrying: null, frozenUntil: 0, hold: 0, inventory: ['recall'], cd: { item: 0 }, fx: {}, used: {}, socketId: 'x' };
+  game.players.set('s', p);
+  const r = useItem(game, p, 0, T);
+  assert.equal(r.ok, true);
+  assert.deepEqual([rel.x, rel.y, rel.state, rel.carrier], [50, 60, 'carried', 's']);
+  assert.ok(game.items.recallReadyAt >= T + C.RECALL.COOLDOWN_MS);
+  // sin reliquia tirada no se puede usar ni queda ninguno suelto
+  p.inventory = ['recall']; p.cd.item = 0;
+  assert.equal(useItem(game, p, 0, T).ok, false);
+  assert.equal(p.inventory.length, 1, 'no se consume');
+  for (const it of loose()) game.items.items.delete(it.id); // (se recogió)
+  rel.state = 'rest'; rel.x = 999; rel.droppedAt = T - 20000;
+  game.items.updateRecall(T); // en cooldown: no aparece otro
+  assert.equal(loose().length, 0);
+  rel.state = 'carried';
+  game.items.recallReadyAt = 0;
+  game.items.updateRecall(T);
+  assert.equal(loose().length, 0);
 });

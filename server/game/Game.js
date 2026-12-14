@@ -227,6 +227,8 @@ class Game {
       this.checkBell(p, now);
       this.updateTrail(p, now);
       if (p.role === 'monster') this.monsterPerks(p, now);
+      if (p.spectral && now >= p.spectral.until) this.endSpectral(p, now);
+      else if (p.spectral) this.updateHaunting(p, now);
       // humo: los monstruos dentro de la nube van más lentos
       p.smoked = p.role === 'monster' && this.inSmoke(p);
       // escondite: salida automática al agotar el tiempo
@@ -443,7 +445,7 @@ class Game {
    */
   checkCaptures(now) {
     const monsters = [];
-    for (const p of this.players.values()) if (p.role === 'monster' && now >= p.noCaptureUntil && now >= p.frozenUntil) monsters.push(p);
+    for (const p of this.players.values()) if (p.role === 'monster' && !p.spectral && now >= p.noCaptureUntil && now >= p.frozenUntil) monsters.push(p);
     // los clones de la Manada también capturan (la captura cuenta para su dueño)
     for (const c of this.clones.values()) if (now >= c.frozenUntil) monsters.push(c);
     if (!monsters.length) return;
@@ -851,6 +853,58 @@ class Game {
     return p.hiddenIn != null && this.map.hides[p.hiddenIn]?.kind === 'hollowlog';
   }
 
+  /** Aullido sombrío: los supervivientes cercanos ven la pantalla oscurecida unos segundos. */
+  dread(p, def, now) {
+    const r2 = def.radius * def.radius;
+    for (const s of this.players.values()) {
+      if (s.role !== 'survivor' || s.isBot || (s.x - p.x) ** 2 + (s.y - p.y) ** 2 > r2) continue;
+      this.io.to(s.socketId).emit('game:dread', { ms: def.duration });
+    }
+    this.emitAll('game:dreadHowl', { x: Math.round(p.x), y: Math.round(p.y), r: def.radius });
+  }
+
+  /** Modo espectral: el cuerpo se queda quieto (inofensivo) y el jugador pasa a ser un fantasma muy rápido. */
+  startSpectral(p, now) {
+    const def = C.ITEMS.spectral;
+    const id = `h${this.nextFxId++}`;
+    // el cuerpo reutiliza la entidad de los clones, pero inmóvil y sin capturar (frozenUntil infinito)
+    this.clones.set(id, { id, isClone: true, husk: true, ownerId: p.id, name: p.name, x: p.x, y: p.y, angle: p.angle, until: Infinity, frozenUntil: Infinity, noCaptureUntil: 0, path: [], repathAt: 0 });
+    p.spectral = { bodyX: p.x, bodyY: p.y, until: now + def.duration, huskId: id };
+    p.fx.sprint = 0;
+    this.emitAll('game:husk', { id, owner: p.id, name: p.name, x: Math.round(p.x), y: Math.round(p.y) });
+  }
+
+  /** El fantasma atormenta al primer superviviente sobre el que pasa (solo uno): mitad de velocidad y vuelve al cuerpo. */
+  updateHaunting(p, now) {
+    const S = C.ITEMS.spectral;
+    const r2 = S.hauntRange * S.hauntRange;
+    for (const s of this.players.values()) {
+      if (s.role !== 'survivor' || s.hiddenIn !== null || (s.x - p.x) ** 2 + (s.y - p.y) ** 2 > r2) continue;
+      s.fx.haunt = now + S.hauntMs;
+      if (!s.bot) this.io.to(s.socketId).emit('game:notice', { kind: 'haunt', text: 'Un espectro te atormenta: vas a la mitad de velocidad' });
+      this.io.to(p.socketId).emit('game:notice', { kind: 'haunt', text: `Has atormentado a ${s.name}` });
+      this.endSpectral(p, now);
+      return;
+    }
+  }
+
+  /** Vuelve al cuerpo (tecla E o se acaba el tiempo). */
+  endSpectral(p, now) {
+    const sp = p.spectral;
+    if (!sp) return;
+    p.spectral = null;
+    const husk = this.clones.get(sp.huskId);
+    if (husk) {
+      this.clones.delete(sp.huskId);
+      this.emitAll('game:cloneGone', { id: sp.huskId, x: Math.round(husk.x), y: Math.round(husk.y) });
+    }
+    p.x = sp.bodyX;
+    p.y = sp.bodyY;
+    p.inputQueue.length = 0;
+    p.noCaptureUntil = Math.max(p.noCaptureUntil, now + 400);
+    Collision.resolve(this.map.index, p, C.PLAYER_RADIUS);
+  }
+
   /** Radar: posición aproximada con ruido. */
   sendRadar(p, duration) {
     const points = [];
@@ -1007,6 +1061,11 @@ class Game {
     if (!p || this.ended) return { ok: false, reason: 'Sin partida' };
     if (Date.now() < p.frozenUntil) return { ok: false, reason: 'No puedes actuar ahora' };
     const now = Date.now();
+    // E en modo espectral: volver al cuerpo
+    if (p.spectral) {
+      this.endSpectral(p, now);
+      return { ok: true, spectral: false };
+    }
     // E dentro de un escondite: salir
     if (p.hiddenIn !== null) {
       this.exitHide(p, now, 'key');

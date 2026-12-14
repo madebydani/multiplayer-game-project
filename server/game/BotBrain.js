@@ -124,7 +124,7 @@ class BotBrain {
     let best = null;
     let bestD = radius;
     for (const it of this.game.items.items.values()) {
-      if (C.ITEMS[it.type].team !== p.role || it.type === 'wood') continue; // los bots no usan maderas
+      if (C.ITEMS[it.type].team !== p.role || ['wood', 'dread', 'spectral', 'recall'].includes(it.type)) continue; // los bots no usan maderas ni los objetos espectrales
       const d = dist(it, p);
       if (d < bestD) {
         bestD = d;

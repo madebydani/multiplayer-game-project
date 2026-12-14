@@ -31,7 +31,7 @@ function createPlayerState(lobbyPlayer, role, x, y, now) {
     energy: C.ENERGY_MAX,
     dashUses: 0, // cargas de embestida gastadas (pendientes de recuperar)
     totemCharges: C.MONSTER.TOTEM_CHARGES, // embestidas que aún puede devolverle el Tótem
-    fx: { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0 },
+    fx: { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0, haunt: 0 },
     frozenUntil: 0,
     transformUntil: 0,
     noCaptureUntil: 0,
@@ -50,6 +50,7 @@ function createPlayerState(lobbyPlayer, role, x, y, now) {
     inventory: [],
     planks: 0, // maderas en la mochila (superviviente, máx. C.PLANKS.MAX)
     holdE: false, // E mantenida (romper maderas)
+    spectral: null, // modo espectral: {bodyX, bodyY, until, huskId} o null
     carrying: null, // reliquia del ritual que lleva (id) o null
     // estadísticas
     captures: 0,
@@ -68,11 +69,13 @@ function computeFlags(p, now) {
   if (now < p.transformUntil) f |= C.F.TRANSFORMING;
   if (now < p.noCaptureUntil || now < p.shieldUntil) f |= C.F.PROTECTED;
   if (now < p.fx.slow) f |= C.F.SLOW;
+  if (now < p.fx.haunt) f |= C.F.HAUNTED;
   if (now < p.fx.dash) f |= C.F.DASH;
   if (p.frenzy && p.role === 'monster') f |= C.F.FRENZY;
   if (p.smoked && p.role === 'monster') f |= C.F.SMOKED;
   if (p.hiddenIn !== null && p.hiddenIn !== undefined) f |= C.F.HIDDEN;
   if (p.carrying !== null && p.carrying !== undefined) f |= C.F.CARRY;
+  if (p.spectral) f |= C.F.SPECTRAL;
   return f;
 }
 
@@ -87,6 +90,8 @@ function activeEffects(p, now) {
   else if (now < p.noCaptureUntil && p.role === 'monster') out.push(['protected', p.noCaptureUntil - now]);
   if (now < p.shieldUntil) out.push(['saved', p.shieldUntil - now]);
   if (now < p.fx.slow) out.push(['slow', p.fx.slow - now]);
+  if (now < p.fx.haunt) out.push(['haunt', p.fx.haunt - now]);
+  if (p.spectral) out.push(['spectral', Math.max(1, p.spectral.until - now)]);
   if (p.frenzy && p.role === 'monster') out.push(['frenzy', 0]);
   return out;
 }
@@ -96,9 +101,10 @@ function transformToMonster(p, now) {
   p.role = 'monster';
   p.inventory = [];
   p.planks = 0;
+  p.spectral = null;
   p.hiddenIn = null;
   p.carrying = null; // la reliquia ya se ha soltado antes (Game.capture)
-  p.fx = { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0 };
+  p.fx = { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0, haunt: 0 };
   p.shieldUntil = 0;
   p.energy = C.ENERGY_MAX;
   p.frozenUntil = now + C.TRANSFORM_FREEZE_MS;

@@ -172,6 +172,14 @@ export class PlayerView {
     let alpha = 1;
     if (f & F.INVIS) alpha = this.isMe || viewerRole === 'survivor' ? 0.35 : 0.12;
     if (this.isDecoy && viewerRole === 'survivor') alpha = 0.45;
+    // modo espectral: fantasma azulado; los supervivientes apenas lo distinguen
+    const ghost = !!(f & F.SPECTRAL);
+    if (ghost) alpha = this.isMe || viewerRole === 'monster' ? 0.5 : C.ITEMS.spectral.alpha;
+    if (ghost !== this.ghostTint) {
+      this.ghostTint = ghost;
+      if (ghost) this.body.setTint(0x9fd8ff);
+      else this.body.clearTint();
+    }
     if (f & F.HIDDEN) alpha = 0.25;
     const showShield = !!(f & F.PROTECTED) && this.role === 'monster';
     this.shield.setVisible(showShield && this.visibleNow);

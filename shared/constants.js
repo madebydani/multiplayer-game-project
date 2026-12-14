@@ -62,7 +62,12 @@
       SMOKED: 1024, // monstruo dentro de una nube de humo (más lento)
       HIDDEN: 2048, // superviviente metido en un escondite
       CARRY: 4096, // superviviente cargando una reliquia del ritual
+      HAUNTED: 16384, // superviviente atormentado por un espectro: va a la mitad de velocidad
+      SPECTRAL: 8192, // monstruo en modo espectral: fantasma muy rápido y casi transparente
     },
+
+    // Reclamo: objeto que solo aparece cuando una reliquia lleva tiempo tirada lejos de su sitio (p. ej. campeada)
+    RECALL: { DELAY_MS: 15000, COOLDOWN_MS: 20000 },
 
     // --- Ritual (objetivo del bosque y del instituto): reliquias que se llevan a un altar ---
     RITUAL: {
@@ -86,7 +91,7 @@
       CAMP_RADIUS: 380,
       CAMP_MS: 8000, // tiempo acumulado dentro del radio para congelarse
       CAMP_WARN_MS: 4000, // aviso privado al llegar a la mitad
-      CAMP_FREEZE_MS: 10000, // congelado (sin moverse ni capturar)
+      CAMP_FREEZE_MS: 5000, // congelado (sin moverse ni capturar)
       CAMP_GRACE_MS: 15000, // tras congelarse, no vuelve a contar durante este tiempo
       NAMES: { effigy: 'muñeco de paja', keys: 'llaves del autobús', battery: 'batería', fuel: 'bidón de gasolina', toolbox: 'caja de herramientas' },
     },
@@ -128,6 +133,9 @@
       radar: { team: 'monster', name: 'Radar', desc: 'Revela por un instante dónde están todos', duration: 3500 },
       trap: { team: 'monster', name: 'Cepo', desc: 'Trampa invisible: inmoviliza 2 s y marca el impacto 5 s', stunMs: 2000, alertMs: 5000, lifeMs: 60000, radius: 24 },
       wood: { team: 'survivor', name: 'Maderas', desc: 'Tablones para atrancar puertas (máx. 3, tecla F)' },
+      dread: { team: 'monster', name: 'Aullido sombrío', desc: 'Un aullido que oscurece la visión de los supervivientes cercanos 4 s', radius: 600, duration: 4000 },
+      spectral: { team: 'monster', name: 'Modo espectral', desc: 'Fantasma muy rápido y casi transparente. Pasa sobre un superviviente para atormentarlo (mitad de velocidad 15 s) y volver al cuerpo; F pone tablones; E vuelve al cuerpo', duration: 10000, mult: 2.3, alpha: 0.2, hauntMs: 15000, hauntMult: 0.5, hauntRange: 42 },
+      recall: { team: 'survivor', name: 'Reclamo', desc: 'Trae a tus pies la reliquia que se quedó tirada en el suelo' },
       teleport: { team: 'survivor', name: 'Teletransporte', desc: 'Te lleva a un punto aleatorio del mapa' },
       medkit: { team: 'survivor', name: 'Botiquín', desc: 'Te salva de una captura (se activa solo)', protectMs: 2500, stunMs: 1500 },
     },
@@ -204,6 +212,8 @@
     if (flags & C.F.FRENZY) speed *= C.MONSTER.FRENZY_MULT;
     if (flags & C.F.SMOKED) speed *= C.ITEMS.smoke.monsterMult;
     if (flags & C.F.CARRY) speed *= C.RITUAL.CARRY_MULT;
+    if (flags & C.F.HAUNTED) speed *= C.ITEMS.spectral.hauntMult;
+    if (flags & C.F.SPECTRAL) speed *= C.ITEMS.spectral.mult;
     return speed;
   };
 

@@ -62,7 +62,7 @@ export class RitualView {
     const v = this.relics.get(e.id);
     if (!v) return null;
     const prev = v.data.state;
-    Object.assign(v.data, { state: e.state, x: e.x, y: e.y, carrier: e.carrier });
+    Object.assign(v.data, { state: e.state, x: e.x, y: e.y, carrier: e.carrier, away: !!e.away });
     if (e.defile !== undefined) {
       v.defileMs = e.defile;
       v.defileUntil = e.defile ? performance.now() + e.defile : 0;

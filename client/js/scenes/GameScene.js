@@ -423,6 +423,20 @@ export class GameScene extends Phaser.Scene {
       if (this.myRole === 'monster') store.hud.showBanner(`¡MANADA!<small>${d.name} se multiplica durante ${Math.round(d.ms / 1000)} s</small>`, 'mon', 1800);
       else store.hud.showBanner('¡LA MANADA!<small>Hay más monstruos durante unos segundos</small>', 'mon', 1800);
     });
+    // el cuerpo que deja un monstruo al entrar en modo espectral (sin banner de Manada)
+    on('game:husk', (d) => this.cloneMeta.set(d.id, d));
+    // Aullido sombrío: los supervivientes cercanos ven la pantalla oscurecida
+    on('game:dread', (d) => {
+      const veil = document.getElementById('dread-veil');
+      if (!veil) return;
+      veil.classList.add('on');
+      clearTimeout(this.dreadTimer);
+      this.dreadTimer = setTimeout(() => veil.classList.remove('on'), d.ms);
+    });
+    on('game:dreadHowl', (d) => {
+      Sound.howl(...distPan(d.x, d.y));
+      this.ringPulse(d.x, d.y, 0x7a4cff);
+    });
     on('game:cloneGone', (d) => {
       const v = this.decoyViews.get(d.id);
       if (v) v.destroy();
@@ -472,6 +486,10 @@ export class GameScene extends Phaser.Scene {
       R.flare(d.x, d.y, 0xffd27a);
       Sound.track();
       store.hud.feed(`Ha despertado ${what}`);
+    } else if (d.recalled) {
+      R.flare(d.x, d.y, 0x8ff0c8);
+      Sound.track();
+      store.hud.feed(`${who} ha usado el Reclamo: ${what} vuelve a sus manos`);
     } else if (d.state === 'carried') {
       if (d.by !== this.meId) store.hud.feed(`${who} lleva ${what}`);
     } else if (d.state === 'done') {
@@ -494,6 +512,11 @@ export class GameScene extends Phaser.Scene {
   onState(s) {
     if (!this.map || this.ended) return;
     this.lastState = s;
+    const full = s.me.r === 0 && (s.me.pk ?? 0) >= C.PLANKS.MAX;
+    if (full !== !!this.planksFull) {
+      this.planksFull = full;
+      this.items.forEach((it) => this.refreshItemVisibility(it));
+    }
     if (this.ritual) this.ritual.setState(s.ob);
     // Al cambiar de equipo, descartar también las posiciones previas de los ocultos.
     if (s.me.r === 1) {
@@ -628,7 +651,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   refreshItemVisibility(entry) {
-    const vis = entry.team === this.myRole;
+    // con las 3 maderas en la mochila no se ven más maderas por el mapa hasta gastar una
+    const full = entry.data.type === 'wood' && this.myRole === 'survivor' && this.planksFull;
+    const vis = entry.team === this.myRole && !full;
     entry.base.setVisible(vis);
     entry.icon.setVisible(vis);
   }
@@ -770,7 +795,31 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Flecha en el borde de la pantalla que señala dónde entregar la reliquia que llevas. */
+  /** Flecha en el borde hacia una reliquia tirada en el suelo (solo supervivientes que no cargan nada). */
+  updateDroppedArrow() {
+    const el = document.getElementById('relic-arrow');
+    if (!el) return;
+    const carrying = this.lastState && this.lastState.me.f & C.F.CARRY;
+    const r = this.ritual && this.myRole === 'survivor' && !carrying && this.meView
+      ? this.ritual.summary().relics.filter((q) => q.state === 'rest' && q.away)
+        .sort((a, b) => (a.x - this.meView.x) ** 2 + (a.y - this.meView.y) ** 2 - (b.x - this.meView.x) ** 2 - (b.y - this.meView.y) ** 2)[0]
+      : null;
+    if (!r) { el.hidden = true; return; }
+    const wv = this.cameras.main.worldView;
+    const nx = (r.x - wv.x) / wv.width;
+    const ny = (r.y - wv.y) / wv.height;
+    if (nx > .06 && nx < .94 && ny > .08 && ny < .86) { el.hidden = true; return; }
+    const dx = nx - .5, dy = ny - .5;
+    const k = Math.min(.42 / Math.max(Math.abs(dx), 1e-6), .32 / Math.max(Math.abs(dy), 1e-6));
+    el.hidden = false;
+    el.style.left = (50 + dx * k * 100) + '%';
+    el.style.top = (50 + dy * k * 100) + '%';
+    el.firstElementChild.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    el.lastElementChild.textContent = `${this.ritual.article(r.type).replace(/^(un|una|el|la|las|los) /, '')} caído · ${Math.round(Math.hypot(r.x - this.meView.x, r.y - this.meView.y) / 10)} m`;
+  }
+
   updateAltarArrow() {
+    this.updateDroppedArrow();
     const el = document.getElementById('altar-arrow');
     if (!el) return;
     const carrying = this.ritual && this.lastState && this.lastState.me.f & C.F.CARRY && this.meView;
@@ -896,6 +945,7 @@ export class GameScene extends Phaser.Scene {
         const hs = MapGen.hideAt(this.map, rp.x, rp.y, C.HIDE.RANGE);
         if (hs) near = { hideAction: this.myRole === 'monster' ? 'search' : 'hide', kind: hs.kind };
       }
+      if (this.lastState && this.lastState.me.f & C.F.SPECTRAL) near = { spectralReturn: true };
       // Monstruo junto a una puerta y sin objeto cerca: E la atranca con maderas, o (mantenida) las rompe
       if (!near && this.myRole === 'monster') {
         const R = C.MONSTER.DOOR_RANGE;
@@ -927,7 +977,7 @@ export class GameScene extends Phaser.Scene {
       const marks = this.ritual ? this.ritual.summary().relics.filter((r) => r.state === 'rest' || r.state === 'dormant').map((r) => ({ ...this.toForest(r.x, r.y), state: r.state })) : null;
       const carrying = !!(this.ritual && this.lastState && this.lastState.me.f & C.F.CARRY);
       store.hud.drawMinimap(this.toForest(rp.x, rp.y), allies, this.trapMarks, marks && { altar: this.ritual.altar, relics: marks, carrying },
-        this.myRole === 'survivor' ? [...this.items.values()].filter((e) => e.data.type === 'wood').map((e) => this.toForest(e.data.x, e.data.y)) : []);
+        this.myRole === 'survivor' ? [...this.items.values()].filter((e) => e.data.type === 'wood' && !this.planksFull).map((e) => this.toForest(e.data.x, e.data.y)) : []);
       this.lastMini = time;
     }
 

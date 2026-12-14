@@ -1840,6 +1840,60 @@ export function generateTextures(scene) {
         ctx.stroke();
       }
     },
+    recall(ctx) {
+      // mano de paja que tira de un hilo hacia quien la usa
+      ctx.strokeStyle = '#8ff0c8';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(20, 20, 14, 0.4, 5.6);
+      ctx.stroke();
+      ctx.fillStyle = '#e8c66a';
+      circle(ctx, 20, 20, 6);
+      ctx.fill();
+      ctx.fillStyle = '#8ff0c8';
+      ctx.beginPath();
+      ctx.moveTo(31, 12);
+      ctx.lineTo(35, 22);
+      ctx.lineTo(26, 19);
+      ctx.fill();
+    },
+    dread(ctx) {
+      // boca abierta que aúlla bajo una luna oscura
+      ctx.fillStyle = '#2a1a4a';
+      circle(ctx, 20, 20, 14);
+      ctx.fill();
+      ctx.strokeStyle = '#a58bff';
+      ctx.lineWidth = 2;
+      for (const r of [8, 12, 16]) {
+        ctx.beginPath();
+        ctx.arc(20, 20, r, -0.9, 0.9);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#e9e2ff';
+      ellipse(ctx, 15, 20, 4, 7);
+      ctx.fill();
+    },
+    spectral(ctx) {
+      // fantasma
+      ctx.fillStyle = '#cfe8ff';
+      ctx.beginPath();
+      ctx.moveTo(10, 30);
+      ctx.lineTo(10, 17);
+      ctx.arc(20, 17, 10, Math.PI, 0);
+      ctx.lineTo(30, 30);
+      ctx.lineTo(26, 26);
+      ctx.lineTo(23, 31);
+      ctx.lineTo(20, 26);
+      ctx.lineTo(17, 31);
+      ctx.lineTo(14, 26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#10243a';
+      circle(ctx, 16, 17, 2);
+      ctx.fill();
+      circle(ctx, 24, 17, 2);
+      ctx.fill();
+    },
     tracker(ctx) {
       ctx.fillStyle = '#ffe3e8';
       ellipse(ctx, 20, 20, 15, 9);

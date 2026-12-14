@@ -275,8 +275,12 @@ input::placeholder { color:#7796a2; }
 }
 
 /* Objetivo del mapa (Ritual): título, una ranura por reliquia y barra de entrega */
+.dread-veil {position:fixed;inset:0;z-index:18;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(circle at 50% 50%,#05030c00 6%,#05030cd9 38%,#020106 78%);}
+.dread-veil.on {opacity:1;}
 .altar-arrow {position:fixed;z-index:20;transform:translate(-50%,-50%);pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;filter:drop-shadow(0 0 6px #000c);}
 .altar-arrow[hidden] {display:none;}
+.relic-arrow i {border-left-color:#ff5a72;}
+.relic-arrow span {color:#ffe3e8;background:#2a0a12e6;border-color:#ff5a72;}
 .altar-arrow i {width:0;height:0;border-left:22px solid #ffb04f;border-top:11px solid transparent;border-bottom:11px solid transparent;animation:altar-pulse 1s ease-in-out infinite;}
 .altar-arrow span {font:800 .7rem/1.1 "Segoe UI",Arial,sans-serif;letter-spacing:.06em;color:#fff3c8;background:#2a1a08e6;border:1px solid #ffb04f;border-radius:3px;padding:2px 6px;white-space:nowrap;}
 @keyframes altar-pulse {50% {opacity:.45;}}

@@ -6,6 +6,11 @@ const C = require('../../shared/constants');
 
 function useAbility(game, p, slot, now) {
   if (now < p.frozenUntil) return { ok: false, reason: 'No puedes actuar ahora' };
+  if (p.spectral) {
+    // el fantasma solo puede poner tablones (F, sin recarga)
+    if (slot === 4) return game.tryBlockDoor(p, now) || { ok: false, reason: 'No hay ninguna puerta libre cerca' };
+    return { ok: false, reason: 'Modo espectral: F pone tablones, E vuelve a tu cuerpo' };
+  }
   if (p.hiddenIn !== null) return { ok: false, reason: 'Estás escondido (muévete o pulsa E para salir)' };
   const def = C.ABILITIES[p.role][slot];
   if (!def) return { ok: false, reason: 'Habilidad desconocida' };
@@ -61,6 +66,7 @@ function useAbility(game, p, slot, now) {
 function useItem(game, p, slot, now) {
   if (now < p.frozenUntil) return { ok: false, reason: 'No puedes actuar ahora' };
   if (p.hiddenIn !== null) return { ok: false, reason: 'Estás escondido (muévete o pulsa E para salir)' };
+  if (p.spectral) return { ok: false, reason: 'Modo espectral: pulsa E para volver a tu cuerpo' };
   if (now < p.cd.item) return { ok: false, reason: 'Espera un momento' };
   const type = p.inventory[slot];
   if (!type) return { ok: false, reason: 'Ranura vacía' };
@@ -71,6 +77,7 @@ function useItem(game, p, slot, now) {
     p.inventory.splice(slot, 1);
     return { ok: false, reason: 'Este objeto ya no te sirve' };
   }
+  if (type === 'recall' && !(game.ritual && game.ritual.hasDropped(now))) return { ok: false, reason: 'No hay ninguna reliquia tirada en el suelo' };
   p.inventory.splice(slot, 1);
   p.cd.item = now + C.ITEM_USE_COOLDOWN;
 
@@ -105,6 +112,16 @@ function useItem(game, p, slot, now) {
       break;
     case 'radar':
       game.sendRadar(p, def.duration);
+      break;
+    case 'recall':
+      game.ritual.recall(p, now);
+      game.items.recallReadyAt = now + C.RECALL.COOLDOWN_MS;
+      break;
+    case 'dread':
+      game.dread(p, def, now);
+      break;
+    case 'spectral':
+      game.startSpectral(p, now);
       break;
     default:
       break;
