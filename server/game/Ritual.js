@@ -111,6 +111,29 @@ class Ritual {
     return true;
   }
 
+  updateCamping(players, now, dt) {
+    const R = C.RITUAL;
+    const a = this.altar;
+    for (const m of players) {
+      if (m.role !== 'monster') continue;
+      const near = now >= m.frozenUntil && now >= (m.campGraceUntil || 0) && (m.x - a.x) ** 2 + (m.y - a.y) ** 2 <= R.CAMP_RADIUS * R.CAMP_RADIUS;
+      const before = m.campMs || 0;
+      // dentro suma; fuera baja al doble de rápido (no se resetea de golpe, para que salir un instante no sirva de nada)
+      m.campMs = near ? before + dt * 1000 : Math.max(0, before - dt * 2000);
+      if (near && before < R.CAMP_WARN_MS && m.campMs >= R.CAMP_WARN_MS && !m.isBot) {
+        this.game.io.to(m.socketId).emit('game:notice', { kind: 'camp', text: 'Estás acampando junto al altar: aléjate o quedarás congelado' });
+      }
+      if (m.campMs >= R.CAMP_MS) {
+        m.campMs = 0;
+        m.campGraceUntil = now + R.CAMP_FREEZE_MS + R.CAMP_GRACE_MS;
+        m.frozenUntil = now + R.CAMP_FREEZE_MS;
+        m.noCaptureUntil = Math.max(m.noCaptureUntil, now + R.CAMP_FREEZE_MS);
+        m.inputQueue.length = 0;
+        this.game.emitAll('game:notice', { kind: 'camp', text: 'Monstruo congelado 10 s por acampar junto al altar' });
+      }
+    }
+  }
+
   update(now, dt) {
     if (!this.active || this.game.ended) return;
     const R = C.RITUAL;
@@ -182,6 +205,8 @@ class Ritual {
         this.emit(r, { returned: true, by: m.id, name: m.name });
       }
     }
+    // anti-acampada: monstruos que se quedan cerca del altar esperando a los supervivientes
+    this.updateCamping(players, now, dt);
     // entrega en el altar
     const a = this.altar;
     const inside = (p) => p.role === 'survivor' && p.hiddenIn === null && (p.x - a.x) ** 2 + (p.y - a.y) ** 2 <= a.r * a.r;

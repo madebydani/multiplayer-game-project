@@ -28,7 +28,8 @@ class Game {
    * @param {number} opts.durationMs
    * @param {Function} opts.onEnd  callback(summary)
    */
-  constructor({ room, io, durationMs, onEnd, seed, mapType }) {
+  constructor({ room, io, durationMs, onEnd, seed, mapType, monsterId = null }) {
+    this.forcedMonsterId = monsterId; // monstruo inicial elegido en la sala (null = al azar)
     this.mapType = C.MAP_TYPES[mapType] ? mapType : 'forest';
     this.room = room;
     this.io = io;
@@ -59,7 +60,8 @@ class Game {
     this.items = new ItemSystem(this);
 
     // Rol aleatorio: un monstruo
-    const monsterIdx = crypto.randomInt(0, lobbyPlayers.length);
+    const forced = lobbyPlayers.findIndex((lp) => lp.id === this.forcedMonsterId);
+    const monsterIdx = forced >= 0 ? forced : crypto.randomInt(0, lobbyPlayers.length);
     const spawns = this.pickSpawns(lobbyPlayers.length);
     lobbyPlayers.forEach((lp, i) => {
       const role = i === monsterIdx ? 'monster' : 'survivor';
@@ -231,15 +233,9 @@ class Game {
       if (p.hiddenIn !== null && now >= p.hideUntil) this.exitHide(p, now, 'time');
     }
 
-    // 2a. Puertas atrancadas que se liberan
-    for (const [key, d] of this.blockedDoors) {
-      if (now >= d.until) {
-        this.blockedDoors.delete(key);
-        const i = this.map.index.dynamic.indexOf(d.rect);
-        if (i >= 0) this.map.index.dynamic.splice(i, 1);
-        this.emitAll('game:door', { house: d.house, door: d.door, blocked: false });
-      }
-    }
+    // 2a. Maderas del monstruo que caducan, y rotura manteniendo E
+    for (const [key, d] of this.blockedDoors) if (now >= d.until) this.unplankDoor(key, null, true);
+    this.updateBreaking(now, dt);
 
     // 2a2. Frenesí, cepos y limpieza de huellas viejas
     this.updateFrenzy(now);
@@ -260,7 +256,8 @@ class Game {
 
     // 4. Temporizador
     if (now >= this.endsAt) {
-      this.end(this.countRole('survivor') > 0 ? 'survivors' : 'monsters', 'time_up');
+      // Con Ritual en el mapa no se escapa sin completarlo: al acabar el tiempo ganan los monstruos.
+      this.end(this.countRole('survivor') > 0 && !this.ritual.active ? 'survivors' : 'monsters', 'time_up');
       return;
     }
 
@@ -319,32 +316,113 @@ class Game {
     }
   }
 
-  /** Atrancar puerta (monstruos, tecla E): bloquea la puerta más cercana unos segundos. */
-  tryBlockDoor(p, now) {
-    const M = C.MONSTER;
-    if (now < (p.doorCd || 0)) return { ok: false, reason: `Atrancar puerta: espera ${Math.ceil((p.doorCd - now) / 1000)} s` };
+  /** Puerta (sin maderas) más cercana a `p`, dentro del alcance, o null. */
+  nearestFreeDoor(p) {
     let best = null;
-    let bestD = M.DOOR_RANGE * M.DOOR_RANGE;
+    let bestD = C.MONSTER.DOOR_RANGE * C.MONSTER.DOOR_RANGE;
     (this.map.houses || []).forEach((h) => {
       h.doors.forEach((d, i) => {
-        const cx = d.x + d.w / 2;
-        const cy = d.y + d.h / 2;
-        const dist = (p.x - cx) ** 2 + (p.y - cy) ** 2;
+        const dist = (p.x - (d.x + d.w / 2)) ** 2 + (p.y - (d.y + d.h / 2)) ** 2;
         if (dist < bestD && !this.blockedDoors.has(`${h.id}:${i}`)) {
           bestD = dist;
           best = { house: h.id, door: i, d };
         }
       });
     });
-    if (!best) return null; // no hay puerta cerca: que el cliente muestre el mensaje normal
+    return best;
+  }
+
+  /** Puerta con maderas más cercana a `p`, dentro del alcance, o null. */
+  nearestPlankedDoor(p) {
+    const mine = p.role;
+    let best = null;
+    let bestD = C.MONSTER.DOOR_RANGE * C.MONSTER.DOOR_RANGE;
+    for (const [key, b] of this.blockedDoors) {
+      // el superviviente solo rompe las maderas de su bando; el monstruo, cualquiera
+      if (mine === 'survivor' && b.team !== 'survivor') continue;
+      const dist = (p.x - (b.rect.x + b.rect.w / 2)) ** 2 + (p.y - (b.rect.y + b.rect.h / 2)) ** 2;
+      if (dist < bestD) {
+        bestD = dist;
+        best = key;
+      }
+    }
+    return best;
+  }
+
+  /** Pone maderas en una puerta. Las del monstruo caducan; las del superviviente duran hasta que alguien las rompa. */
+  plankDoor(p, best, now) {
     const rect = { t: 'r', x: best.d.x, y: best.d.y, w: best.d.w, h: best.d.h };
     this.map.index.dynamic.push(rect);
-    this.blockedDoors.set(`${best.house}:${best.door}`, { house: best.house, door: best.door, rect, until: now + M.DOOR_BLOCK_MS });
-    p.doorCd = now + M.DOOR_BLOCK_CD;
+    this.blockedDoors.set(`${best.house}:${best.door}`, { house: best.house, door: best.door, rect, until: p.role === 'monster' ? now + C.PLANKS.MONSTER_MS : Infinity, team: p.role, by: p.id });
     // quien esté justo en el hueco sale empujado por las colisiones
     for (const q of this.players.values()) Collision.resolve(this.map.index, q, C.PLAYER_RADIUS);
-    this.emitAll('game:door', { house: best.house, door: best.door, blocked: true, ms: M.DOOR_BLOCK_MS, by: p.id });
+    this.emitAll('game:door', { house: best.house, door: best.door, blocked: true, by: p.id, ms: p.role === 'monster' ? C.PLANKS.MONSTER_MS : 0 });
+  }
+
+  /** Quita las maderas de una puerta. */
+  unplankDoor(key, by, expired = false) {
+    const d = this.blockedDoors.get(key);
+    if (!d) return;
+    this.blockedDoors.delete(key);
+    const i = this.map.index.dynamic.indexOf(d.rect);
+    if (i >= 0) this.map.index.dynamic.splice(i, 1);
+    this.emitAll('game:door', { house: d.house, door: d.door, blocked: false, broken: !expired, by });
+  }
+
+  /** Atrancar puerta (monstruos, tecla E): sin recarga y sin recoger nada. null = no hay puerta cerca. */
+  tryBlockDoor(p, now) {
+    const best = this.nearestFreeDoor(p);
+    if (!best) return null; // no hay puerta cerca: que el cliente muestre el mensaje normal
+    this.plankDoor(p, best, now);
     return { ok: true, door: true };
+  }
+
+  /** Maderas del superviviente (tecla F): sin recarga, gasta una de la mochila (máx. 3). */
+  placePlank(p, now) {
+    if (p.role !== 'survivor') return { ok: false, reason: 'Las maderas son de los supervivientes' };
+    if (p.planks <= 0) return { ok: false, reason: 'No tienes maderas: recógelas en el mapa' };
+    const best = this.nearestFreeDoor(p);
+    if (!best) return { ok: false, reason: 'No hay ninguna puerta libre cerca' };
+    p.planks--;
+    this.plankDoor(p, best, now);
+    return { ok: true };
+  }
+
+  /** Romper maderas: mantener E junto a la puerta C.PLANKS.BREAK_MS (monstruos: cualquiera; supervivientes: las suyas). */
+  updateBreaking(now, dt) {
+    const send = this.tickCount % C.SNAPSHOT_EVERY === 0;
+    for (const p of this.players.values()) {
+      const key = p.holdE && now >= p.frozenUntil && p.hiddenIn === null ? this.nearestPlankedDoor(p) : null;
+      if (!key) {
+        if (p.breakKey) {
+          p.breakKey = null;
+          p.breakMs = 0;
+          if (!p.isBot) this.io.to(p.socketId).emit('game:breaking', { pct: 0 });
+        }
+        continue;
+      }
+      if (p.breakKey !== key) {
+        p.breakKey = key;
+        p.breakMs = 0;
+      }
+      p.breakMs += dt * 1000;
+      if (p.breakMs >= C.PLANKS.BREAK_MS) {
+        p.breakKey = null;
+        p.breakMs = 0;
+        this.unplankDoor(key, p.id);
+        if (!p.isBot) this.io.to(p.socketId).emit('game:breaking', { pct: 0, done: true });
+      } else if (send && !p.isBot) {
+        this.io.to(p.socketId).emit('game:breaking', { pct: Math.round(p.breakMs / C.PLANKS.BREAK_MS * 100) });
+      }
+    }
+  }
+
+  /** E mantenida o soltada (solo cuenta para romper maderas). */
+  handleHold(playerId, on) {
+    const p = this.players.get(playerId);
+    if (!p || this.ended) return { ok: false };
+    p.holdE = !!on;
+    return { ok: true };
   }
 
   countRole(role) {
@@ -881,6 +959,7 @@ class Game {
         r3: viewer.role === 'monster' && !viewer.used.pack && !this.packBlockReason(viewer) ? this.packUnlockIn(now) : 0, // cuenta atrás solo si puede desbloquearse
         cm: Math.round(this.cooldownMult(viewer.role) * 100) / 100, // multiplicador de recarga actual
         inv: viewer.inventory,
+        pk: viewer.role === 'survivor' ? viewer.planks : 0, // maderas en la mochila
         u3: viewer.used[C.ABILITIES[viewer.role][3].id] ? 1 : 0, // habilidad R ya usada
         bell: Math.max(0, this.bellReadyAt - now),
         fx: activeEffects(viewer, now),
@@ -1001,6 +1080,8 @@ class Game {
       captures: p.captures,
       capturedBy: p.capturedBy,
       capturedAtMs: p.capturedAtMs,
+      // Gana quien empezó en el bando vencedor y sigue en él: un superviviente convertido no gana nunca.
+      won: (winner === 'monsters' && p.initialRole === 'monster') || (winner === 'survivors' && p.initialRole === 'survivor' && p.role === 'survivor'),
     }));
     const summary = {
       code: this.room.code,
@@ -1051,7 +1132,8 @@ class Game {
     } else if (cmd === 'ritualSpeed') {
       this.ritual.speed = Number(data.value) || 1;
     } else if (cmd === 'giveItem') {
-      if (C.ITEMS[data.type] && p.inventory.length < C.INVENTORY_SIZE) p.inventory.push(data.type);
+      if (data.type === 'wood') p.planks = C.PLANKS.MAX;
+      else if (C.ITEMS[data.type] && p.inventory.length < C.INVENTORY_SIZE) p.inventory.push(data.type);
     } else if (cmd === 'info') {
       return {
         ok: true,
@@ -1065,6 +1147,7 @@ class Game {
         bells: this.map.bells,
         ritual: this.ritual.active ? { altar: this.ritual.altar, done: this.ritual.done, total: this.ritual.total, progress: this.ritual.progress, relics: this.ritual.relics.map((r) => ({ id: r.id, type: r.type, x: r.x, y: r.y, home: r.home, state: r.state, carrier: r.carrier })) } : null,
         blockedDoors: Array.from(this.blockedDoors.keys()),
+        planks: Array.from(this.players.values()).map((q) => ({ id: q.id, planks: q.planks })),
         items: this.items.list(),
         map: { width: this.map.width, height: this.map.height, checksum: this.map.checksum, spawnCells: this.map.spawnCells.length },
       };

@@ -7,12 +7,14 @@
  *   room:quick  {name}          JUGAR: entra en una sala pública     -> ack
  *   room:leave                  abandona la sala
  *   room:settings {durationMin?, mapType?} (anfitrión) duración / mapa -> ack
+ *   room:volunteer {on}         pedir empezar como monstruo            -> ack
  *   room:bots {count, level}    (anfitrión) rellenar con bots          -> ack
  *   room:swap                   pedir o responder un intercambio       -> ack
  *   game:start                  (anfitrión) inicia la partida         -> ack
  *   input [seq, dx, dy]         dirección de movimiento (30/s)
  *   action:ability {slot}       habilidad 1 (ESPACIO), 2 (Q), 3 (R), 4 (F), 5 (G) -> ack
  *   action:pickup               recoger objeto cercano (E)            -> ack
+ *   action:hold {on}            E mantenida / soltada (romper maderas) -> ack
  *   action:useItem {slot}       usar objeto del inventario (1/2)      -> ack
  *   map:full                    pide el mapa completo (checksum KO)   -> ack
  *
@@ -100,7 +102,16 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       // Ajustes de sala
       let res = { ok: true };
       if (data && data.durationMin !== undefined) res = room.setDuration(socket.data.playerId, Number(data.durationMin));
+      if (!res.error && data && data.botMonster !== undefined) res = room.setBotMonster(socket.data.playerId, !!data.botMonster);
       if (!res.error && data && data.mapType !== undefined) res = room.setMapType(socket.data.playerId, String(data.mapType));
+      return reply(ack, res.error ? { ok: false, error: res.error } : { ok: true });
+    });
+
+    socket.on('room:volunteer', (data, ack) => {
+      const room = currentRoom();
+      if (!room) return reply(ack, { ok: false, error: 'No estás en una sala.' });
+      if (!allow('action')) return reply(ack, { ok: false, error: 'Espera un momento antes de volver a intentarlo.' });
+      const res = room.setVolunteer(socket.data.playerId, !!(data && data.on));
       return reply(ack, res.error ? { ok: false, error: res.error } : { ok: true });
     });
 
@@ -161,6 +172,14 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       if (!game) return reply(ack, { ok: false, error: 'Acción no válida' });
       const res = game.handlePickup(socket.data.playerId);
       return reply(ack, res.ok ? res : { ok: false, error: res.reason });
+    });
+
+    // E mantenida: los monstruos rompen así las maderas de las puertas
+    socket.on('action:hold', (data, ack) => {
+      if (!allow('hold')) return reply(ack, { ok: false });
+      const game = currentGame();
+      if (!game) return reply(ack, { ok: false });
+      return reply(ack, game.handleHold(socket.data.playerId, !!(data && data.on)));
     });
 
     socket.on('action:useItem', (data, ack) => {

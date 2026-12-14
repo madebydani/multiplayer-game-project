@@ -48,6 +48,8 @@ function createPlayerState(lobbyPlayer, role, x, y, now) {
     frenzy: false, // Frenesí (lo activa la partida)
     lastTrail: 0, // Rastro: última huella dejada
     inventory: [],
+    planks: 0, // maderas en la mochila (superviviente, máx. C.PLANKS.MAX)
+    holdE: false, // E mantenida (romper maderas)
     carrying: null, // reliquia del ritual que lleva (id) o null
     // estadísticas
     captures: 0,
@@ -93,6 +95,7 @@ function activeEffects(p, now) {
 function transformToMonster(p, now) {
   p.role = 'monster';
   p.inventory = [];
+  p.planks = 0;
   p.hiddenIn = null;
   p.carrying = null; // la reliquia ya se ha soltado antes (Game.capture)
   p.fx = { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0 };

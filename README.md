@@ -5,7 +5,6 @@
 La V10 conserva la cámara cenital en 2D, los personajes, las reglas y los controles de la V9. Para cada partida, el cliente viste el mapa que genera el juego con nuevas texturas y sombras que responden a la posición del jugador.
 
 - En el bosque, la lluvia cae entre las copas y deja pequeñas ondas. La luz de las puertas se proyecta hacia fuera.
-- En el pueblo, los braseros sueltan humo y chispas. El agua de la fuente salpica sobre la piedra. Los edificios, puestos y carros tienen materiales nuevos.
 - En el instituto, las paredes muestran hormigón desgastado, conductos y zócalos. Los reflejos de los fluorescentes siguen los cambios de luz sobre las baldosas.
 
 ### Inicio rápido
@@ -47,7 +46,7 @@ Videojuego multijugador online de **persecución e infección** para navegador (
 - De 2 a 6 jugadores por sala. Vista 2D cenital (*top-down*) de un bosque oscuro generado al azar en cada partida.
 - Al empezar, el servidor elige un monstruo al azar. Durante 4 segundos el monstruo está quieto (ventaja de salida).
 - Cuando un monstruo toca a un superviviente, **el servidor** valida la captura y el superviviente se convierte en monstruo. No queda eliminado: sigue jugando en el otro equipo.
-- **Ganan los monstruos** en cuanto no queda ningún superviviente. **Ganan los supervivientes** que sigan vivos cuando acabe el tiempo (3, 5, 7 o 10 minutos; por defecto 5).
+- **Ganan los monstruos** en cuanto no queda ningún superviviente. **Ganan los supervivientes** que sigan vivos cuando acabe el tiempo (5, 7 o 10 minutos; por defecto 5; ya no hay partidas de 3 minutos). Con Ritual en el mapa, aguantar no basta: hay que completarlo.
 - En la pantalla final, la victoria personal depende del **papel inicial**: si ganan los monstruos, solo el monstruo inicial ve VICTORIA; los supervivientes capturados ven DERROTA ("Te transformaron"), aunque terminen en el equipo de los monstruos.
 - Hay escondites: las copas de los árboles y los arbustos tapan a los jugadores (tu propia copa o arbusto se vuelve transparente para que te veas).
 - Objetos y habilidades con tiempos de reutilización (ver apartado 9).
@@ -195,13 +194,11 @@ En la sala de espera, el anfitrión elige el mapa (todos reciben la misma semill
 | Mapa | Descripción |
 |---|---|
 | **Bosque oscuro** | Caminos de tierra entre árboles, casas, mansión de dos pisos, cabañas, hogueras, ruinas y círculo de piedras. |
-| **Pueblo en ruinas** | Noche cerrada con tono azul de luna. Calles empedradas en cuadrícula, con **barricadas y escombros** que cortan el paso, y plaza central con fuente, braseros y **puestos de mercado**. **Casas destruidas sin techo**: muros de ladrillo con brechas por donde se entra, suelo quemado y escombros; algunas siguen ardiendo. **No son refugio** (no tienen techo), pero sus muros dan cobertura y algunas guardan objetos. El único edificio intacto es el **Ayuntamiento**, de dos pisos (equivale a la mansión). El Tótem está en el cráter más alejado de la plaza y el Campanario, en la plaza. Árboles quemados, carros volcados, vallas rotas y brasas que suben. |
 
 | **Instituto abandonado** | Un instituto abandonado que el bosque ha rodeado. Recinto vallado con huecos, dentro de un anillo de bosque, y **todo en un mismo plano**. Los pabellones tienen tejado y, al entrar, el tejado se aclara como en las casas del bosque: **aulario** (pasillo de punta a punta con aulas a los dos lados y cuatro salidas), **gimnasio**, **biblioteca** (las estanterías cortan la visión), **comedor** y **enfermería** (su cofre es el raro: allí sale el Botiquín). Fuera hay una pista con una **hoguera de pupitres**, un patio con farolas, árboles en alcorques, un **autobús escolar oxidado** y la **campana** (Campanario), y el **círculo de pupitres** con el Tótem. **Taquillas** dentro de los pabellones y **troncos huecos** en el bosque. En HUNTED 67 el plano es el mismo, con las texturas del bosque de 67, tejados de teja y pizarra y el número 67 dibujado junto al Tótem. El autobús no activa el Ritual en este modo. |
 
 Detalle técnico del instituto: `planYard()` fija la composición (aulario en el centro; gimnasio, pista y biblioteca al norte; comedor, patio y enfermería al sur; arboleda al oeste; círculo ritual al este) con pequeñas variaciones por semilla. Los pabellones son edificios `wing` con zonas interiores (`rooms`) y puertas exteriores que el monstruo puede atrancar. Las taquillas solo se pueden usar desde su propia sala. El arte está en `client/js/art/School.js`. Validado con 600 institutos generados: todo alcanzable, cofres libres y escondites usables.
 
-Detalle técnico: `generateMap(seed, n, { type: 'village' })` usa una rama distinta del generador (calles en cuadrícula y manzanas), pero comparte la parte final: alcanzabilidad, zonas de aparición, campanario y checksum. Delante de cada puerta o brecha se reserva una zona libre para que ningún árbol ni escombro la tape. Probado con 600 pueblos y 300 bosques generados: todos jugables.
 
 ### Casas y mansión (refugios)
 
@@ -227,7 +224,7 @@ Cada mapa tiene **2 casas** (3 en mapas de 4–6 jugadores) y **1 mansión de do
 
 ### Ritual (objetivo del bosque y del instituto)
 
-Sobrevivir hasta el final sigue dando la victoria, pero en el **bosque** y en el **instituto** los supervivientes también pueden **ganar al momento completando el Ritual**. El pueblo y el instituto de HUNTED 67 no lo tienen. En el bosque también está activo en HUNTED 67.
+**Desde el 14-dic el Ritual es obligatorio** en el bosque y el instituto, en los dos modos (también HUNTED 67): si se acaba el tiempo sin completarlo, ganan los monstruos. Un superviviente convertido nunca gana. **Maderas**: los supervivientes las recogen (máx. 3), las ponen con `F` en las puertas sin recarga y duran hasta que se rompan; los monstruos las ponen con `E` (15 s, sin recarga, sin recoger) y cualquiera las rompe manteniendo `E` 4 s (el superviviente, solo las de su bando).
 
 | Mapa | Reliquias | Altar | Al completarlo |
 |---|---|---|---|
@@ -268,7 +265,6 @@ Cada mapa tiene sitios donde un superviviente puede meterse con **E**:
 | Mapa | Escondites |
 |---|---|
 | Bosque | **Troncos huecos** repartidos por el bosque y **armarios** dentro de las casas y en el piso de arriba de la mansión |
-| Pueblo | **Pajares** en los patios, **arcones** quemados dentro de algunas ruinas y el armario del Ayuntamiento |
 | Instituto | **Taquillas** en las aulas, el gimnasio y la biblioteca, y **troncos huecos** en el bosque que rodea la valla |
 
 - Al esconderte, tu personaje se coloca **dentro** del escondite (en un pajar se te ve asomando entre la paja; solo lo ven tú y tus compañeros). Al salir, vuelves al sitio desde el que entraste.
@@ -324,13 +320,15 @@ Detalle técnico: el piso de arriba está dibujado fuera del bosque (debajo del 
 | `room:join` | `{name, code}` | Se une por código |
 | `room:quick` | `{name}` | Partida rápida (sala pública) |
 | `room:leave` | – | Abandona la sala |
-| `room:settings` | `{durationMin}` | Solo anfitrión |
+| `room:settings` | `{durationMin?, mapType?, botMonster?}` | Solo anfitrión. `botMonster` hace que el monstruo inicial sea un bot (necesita algún bot) |
+| `room:volunteer` | `{on}` | Cualquier persona pide empezar como monstruo. Si varias lo piden, se sortea entre ellas; si el anfitrión activó `botMonster`, manda su decisión |
 | `room:bots` | `{count, level}` | Solo anfitrión: rellenar con bots (normal / experto) |
 | `room:swap` | `{action: 'request', targetId, ownColor, targetColor, mapType, mode}` | Pedir intercambio en la sala de espera. Con un bot se aplica al momento. El servidor comprueba que los personajes siguen siendo los elegidos. |
 | `room:swap` | `{action, id}` | El destinatario puede aceptar (`accept`) o rechazar (`reject`). El solicitante puede cancelar (`cancel`). La petición caduca a los 30 s. |
 | `game:start` | – | Solo anfitrión y con ≥ 2 jugadores (los bots cuentan) |
 | `input` | `[seq, dx, dy]` | Dirección normalizada, ~30 por segundo **solo mientras te mueves** |
 | `action:ability` | `{slot: 1\|2}` | Usar habilidad |
+| `action:hold` | `{on}` | E mantenida o soltada: romper maderas de las puertas (4 s) |
 | `action:pickup` | – | Recoger objeto |
 | `action:useItem` | `{slot: 0\|1}` | Usar objeto |
 | `map:full` | – | Pide el mapa entero si el checksum no coincide |

@@ -23,9 +23,9 @@
     // --- Salas ---
     MIN_PLAYERS: 2,
     MAX_PLAYERS: 6,
-    DURATIONS_MIN: [3, 5, 7, 10],
+    DURATIONS_MIN: [5, 7, 10], // sin partidas de menos de 5 minutos: el Ritual necesita tiempo
     DEFAULT_DURATION_MIN: 5,
-    MAP_TYPES: { forest: 'Bosque oscuro', village: 'Pueblo en ruinas', school: 'Instituto abandonado' },
+    MAP_TYPES: { forest: 'Bosque oscuro', school: 'Instituto abandonado' },
     NAME_MAX: 16,
     CODE_LENGTH: 5,
     CODE_ALPHABET: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
@@ -81,6 +81,13 @@
       DEFILE_LEAVE: 1.6, // se cancela solo si se aleja claramente (×radio)
       TRACK_MS: 5000, // cada entrega da Rastreo a todos los monstruos
       TRACK_RANGE: 900,
+      // Anti-acampada: un monstruo que se queda cerca del altar se congela. El radio es amplio (≈3,5 veces el del
+      // altar) pero hace falta aguantar mucho tiempo dentro; salir hace bajar el contador al doble de velocidad.
+      CAMP_RADIUS: 380,
+      CAMP_MS: 8000, // tiempo acumulado dentro del radio para congelarse
+      CAMP_WARN_MS: 4000, // aviso privado al llegar a la mitad
+      CAMP_FREEZE_MS: 10000, // congelado (sin moverse ni capturar)
+      CAMP_GRACE_MS: 15000, // tras congelarse, no vuelve a contar durante este tiempo
       NAMES: { effigy: 'muñeco de paja', keys: 'llaves del autobús', battery: 'batería', fuel: 'bidón de gasolina', toolbox: 'caja de herramientas' },
     },
 
@@ -90,6 +97,7 @@
         1: { id: 'sprint', name: 'Sprint', cooldown: 6000, duration: 3000, mult: 1.6, energyCost: 35 },
         2: { id: 'lure', name: 'Señuelo', cooldown: 40000, duration: 7000 }, // habilidad de distracción
         3: { id: 'flash', name: 'Destello', once: true, stunMs: 3000, range: 500 }, // congela 3 s a los monstruos cercanos (la Energía lo recarga)
+        4: { id: 'planks', name: 'Maderas' }, // F: pone una madera en la puerta más cercana (sin recarga; máx. 3 en la mochila)
       },
       monster: {
         1: { id: 'sprint', name: 'Sprint', cooldown: 6000, duration: 3000, mult: 1.6 },
@@ -102,6 +110,10 @@
 
     // --- Objetos ---
     INVENTORY_SIZE: 2,
+    // Maderas: los supervivientes las recogen (máx. 3, tecla F para ponerlas, sin recarga) y duran hasta que un
+    // superviviente o un monstruo las rompa. Los monstruos ponen las que quieran sin recoger nada (tecla E junto a
+    // una puerta) y las suyas caducan a los 15 s. Romper: mantener E 4 s (el superviviente solo las de su bando).
+    PLANKS: { MAX: 3, BREAK_MS: 4000, MONSTER_MS: 15000 },
     PICKUP_RANGE: 52,
     ITEM_USE_COOLDOWN: 800,
     ITEM_RESPAWN_MS: 10000,
@@ -115,6 +127,7 @@
       tracker: { team: 'monster', name: 'Rastreo', desc: 'Flechas hacia supervivientes cercanos', duration: 8000, range: 1100 },
       radar: { team: 'monster', name: 'Radar', desc: 'Revela por un instante dónde están todos', duration: 3500 },
       trap: { team: 'monster', name: 'Cepo', desc: 'Trampa invisible: inmoviliza 2 s y marca el impacto 5 s', stunMs: 2000, alertMs: 5000, lifeMs: 60000, radius: 24 },
+      wood: { team: 'survivor', name: 'Maderas', desc: 'Tablones para atrancar puertas (máx. 3, tecla F)' },
       teleport: { team: 'survivor', name: 'Teletransporte', desc: 'Te lleva a un punto aleatorio del mapa' },
       medkit: { team: 'survivor', name: 'Botiquín', desc: 'Te salva de una captura (se activa solo)', protectMs: 2500, stunMs: 1500 },
     },
@@ -135,9 +148,7 @@
 
     // --- Ventajas de los monstruos ---
     MONSTER: {
-      DOOR_RANGE: 64, // distancia a la puerta para poder atrancarla (tecla E)
-      DOOR_BLOCK_MS: 5000, // la puerta queda bloqueada 5 s
-      DOOR_BLOCK_CD: 20000, // recarga por monstruo
+      DOOR_RANGE: 64, // distancia a la puerta para poner o romper maderas
       LAIR_TRACK_MS: 6000, // Guarida: Rastreo gratis al entrar en la mansión (monstruo inicial, 1 vez)
       LAIR_TRACK_RANGE: 900,
       TOTEM_RANGE: 46, // Tótem: rellena las embestidas que falten...

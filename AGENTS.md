@@ -12,7 +12,7 @@
 2. **Analiza antes de modificar.** Lee el módulo y sus llamadores; nada de cambios "a ciegas".
 3. **Sin regresiones**: respeta las mecánicas, el equilibrio y las reglas actuales salvo petición explícita.
 4. **Consulta antes de** cambiar la arquitectura, el protocolo de red, la dirección artística o las reglas de juego.
-5. **El bosque es la referencia de calidad artística.** Pueblo e instituto deben alcanzar su nivel, no al revés.
+5. **El bosque es la referencia de calidad artística.** El instituto debe alcanzar su nivel, no al revés.
 6. **HUNTED 67 está aislado** de la identidad principal: nada del modo humorístico debe filtrarse al modo normal (y viceversa).
 7. **El servidor es la autoridad.** El cliente solo envía intenciones; nunca decide capturas, roles ni resultados.
 8. **El generador de mapas es determinista** (`shared/mapgen.js`): no uses `Math.random`, `sin`, `cos`, `pow`, `hypot`… dentro de la generación (ver §9.2). El arte del cliente sí puede usarlos.
@@ -31,7 +31,7 @@
 - **Lema**: *"Si te atrapan, cambias de bando."*
 - 2–6 jugadores por sala (los huecos se pueden rellenar con bots).
 - Un jugador empieza como **monstruo** (congelado 4 s al inicio). Cada superviviente atrapado **se transforma en monstruo** y se une a la cacería.
-- **Ganan los monstruos** si no queda ningún superviviente; **ganan los supervivientes** que aguanten hasta el final (3, 5, 7 o 10 min; por defecto 5).
+- **Ganan los monstruos** si no queda ningún superviviente; **ganan los supervivientes** que aguanten hasta el final (5, 7 o 10 min; no hay partidas de 3 min; por defecto 5).
 - La victoria personal se calcula con el **papel inicial** (un superviviente capturado ve DERROTA aunque termine en el bando ganador).
 - Proyecto académico de **2.º de DAM** de **Daniel Chorro** y **Manel Molinera**, desarrollado mediante agentes de IA (Claude Code y Codex). **Entrega: viernes 18 de diciembre de 2026.**
 
@@ -46,15 +46,16 @@ Nació como un juego *hyper-casual* de clase ("pilla-pilla con infección") y ha
 | Q | Señuelo (doble que corre, CD 40 s) | Rastreo (flechas 700 px, CD 20 s) |
 | R (1 vez) | Destello: congela 3 s a monstruos a < 500 px (la Energía lo recarga) | Manada: 2 clones 10 s, solo monstruo inicial sin capturas, desde mitad de partida |
 | F | — | Embestida ×2,6 0,35 s (3 cargas, CD 7 s). **Sin Recarga (G)**: +1 carga por captura y el Tótem rellena hasta 3 cargas por monstruo y partida |
-| E | Recoger, esconderse, salir | Recoger, registrar escondite, atrancar puerta |
+| E | Recoger, esconderse, salir; mantenida 4 s junto a sus maderas: romperlas | Recoger, registrar escondite, poner maderas (15 s, sin recarga); mantenida 4 s: romper maderas |
+| F | **Poner maderas** en la puerta más cercana (máx. 3 en la mochila, sin recarga; duran hasta que se rompan) | Embestida (ver abajo) |
 | 1 / 2 | Usar objeto (inventario de 2) | Usar objeto |
 
 - **Objetos superviviente**: Botas, Energía, Humo (radio 200, frena monstruos al 70 %), Señuelo, Invisibilidad, Teletransporte, Botiquín (solo cofre raro; evita una captura).
 - **Objetos monstruo**: Velocidad, Rastreo, Radar, Cepo.
 - **Refugios** (casas/mansión/ayuntamiento): ocultan 20 s seguidos (Olfato), energía ×3, cofres.
-- **Escondites**: troncos huecos y armarios (bosque), pajares y arcones (pueblo), taquillas y troncos huecos (instituto). Máx. 20 s, el monstruo debe registrarlos.
-- **Ventajas de monstruo**: Atrancar puerta, Guarida, Tótem (rellena embestidas), Sed de sangre, Frenesí, Rastro (huellas).
-- **Ritual** (objetivo en bosque e instituto normal, también activo en bosque 67 según el generador actual): reliquias que despiertan por turnos y se llevan al altar (muñecos de paja → Gran Hoguera; piezas → autobús). Completarlo da la victoria inmediata a los supervivientes. Detalles en README («Ritual») y en el registro (§12).
+- **Escondites**: troncos huecos y armarios (bosque), taquillas y troncos huecos (instituto). Máx. 20 s, el monstruo debe registrarlos.
+- **Ventajas de monstruo**: Maderas en las puertas (sin recarga), Guarida, Tótem (rellena embestidas), Sed de sangre, Frenesí, Rastro (huellas).
+- **Ritual** (obligatorio: si se acaba el tiempo sin completarlo ganan los monstruos; un superviviente convertido nunca gana; bosque e instituto, en los dos modos): reliquias que despiertan por turnos y se llevan al altar (muñecos de paja → Gran Hoguera; piezas → autobús). Completarlo da la victoria inmediata a los supervivientes. Detalles en README («Ritual») y en el registro (§12).
 - **Farolillo** en la cintura de los supervivientes (no en HUNTED 67).
 - **Campanario**: ralentiza a todos los monstruos 4 s (CD compartido 60 s).
 - **Recargas escaladas** según el número de monstruos (+12 %/monstruo para ellos, −10 % para supervivientes).
@@ -65,7 +66,7 @@ Nació como un juego *hyper-casual* de clase ("pilla-pilla con infección") y ha
 | Mapa | Estado actual (V11) |
 |---|---|
 | **Bosque oscuro** (`forest`) | **Referencia artística.** Ilustración propia (`art/Forest.js`, `art/ForestCast.js`), caminos, casas, mansión de 2 pisos, hogueras, círculo de piedras con tótem, troncos huecos con la cara del personaje asomando (`entities/LogPeek.js`), lluvia. |
-| **Pueblo en ruinas** (`village`) | Calles en cuadrícula, ruinas sin techo, ayuntamiento de 2 pisos, plaza con fuente y braseros. Usa sobre todo los **atlas V10** (`assets/ultra/`) y `textures.js`: **aún no tiene el tratamiento ilustrado del bosque → pendiente de rehacer.** |
+| ~~Pueblo en ruinas~~ | **Eliminado el 14-dic** (petición de los autores) en ambos modos. |
 | **Instituto abandonado** (`school`) | **Distribución de Claude Code del 13-dic en ambos modos.** «El instituto que se tragó el bosque»: recinto escolar vallado rodeado por un anillo del mismo bosque, **todo en un único plano** (sin teletransportes). Pabellones con tejado propio que se desvanece al entrar, igual que las casas del bosque: **aulario** (pasillo de punta a punta, aulas a ambos lados, vestíbulo con la espadaña y el rótulo INSTITUTO, 4 salidas), **gimnasio**, **biblioteca** (estanterías que cortan la visión), **comedor** y **enfermería** (cofre raro → Botiquín). Fuera: pista con la **hoguera de pupitres**, patio con rayuela, farolas, alcorques, **autobús escolar oxidado** y campana (Campanario), arboleda con cobertizo de bicis y el **círculo de pupitres** con el Tótem sobre un sigilo de tiza de la cornamenta. Escondites: taquillas (solo usables desde su sala) y troncos huecos en el bosque exterior. Generador: `planYard()` + bloque `if (yard)` de `shared/mapgen.js`; arte: `client/js/art/School.js`. En **HUNTED 67** se usa el mismo plano con el acabado clásico de `art/School67.js`, sin Ritual. |
 
 ### 1.4 HUNTED 67 (modo secreto)
@@ -83,7 +84,7 @@ Nació como un juego *hyper-casual* de clase ("pilla-pilla con infección") y ha
 - **Texturas orgánicas**, iluminación ambiental, sombras proyectadas, profundidad por capas.
 - **Símbolo**: el monstruo de **cornamenta y máscara geométrica tallada** (portada `art/Title.js`, sala `art/Lobby.js`).
 - **Menús dinámicos inspirados en Persona 5** (composiciones inclinadas, tinta y rojo, movimiento), con identidad propia: no copiar elementos de Persona.
-- **El bosque actual es el listón**. Pueblo e instituto deben compartir el lenguaje: ilustración por código en capas (tinta + luz), paleta coherente, materiales orgánicos.
+- **El bosque actual es el listón**. El instituto debe compartir el lenguaje: ilustración por código en capas (tinta + luz), paleta coherente, materiales orgánicos.
 - Prohibido: estética genérica de IA, cambios arbitrarios de estilo, mezclar el humor de 67 con el modo normal.
 - El arte normal se **genera por código** (Canvas 2D). Las imágenes externas (atlas V10, PNG V7/V8) se documentan en `docs/ASSET_LIST.md` con su origen.
 
@@ -134,7 +135,7 @@ hunted/
 │  ├─ constants.js    TODOS los valores de juego, flags de estado y C.getSpeed()
 │  ├─ rng.js          PRNG con semilla (mulberry32)
 │  ├─ collision.js    círculo vs. círculo/rectángulo, rejilla espacial, obstáculos dinámicos
-│  └─ mapgen.js       generador determinista: bosque, pueblo, instituto (planYard en ambos modos), decoración
+│  └─ mapgen.js       generador determinista: bosque, instituto (planYard en ambos modos), decoración
 ├─ server/
 │  ├─ server.js / app.js          arranque, Express + Socket.IO (app.js también lo usan tests y Electron)
 │  ├─ network/socketHandlers.js   eventos de red, validación y rate-limit
@@ -262,7 +263,7 @@ hunted/
 Orden recomendado (pendiente de validar con los autores):
 
 1. **Base segura**: ✅ dependencias y tests (65/65); ✅ git local enlazado. ✅ V11 subida a GitHub (`9eefce1`).
-2. **Pueblo en ruinas al nivel del bosque**: suelo, ruinas, plaza y personajes con el lenguaje ilustrado de `Forest.js`, conservando la generación y la jugabilidad (validar alcanzabilidad).
+2. ~~Pueblo en ruinas al nivel del bosque~~: el pueblo se eliminó el 14-dic.
 3. **Instituto**: ✅ rehecho desde cero (13-dic). Pendiente: probarlo en una partida real de 4–6 personas y ajustar distancias si un equipo domina.
 4. **Pulido multijugador**: partidas reales de 4–6 personas en LAN, revisar equilibrio en los mapas rehechos, errores visibles.
 5. **Coherencia y limpieza**: versión V11 en todas partes, recursos huérfanos, decisión sobre T10.
@@ -343,6 +344,40 @@ Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo,
 - Dreex pidió una animación en primer plano al capturar. `client/js/art/Capture.js` dibuja el bosque por capas, la carrera con el personaje asignado, máscara y garras articuladas, cortes de tinta y caída del farol. Integración en `scenes/GameScene.js`, sonido en `audio/Sound.js` y estilos en `client/css/night.css`.
 - Dura 1510 ms dentro de los 1600 ms de transformación. La víctima la ve completa y el cazador en viñeta, salvo la última captura, completa para ambos. Se omite para los demás, en 67, con movimiento reducido y al sustituir a un monstruo que abandona. Sin cambios de red ni de reglas.
 - `npm test` 67/67 antes y al repetir después. Una ejecución intermedia agotó la espera de `game:notice` en la prueba de monstruo reforzado. Revisión en Brave con Canvas, ocho fotogramas y dos salas de prueba con bots forzando capturas en el servidor. Comprobados ambos roles, retirada del lienzo y resultado final.
+
+### 2026-12-14 — Claude Code — Anti-acampada junto al altar
+- **Petición**: si el monstruo se queda cerca de la hoguera esperando a los supervivientes, se congela 10 s (con el efecto de congelado); radio considerable, pero sin que pase por accidente jugando.
+- **Regla** (`C.RITUAL.CAMP_*`, `Ritual.updateCamping`, ambos mapas y modos): radio de **380 px** (≈3,5 veces el del altar) y contador de **8 s acumulados** dentro. Salir lo baja al doble de velocidad (no se reinicia de golpe, para que salir un instante no sirva). A los 4 s el monstruo recibe un aviso privado («Estás acampando…»); al llegar a 8 s se congela **10 s** (`frozenUntil`, sin moverse ni capturar) y no puede volver a congelarse hasta pasados otros **15 s**. Todos ven el aviso «Monstruo congelado…». Aplica también a los bots y deja de contar cuando el Ritual termina.
+- **Prueba**: `npm test` 74/74 (nueva: aviso, descuento al salir, congelación y que pasar 3 s no castiga). **Pendiente**: probarlo con personas; si 380 px/8 s es poco o mucho (una persecución que pasa por el altar no debería llegar a 8 s seguidos).
+
+### 2026-12-14 — Claude Code — HUNTED 67 con las mismas reglas
+- **Petición**: en el 67, exactamente los mismos cambios que en el modo normal. Las maderas, el monstruo voluntario/bot, las duraciones (5/7/10 min), el final «convertido no gana» y la guía al altar ya valían en los dos modos. Lo que faltaba: **el instituto del 67 no tenía Ritual**, así que ahí los supervivientes habrían seguido ganando al aguantar. Se quita la excepción en `shared/mapgen.js`: el Ritual existe ahora en bosque e instituto en **ambos modos** (autobús en el instituto del 67; los checksums no cambian porque el Ritual usa su propia semilla). Esto **revierte la decisión anterior** de no tocar el 67 para el Ritual, por petición expresa.
+- Ayuda del 67 (`index.html`) actualizada. Pruebas ajustadas (Ritual en los dos modos; en el 67 sin ritual al acabar el tiempo ganan los monstruos): 73/73.
+
+### 2026-12-14 — Claude Code — Sin partidas de 3 min, guía al altar, maderas por el mapa e icono de equipo
+- **Duraciones**: `C.DURATIONS_MIN` = [5, 7, 10] (se quita la de 3 min, irreal con el Ritual). Por defecto 5.
+- **Guía al altar**: al cargar una reliquia, el altar late en el minimapa con una línea discontinua desde el jugador, y una flecha en el borde de la pantalla (`#altar-arrow`, `GameScene.updateAltarArrow`) indica «la Gran Hoguera / el autobús · N m» mientras el altar no esté a la vista. Si te capturan con ella, el monstruo la devuelve (ya existía).
+- **Maderas por el mapa**: no se veían porque solo aparecían mezcladas con el resto de objetos. Ahora hay maderas **garantizadas** (6, o 9 con 4–6 jugadores) que reaparecen a los 10 s (`ItemSystem.woodTarget`, `pendingWood`), se marcan en el minimapa de los supervivientes como tablones marrones y los cofres de las casas también pueden darlas.
+- **Monstruo**: confirmado en el código que no queda ninguna recarga de atrancar puerta (`doorCd`/`DOOR_BLOCK_*` eliminados); el aviso de recarga que se veía venía de un servidor arrancado antes del cambio.
+- **Icono**: el escudo con tic del distintivo «Tu equipo: superviviente» pasa a ser una figura humana con destellos de farol (`index.html`, `.human-glyph`).
+- **Verificado** en Edge: selector de duración [5, 7, 10], 6 maderas, flecha del altar con 153 m tras cargar un muñeco, bot monstruo elegido por el anfitrión, icono nuevo. `npm test` 73/73.
+
+### 2026-12-14 — Claude Code — Nuevas reglas: Ritual obligatorio, convertido no gana y maderas
+- **Petición**: (1) los supervivientes que no reúnan los muñecos de paja y los lleven al sitio no pueden escapar → no ganan; (2) un superviviente convertido no gana, ganen los supervivientes o los monstruos; (3) maderas: los supervivientes las recogen (máx. 3) y las ponen con F en las puertas de las casas sin recarga; el monstruo puede ponerlas sin recarga y sin recoger nada, y las rompe manteniendo E 4 s. Después: las del monstruo **duran 15 s**; las del superviviente duran hasta que las rompa un superviviente o un monstruo.
+- **Ritual obligatorio**: en los mapas con Ritual (bosque en ambos modos, instituto normal) al acabar el tiempo **ganan los monstruos** (`Game.tick`, `time_up`); los supervivientes solo ganan completando el Ritual. En mapas sin Ritual (instituto de HUNTED 67) el final por tiempo no cambia: ganan los supervivientes. **Decisión mía, revisable**: no he activado el Ritual en ese mapa porque antes se pidió no tocar el 67.
+- **Convertido no gana**: el resumen de `game:ended` trae `won` por jugador, decidido en el servidor (`Game.end`): gana quien empezó en el bando vencedor y sigue en él. `Screens.showEnd` lo usa. (Ya se mostraba DERROTA al capturado; ahora es una regla única en el servidor.)
+- **Maderas** (`C.PLANKS`: `MAX 3`, `BREAK_MS 4000`, `MONSTER_MS 15000`; objeto `C.ITEMS.wood`; habilidad superviviente 4 = `planks`, tecla F): las maderas sueltas aparecen como objeto de superviviente (peso 30, también en cofres), no ocupan ranura y van a `p.planks`. `Game.placePlank` (superviviente, F) y `Game.tryBlockDoor` (monstruo, E junto a la puerta, sin recarga) → `plankDoor`; `blockedDoors` guarda `team` y `until` (15 s o infinito). **Romper**: mantener E 4 s junto a la puerta (`action:hold {on}`, `Game.updateBreaking`; el monstruo rompe cualquiera, el superviviente solo las de su bando); el servidor envía `game:breaking {pct}` al que rompe. Se quitó la antigua recarga de 20 s y el bloqueo de 5 s (`DOOR_BLOCK_*`). Los bots no recogen maderas.
+- **Cliente**: botón MADERAS (F, con `n/3`) solo para supervivientes (`#act-planks`), barra «ROMPIENDO MADERAS» (`#hud-break`), pista de E («Poner maderas» / «Mantén para romper»), E mantenida también en pantalla táctil, icono `item_wood`, ayuda y créditos de reglas actualizados en `index.html`. Evento nuevo `action:hold` (límite `hold`) documentado en `socketHandlers.js`.
+- **Pruebas**: `npm test` 73/73 (nuevas: final por tiempo con y sin Ritual, convertido no gana, maderas del superviviente, caducidad y rotura). Verificado en Edge: objetos de maderas en el mapa, botón F con 2/3, maderas en la puerta y barra de rotura al 48 % a los 2 s.
+- **Pendiente**: probar el equilibrio con personas (¿3 maderas por mochila y tantas casas hacen demasiado fácil encerrarse? ¿los monstruos rompen con comodidad?); los bots no usan ni rompen maderas; README sin actualizar (eventos `action:hold`).
+
+### 2026-12-14 — Claude Code — Empezar como monstruo, bot monstruo y eliminación del pueblo
+- **Petición**: (1) opción arriba en la sala para empezar como monstruo, seleccionable por cualquiera; si varios la piden, el monstruo se sortea entre ellos; (2) el anfitrión puede hacer monstruo a un bot, con un máximo de un monstruo inicial por partida; (3) borrar el mapa del pueblo en ambos modos.
+- **Servidor**: `Room.setVolunteer` (evento `room:volunteer {on}`, marca `wantsMonster` en el jugador humano), `Room.setBotMonster` (`room:settings {botMonster}`, solo anfitrión y solo si hay bots; se apaga solo al quitar los bots) y `Room.pickInitialMonster()`. **Prioridad**: si el anfitrión activó el bot monstruo, el monstruo es un bot al azar y los voluntarios se ignoran; si no, sale uno de los voluntarios al azar; sin ninguno, azar como antes. `Game` recibe `monsterId` y sigue creando un único monstruo inicial. `room:update` incluye `wantsMonster` por jugador y `settings.botMonster`.
+- **Interfaz**: fila superior de la sala con los botones «EMPEZAR COMO MONSTRUO» (todos) y «UN BOT SERÁ EL MONSTRUO» (solo el anfitrión y solo con bots). `index.html`, `Screens.js`, `lobby.css` (la rejilla de la sala gana una fila; también en la variante apaisada corta). Revisado en 1024×768 y 812×375; el móvil en vertical sigue mostrando el aviso de girar el dispositivo.
+- **Pueblo eliminado**: fuera de `C.MAP_TYPES` (el servidor lo rechaza y la sala solo ofrece bosque e instituto), ramas del generador borradas en `shared/mapgen.js` (calles, plaza, ruinas, barricadas, pajares, decoración), reparto del pueblo y sus accesorios en `Cast.js`, y ramas de `GameScene`, `Sound`, `Hud`. Un tipo desconocido cae en el bosque. **Los checksums del bosque y del instituto (ambos modos) no cambian** (24 comparaciones antes/después). README y esta guía actualizados. **Pendiente de limpieza (código muerto, sin efecto)**: ramas `village` en `WorldRenderer.js`, `Terrain.js`, `Materials.js`, `textures.js` (`tiles_village`) y `Atmosphere.js`.
+- **Pruebas**: `npm test` 69/69 (nuevas: voluntarios y bot monstruo; el pueblo ya no existe; se retiraron las del pueblo y se ajustaron las del reparto: 12 protagonistas).
+- **Pendiente**: probar con personas; decidir si el bot monstruo debe mezclarse con los voluntarios en lugar de tener prioridad.
 
 ### 2026-12-14 — Claude Code — Sonido de agarre en la entrada a la sala (modo normal)
 - Al cerrarse las garras sobre el panel de la sala (ms 650 de la entrada) suena `Sound.clawGrab()` (roce de hueso, dos chasquidos y golpe sordo, sintetizado). Una vez por entrada, solo en modo normal (no en el 67 ni en la salida) y no suena con movimiento reducido (no hay animación). Código: `LobbyEntrance.js` (`entry.grabbed`, `entry.odd`) y `Sound.js`.

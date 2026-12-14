@@ -21,7 +21,7 @@ class Room {
     this.state = 'lobby'; // 'lobby' | 'playing'
     this.eyeStep = 0;
     this.swaps = new Map(); // propuestas entre personas, solo en la sala de espera
-    this.settings = { durationMin: C.DEFAULT_DURATION_MIN, mapType: 'forest', mode: mode === '67' ? '67' : 'normal', bots: 0, botLevel: 'normal' };
+    this.settings = { durationMin: C.DEFAULT_DURATION_MIN, mapType: 'forest', mode: mode === '67' ? '67' : 'normal', bots: 0, botLevel: 'normal', botMonster: false };
     this.game = null;
     this.lastResult = null;
     this.createdAt = Date.now();
@@ -58,6 +58,7 @@ class Room {
       const bot = this.bots[this.bots.length - 1];
       this.players.delete(bot.id);
       this.settings.bots = this.bots.length;
+      if (!this.bots.length) this.settings.botMonster = false;
     }
     if (this.isFull) return { error: `La sala está llena (máx. ${C.MAX_PLAYERS}).` };
     // Evitar nombres repetidos dentro de la sala
@@ -116,8 +117,37 @@ class Room {
     }
     this.settings.bots = n;
     this.settings.botLevel = level;
+    if (!n) this.settings.botMonster = false;
     this.broadcastUpdate();
     return { ok: true };
+  }
+
+  /** Cualquier persona puede pedir empezar como monstruo. Si varias lo piden, se sortea entre ellas. */
+  setVolunteer(byId, on) {
+    const player = this.players.get(byId);
+    if (!player || player.isBot) return { error: 'Solo las personas pueden pedirlo.' };
+    if (this.state !== 'lobby') return { error: 'La partida ya ha comenzado.' };
+    player.wantsMonster = !!on;
+    this.broadcastUpdate();
+    return { ok: true };
+  }
+
+  /** El anfitrión puede hacer que el monstruo inicial sea un bot (necesita algún bot en la sala). */
+  setBotMonster(byId, on) {
+    if (byId !== this.hostId) return { error: 'Solo el anfitrión puede cambiar los ajustes.' };
+    if (this.state !== 'lobby') return { error: 'La partida ya ha comenzado.' };
+    if (on && !this.bots.length) return { error: 'Añade algún bot primero.' };
+    this.settings.botMonster = !!on;
+    this.broadcastUpdate();
+    return { ok: true };
+  }
+
+  /** Id del único monstruo inicial: un bot si el anfitrión lo pidió; si no, un voluntario al azar; si no, azar (null). */
+  pickInitialMonster() {
+    const bots = this.settings.botMonster ? this.bots : [];
+    const volunteers = this.humans.filter((p) => p.wantsMonster);
+    const pool = bots.length ? bots : volunteers;
+    return pool.length ? pool[crypto.randomInt(0, pool.length)].id : null;
   }
 
   // Solo los dos implicados reciben la propuesta. El resto verá el resultado
@@ -233,6 +263,7 @@ class Room {
       io: this.io,
       durationMs,
       onEnd: (summary) => this.onGameEnded(summary),
+      monsterId: this.pickInitialMonster(),
     });
     this.broadcastUpdate();
     this.game.start(Array.from(this.players.values(), p => ({ ...p, name: this.displayName(p) })));
@@ -267,7 +298,7 @@ class Room {
       settings: this.settings,
       min: C.MIN_PLAYERS,
       max: C.MAX_PLAYERS,
-      players: Array.from(this.players.values()).map((p) => ({ id: p.id, name: this.displayName(p), color: p.color, isBot: !!p.isBot, level: p.level || null })),
+      players: Array.from(this.players.values()).map((p) => ({ id: p.id, name: this.displayName(p), color: p.color, isBot: !!p.isBot, level: p.level || null, wantsMonster: !!p.wantsMonster })),
     };
   }
 

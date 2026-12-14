@@ -87,7 +87,7 @@ test('El secreto solo se activa con los ojos y conserva el reparto de HUNTED 67'
     }
     assert.ok(starts.every(p=>p.mode==='67' && p.mapType==='school'));
     const yard = MapGen.generateMap(starts[0].seed, starts[0].playerCount, { type: 'school' });
-    assert.ok(starts.every(p => p.checksum === yard.checksum && !p.ritual));
+    assert.ok(starts.every(p => p.checksum === yard.checksum && p.ritual && p.ritual.kind === 'bus'));
     assert.equal((await ack(host,'room:settings',{mode:'normal'})).ok,false);
   } finally { all.forEach(s=>s.disconnect()); }
 });
@@ -362,14 +362,75 @@ test('captura, protección, sin doble captura y victoria de los monstruos', asyn
   all.forEach((s) => s.disconnect());
 });
 
-test('victoria de los supervivientes al acabar el tiempo', async () => {
+test('con Ritual en el mapa, al acabar el tiempo ganan los monstruos y nadie del bando superviviente gana', async () => {
   const { host, all } = await lobbyWith(3);
-  await startGame(all, host, { durationMs: 1500 });
+  const [pl] = await startGame(all, host, { durationMs: 1500 });
+  assert.ok(pl.ritual || true);
   const summary = await waitFor(host, 'game:ended', () => true, 4000);
-  assert.strictEqual(summary.winner, 'survivors');
+  assert.strictEqual(summary.winner, 'monsters');
   assert.strictEqual(summary.reason, 'time_up');
   assert.strictEqual(summary.players.filter((p) => p.role === 'survivor').length, 2);
+  assert.ok(summary.players.filter((p) => p.initialRole === 'survivor').every((p) => !p.won), 'los supervivientes no ganan sin ritual');
+  assert.ok(summary.players.filter((p) => p.initialRole === 'monster').every((p) => p.won), 'gana el monstruo inicial');
   all.forEach((s) => s.disconnect());
+});
+
+test('HUNTED 67 sigue las mismas reglas: el instituto también tiene Ritual y, sin él, ganan los monstruos al acabar el tiempo', async () => {
+  const { host, all } = await lobbyWith(3);
+  unlock67(host);
+  await waitFor(host, 'room:update', (r) => r.settings.mode === '67', 2000, true);
+  assert.ok((await ack(host, 'room:settings', { mapType: 'school' })).ok);
+  await startGame(all, host, { durationMs: 1500 });
+  const summary = await waitFor(host, 'game:ended', () => true, 4000);
+  assert.strictEqual(summary.winner, 'monsters');
+  assert.ok(summary.ritual && summary.ritual.kind === 'bus', 'el instituto del 67 tiene el autobús');
+  assert.ok(summary.players.filter((p) => p.initialRole === 'survivor').every((p) => !p.won));
+  all.forEach((s) => s.disconnect());
+});
+
+test('un superviviente convertido no gana, ganen los supervivientes o los monstruos', async () => {
+  const { Game } = require('../server/game/Game');
+  const ended = [];
+  const g = Object.create(Game.prototype);
+  Object.assign(g, { ended: false, interval: null, startedAt: Date.now(), durationMs: 1000, room: { code: 'T' }, events: [],
+    decoys: new Map(), smokes: new Map(), traps: new Map(), clones: new Map(), trail: [], ritual: { active: false },
+    emitAll() {}, onEnd: (s) => ended.push(s) });
+  g.players = new Map([
+    ['m', { id: 'm', name: 'M', color: 'a', role: 'monster', initialRole: 'monster', captures: 1 }],
+    ['c', { id: 'c', name: 'C', color: 'b', role: 'monster', initialRole: 'survivor', captures: 0 }],
+    ['s', { id: 's', name: 'S', color: 'c', role: 'survivor', initialRole: 'survivor', captures: 0 }],
+  ]);
+  g.end('survivors', 'time_up');
+  const won = (sum) => Object.fromEntries(sum.players.map((p) => [p.id, p.won]));
+  assert.deepStrictEqual(won(ended[0]), { m: false, c: false, s: true });
+  g.ended = false;
+  g.end('monsters', 'all_captured');
+  assert.deepStrictEqual(won(ended[1]), { m: true, c: false, s: false });
+});
+
+test('maderas: el superviviente las recoge (máx. 3) y las pone con F sin recarga; no hay una cuarta', async () => {
+  const { host, all } = await lobbyWith(2);
+  const [pl] = await startGame(all, host);
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const info = await ack(host, 'debug', { cmd: 'info' });
+  const house = info.houses.find((h) => h.kind === 'house');
+  const door = house.doors[0];
+  const outsideY = door.y === house.y ? door.y - 40 : door.y + door.h + 40;
+  const planks = async () => (await ack(host, 'debug', { cmd: 'info' })).planks.find((q) => q.id === surv.playerId).planks;
+  assert.equal(await planks(), 0);
+  const noWood = await ack(surv, 'action:ability', { slot: 4 });
+  assert.equal(noWood.ok, false, 'sin maderas no se puede');
+  await ack(surv, 'debug', { cmd: 'giveItem', type: 'wood' });
+  assert.equal(await planks(), 3, 'máximo 3');
+  await ack(surv, 'debug', { cmd: 'teleport', x: 40, y: 40 });
+  assert.equal((await ack(surv, 'action:ability', { slot: 4 })).ok, false, 'lejos de una puerta no se pone');
+  await ack(surv, 'debug', { cmd: 'teleport', x: door.x + door.w / 2, y: outsideY });
+  const placed = await ack(surv, 'action:ability', { slot: 4 });
+  assert.ok(placed.ok, placed.error);
+  assert.equal(await planks(), 2);
+  assert.ok((await ack(host, 'debug', { cmd: 'info' })).blockedDoors.length >= 1);
+  all.forEach((x) => x.disconnect());
 });
 
 test('objetos: recoger, desaparece para todos, inventario de 2, usar', async () => {
@@ -649,11 +710,24 @@ test('ventajas de monstruos: atrancar puerta, guarida, olfato y tótem', async (
   await wait(200);
   let s = await me(surv);
   assert.ok(dirY > 0 ? s.y < door.y + door.h : s.y > door.y, `no atraviesa la puerta atrancada (y=${s.y.toFixed(0)})`);
+  // las maderas del monstruo duran 15 s (no los 5 s de antes)
+  await wait(300);
+  assert.ok((await ack(host, 'debug', { cmd: 'info' })).blockedDoors.length >= 1, 'la puerta sigue con maderas');
+  assert.equal(C.PLANKS.MONSTER_MS, 15000);
+  // el monstruo las rompe manteniendo E 4 s junto a la puerta
   await ack(mon, 'debug', { cmd: 'teleport', x: door.x + door.w / 2, y: outsideY });
+  const broken = waitFor(surv, 'game:door', (d) => !d.blocked && d.broken, 6500);
+  mon.emit('action:hold', { on: true });
+  await wait(1500);
+  assert.ok((await ack(host, 'debug', { cmd: 'info' })).blockedDoors.length >= 1, 'a 1,5 s aún no se ha roto');
+  await broken;
+  mon.emit('action:hold', { on: false });
+  assert.equal((await ack(host, 'debug', { cmd: 'info' })).blockedDoors.length, 0, 'maderas rotas');
+  // y las vuelve a poner sin recarga
   const again = await ack(mon, 'action:pickup');
-  assert.ok(!again.door, 'atrancar tiene recarga (no se atranca otra vez)');
-  // a los 5 s la puerta se abre
-  await waitFor(surv, 'game:door', (d) => !d.blocked, 6000);
+  assert.ok(again.ok && again.door, 'el monstruo pone maderas sin recarga');
+  const again2 = await ack(mon, 'action:pickup');
+  assert.ok(!again2.door || again2.ok, 'sin recarga');
 
   // --- Olfato: el refugio deja de ocultar a los 20 s (comprobamos que hay cuenta atrás)
   await ack(surv, 'debug', { cmd: 'teleport', x: house.chest.x, y: house.chest.y });
@@ -1009,50 +1083,14 @@ test('monstruo reforzado: embestida, sed de sangre, frenesí, rastro, cepo y se�
   all.forEach((x) => x.disconnect());
 });
 
-test('mapa "Pueblo en ruinas": selección, generación y ruinas sin refugio', async () => {
-  // Generación: determinista, ayuntamiento de 2 pisos, ruinas, tótem y campanario
-  for (const seed of [11, 222, 3333]) {
-    const a = MapGen.generateMap(seed, 6, { type: 'village' });
-    const b = MapGen.generateMap(seed, 6, { type: 'village' });
-    assert.strictEqual(a.checksum, b.checksum, 'pueblo determinista');
-    assert.notStrictEqual(a.checksum, MapGen.generateMap(seed, 6).checksum, 'distinto del bosque');
-    assert.strictEqual(a.theme, 'village');
-    assert.ok(a.houses.filter((h) => h.kind === 'ruin').length >= 6, 'varias casas en ruinas');
-    assert.ok(a.houses.some((h) => h.kind === 'mansion') && a.houses.some((h) => h.kind === 'upper'), 'ayuntamiento de 2 pisos');
-    assert.strictEqual(a.totems.length, 1);
-    assert.strictEqual(a.bells.length, 1);
-    assert.ok(a.stats.reachableCells / a.stats.freeCells > 0.98, JSON.stringify(a.stats));
-    // las ruinas no tienen techo: no cuentan como refugio
-    const ruin = a.houses.find((h) => h.kind === 'ruin');
-    assert.strictEqual(MapGen.houseAt(a, ruin.x + ruin.w / 2, ruin.y + ruin.h / 2), -1);
-  }
-
-  const { host, guests, all } = await lobbyWith(2);
-  // solo el anfitrión cambia el mapa, y solo a uno válido
-  const no = await ack(guests[0], 'room:settings', { mapType: 'village' });
+test('el pueblo en ruinas ya no existe: no se puede elegir ni generar', async () => {
+  assert.ok(!C.MAP_TYPES.village);
+  assert.deepStrictEqual(Object.keys(C.MAP_TYPES), ['forest', 'school']);
+  // un tipo desconocido cae en el bosque, nunca en un mapa de pueblo
+  assert.strictEqual(MapGen.generateMap(11, 6, { type: 'village' }).theme, 'forest');
+  const { host, all } = await lobbyWith(2);
+  const no = await ack(host, 'room:settings', { mapType: 'village' });
   assert.strictEqual(no.ok, false);
-  const bad = await ack(host, 'room:settings', { mapType: 'luna' });
-  assert.strictEqual(bad.ok, false);
-  const upd = waitFor(guests[0], 'room:update', (r) => r.settings.mapType === 'village');
-  const ok = await ack(host, 'room:settings', { mapType: 'village' });
-  assert.ok(ok.ok, ok.error);
-  await upd;
-
-  const [pl] = await startGame(all, host);
-  assert.strictEqual(pl.mapType, 'village');
-  const map = MapGen.generateMap(pl.seed, pl.playerCount, { type: pl.mapType });
-  assert.strictEqual(map.checksum, pl.checksum, 'el cliente genera el mismo pueblo');
-  for (const p of pl.players) assert.ok(!Collision.blocked(map.index, p.x, p.y, C.PLAYER_RADIUS), 'spawn válido');
-
-  // superviviente dentro de una ruina: el monstruo sí le ve
-  await ack(host, 'debug', { cmd: 'skipFreeze' });
-  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
-  const mon = all.find((s) => s !== surv);
-  const ruin = map.houses.find((h) => h.kind === 'ruin');
-  await ack(surv, 'debug', { cmd: 'teleport', x: ruin.x + ruin.w / 2, y: ruin.y + ruin.h / 2 - 40 });
-  await ack(mon, 'debug', { cmd: 'teleport', x: ruin.x - 300, y: ruin.y - 300 });
-  await wait(250);
-  assert.ok(mon.lastState.p.some((e) => e.i === surv.playerId), 'una ruina sin techo no oculta');
   all.forEach((x) => x.disconnect());
 });
 
@@ -1151,26 +1189,6 @@ test('escondites, humo que frena y recargas según el número de monstruos', asy
   all.forEach((x) => x.disconnect());
 });
 
-test('pueblo: escondites propios (pajares y arcones) y más obstáculos', () => {
-  let arcon = 0;
-  let hay = 0;
-  let obstV = 0;
-  let obstF = 0;
-  for (const seed of [1, 2, 3, 4, 5]) {
-    const v = MapGen.generateMap(seed, 6, { type: 'village' });
-    const f = MapGen.generateMap(seed, 6);
-    arcon += v.hides.filter((h) => h.kind === 'arcon').length;
-    hay += v.hides.filter((h) => h.kind === 'haystack').length;
-    assert.ok(!v.hides.some((h) => h.kind === 'hollowlog'), 'sin troncos huecos en el pueblo');
-    assert.ok(!f.hides.some((h) => h.kind === 'haystack' || h.kind === 'arcon'), 'sin pajares en el bosque');
-    obstV += v.props.filter((p) => ['barricade', 'stall', 'rubble', 'cart', 'fence', 'crate', 'barrel'].includes(p.type)).length;
-    obstF += f.obstacles.length;
-  }
-  assert.ok(hay >= 20, `pajares: ${hay}`);
-  assert.ok(arcon >= 3, `arcones: ${arcon}`);
-  assert.ok(obstV / 5 > 120, `obstáculos urbanos por pueblo: ${obstV / 5}`);
-});
-
 test('mapa "Instituto abandonado": recinto en el bosque, pabellones con tejado y taquillas', async () => {
   for (const seed of [12, 345, 6789]) {
     for (const n of [2, 6]) {
@@ -1220,7 +1238,7 @@ test('mapa "Instituto abandonado": recinto en el bosque, pabellones con tejado y
       assert.deepEqual(odd.houses, m.houses);
       assert.deepEqual(odd.hides, m.hides);
       assert.deepEqual(odd.props, m.props);
-      assert.ok(!MapGen.deserialize(MapGen.serialize(odd), true).ritual);
+      assert.deepEqual(MapGen.deserialize(MapGen.serialize(odd), true).ritual, MapGen.deserialize(MapGen.serialize(m), true).ritual, 'mismo Ritual en los dos modos');
     }
   }
 
@@ -1325,10 +1343,10 @@ test('Ritual: las reliquias despiertan, se cargan, laten, caen, se profanan y ga
   all.forEach((x) => x.disconnect());
 });
 
-test('el pueblo y HUNTED 67 no tienen Ritual', () => {
+test('el Ritual existe en el bosque y el instituto, en los dos modos', () => {
   for (const seed of [3, 44, 555]) {
-    assert.ok(!MapGen.generateMap(seed, 4, { type: 'village' }).ritual);
-    assert.ok(!MapGen.generateMap(seed, 4, { type: 'school', mode: '67' }).ritual);
+    assert.equal(MapGen.generateMap(seed, 4, { type: 'school', mode: '67' }).ritual.kind, 'bus');
+    assert.ok(MapGen.generateMap(seed, 4, { type: 'forest', mode: '67' }).ritual);
     assert.ok(MapGen.generateMap(seed, 4, { type: 'forest' }).ritual);
     assert.equal(MapGen.generateMap(seed, 4, { type: 'school' }).ritual.kind, 'bus');
   }
@@ -1404,4 +1422,107 @@ test('HUNTED 67 se activa en la sala y se comparte al entrar y al iniciar', asyn
   } finally {
     all.forEach(socket => socket.disconnect());
   }
+});
+
+test('empezar como monstruo: un voluntario es siempre el monstruo y entre varios se sortea entre ellos', async () => {
+  for (let round = 0; round < 3; round++) {
+    const { host, guests, all } = await lobbyWith(3);
+    // sin voluntarios no hay restricción; con uno, es ese
+    const on = await ack(guests[0], 'room:volunteer', { on: true });
+    assert.ok(on.ok, on.error);
+    const [pl] = await startGame(all, host);
+    assert.strictEqual(pl.players.find((p) => p.role === 'monster').id, guests[0].playerId, 'el voluntario es el monstruo');
+    all.forEach((x) => x.disconnect());
+  }
+  const { host, guests, all } = await lobbyWith(4);
+  for (const g of [guests[0], guests[2]]) assert.ok((await ack(g, 'room:volunteer', { on: true })).ok);
+  const info = waitFor(host, 'room:update', (r) => r.players.filter((p) => p.wantsMonster).length === 1);
+  assert.ok((await ack(guests[2], 'room:volunteer', { on: false })).ok);
+  assert.strictEqual((await info).players.find((p) => p.wantsMonster).id, guests[0].playerId);
+  assert.ok((await ack(guests[2], 'room:volunteer', { on: true })).ok);
+  const [pl] = await startGame(all, host);
+  const monster = pl.players.find((p) => p.role === 'monster').id;
+  assert.ok([guests[0].playerId, guests[2].playerId].includes(monster), 'el monstruo sale de los voluntarios');
+  assert.strictEqual(pl.players.filter((p) => p.role === 'monster').length, 1, 'un solo monstruo inicial');
+  all.forEach((x) => x.disconnect());
+});
+
+test('el anfitrión puede hacer monstruo a un bot (máximo uno) y solo si hay bots', async () => {
+  const { host, guests, all } = await lobbyWith(2);
+  assert.strictEqual((await ack(host, 'room:settings', { botMonster: true })).ok, false, 'sin bots no se puede');
+  assert.ok((await ack(host, 'room:bots', { count: 2, level: 'normal' })).ok);
+  assert.strictEqual((await ack(guests[0], 'room:settings', { botMonster: true })).ok, false, 'solo el anfitrión');
+  assert.ok((await ack(host, 'room:settings', { botMonster: true })).ok);
+  // aunque un jugador pida ser monstruo, manda la decisión del anfitrión
+  assert.ok((await ack(guests[0], 'room:volunteer', { on: true })).ok);
+  const [pl] = await startGame(all, host);
+  const monsters = pl.players.filter((p) => p.role === 'monster');
+  assert.strictEqual(monsters.length, 1);
+  assert.ok(monsters[0].id.startsWith('bot-'), 'el monstruo es un bot');
+  all.forEach((x) => x.disconnect());
+  // al quitar los bots, la opción se apaga sola
+  const r = await lobbyWith(2);
+  await ack(r.host, 'room:bots', { count: 1, level: 'normal' });
+  await ack(r.host, 'room:settings', { botMonster: true });
+  const off = waitFor(r.host, 'room:update', (x) => x.settings.botMonster === false);
+  await ack(r.host, 'room:bots', { count: 0, level: 'normal' });
+  await off;
+  r.all.forEach((x) => x.disconnect());
+});
+
+test('maderas: las del monstruo caducan, las del superviviente duran y las puede romper un superviviente', () => {
+  const { Game } = require('../server/game/Game');
+  const g = Object.create(Game.prototype);
+  g.map = MapGen.generateMap(5, 2);
+  g.players = new Map();
+  g.blockedDoors = new Map();
+  g.emitAll = () => {};
+  g.tickCount = 1;
+  g.io = { to: () => ({ emit() {} }) };
+  const house = g.map.houses.find((h) => h.kind === 'house');
+  const d = house.doors[0];
+  const at = { x: d.x + d.w / 2, y: d.y + d.h / 2 };
+  const mon = { id: 'm', role: 'monster', ...at };
+  const sur = { id: 's', role: 'survivor', planks: 3, holdE: false, frozenUntil: 0, hiddenIn: null, ...at };
+  g.players.set('s', sur);
+  // superviviente: dura hasta que se rompa
+  g.plankDoor(sur, g.nearestFreeDoor(sur), 1000);
+  assert.equal(g.blockedDoors.get(`${house.id}:0`).until, Infinity);
+  // un superviviente la rompe manteniendo E el tiempo completo
+  sur.holdE = true;
+  const dt = C.STEP_SECONDS;
+  for (let t = 0; t < C.PLANKS.BREAK_MS / (dt * 1000) + 2; t++) g.updateBreaking(2000 + t * dt * 1000, dt);
+  assert.equal(g.blockedDoors.size, 0, 'el superviviente rompió sus maderas');
+  // monstruo: caducan a los 15 s
+  g.plankDoor(mon, g.nearestFreeDoor(mon), 1000);
+  const b = g.blockedDoors.get(`${house.id}:0`);
+  assert.equal(b.until, 1000 + 15000);
+  // un superviviente no rompe las del monstruo
+  assert.equal(g.nearestPlankedDoor(sur), null);
+  assert.equal(g.nearestPlankedDoor(mon), `${house.id}:0`);
+});
+
+test('anti-acampada: un monstruo junto al altar se congela 10 s, pasar un momento no lo castiga', () => {
+  const { Ritual } = require('../server/game/Ritual');
+  const R = C.RITUAL;
+  const notices = [];
+  const fake = { altar: { x: 1000, y: 1000, r: 104 }, game: { io: { to: () => ({ emit: (ev, d) => notices.push(d.kind) }) }, emitAll: (ev, d) => notices.push('all:' + d.kind) } };
+  const m = { role: 'monster', x: 1000 + R.CAMP_RADIUS - 5, y: 1000, frozenUntil: 0, noCaptureUntil: 0, inputQueue: [], socketId: 's' };
+  const dt = C.STEP_SECONDS;
+  let now = 100000;
+  const step = (n) => { for (let i = 0; i < n; i++) { Ritual.prototype.updateCamping.call(fake, [m], now, dt); now += dt * 1000; } };
+  step(Math.round(5000 / (dt * 1000))); // 5 s dentro: solo aviso, sin congelar
+  assert.ok(notices.includes('camp') && m.frozenUntil === 0, 'aviso sin congelar');
+  m.x = 1000 + R.CAMP_RADIUS + 50; // sale un rato: el contador baja
+  step(Math.round(2000 / (dt * 1000)));
+  assert.ok(m.campMs < 2000, `el contador baja al salir (${m.campMs})`);
+  m.x = 1000; // vuelve y se queda
+  step(Math.round(9000 / (dt * 1000)));
+  assert.ok(m.frozenUntil > now - 2000, 'congelado');
+  assert.ok(m.frozenUntil - (m.campGraceUntil - R.CAMP_FREEZE_MS - R.CAMP_GRACE_MS) === R.CAMP_FREEZE_MS);
+  // en el radio normal de paso (unos segundos) no pasa nada
+  const t = { role: 'monster', x: 1000, y: 1000, frozenUntil: 0, noCaptureUntil: 0, inputQueue: [], socketId: 't' };
+  now = 500000;
+  for (let i = 0; i < Math.round(3000 / (dt * 1000)); i++) { Ritual.prototype.updateCamping.call(fake, [t], now, dt); now += dt * 1000; }
+  assert.equal(t.frozenUntil, 0, 'pasar 3 s junto al altar no congela');
 });

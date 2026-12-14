@@ -9,6 +9,11 @@ function useAbility(game, p, slot, now) {
   if (p.hiddenIn !== null) return { ok: false, reason: 'Estás escondido (muévete o pulsa E para salir)' };
   const def = C.ABILITIES[p.role][slot];
   if (!def) return { ok: false, reason: 'Habilidad desconocida' };
+  // Maderas (superviviente, tecla F): sin recarga
+  if (def.id === 'planks') {
+    const res = game.placePlank(p, now);
+    return res.ok ? { ok: true, ability: 'planks', left: p.planks } : res;
+  }
   // Habilidades de un solo uso por partida (tecla R): Destello y Manada
   if (def.once) {
     if (p.used[def.id]) return { ok: false, reason: `${def.name}: ya lo has usado en esta partida` };

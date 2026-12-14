@@ -101,11 +101,9 @@ export class GameScene extends Phaser.Scene {
   lightFocus() {
     if (this.mode === 'attract' || !this.meView) {
       const v = this.cameras.main.midPoint;
-      return { x: v.x, y: v.y, r: 520, darkness: this.map && this.map.theme === 'village' ? 0.8 : 0.74, tint: this.map && this.map.theme === 'village' ? 0x02040c : null };
+      return { x: v.x, y: v.y, r: 520, darkness: 0.74, tint: null };
     }
     const mon = this.myRole === 'monster';
-    // el pueblo es una noche más cerrada, con tono azul de luna
-    if (this.map.theme === 'village') return { x: this.meView.x, y: this.meView.y, r: mon ? 330 : 350, darkness: mon ? 0.86 : 0.88, tint: 0x02040c };
     // el instituto del modo normal es exterior, como el bosque
     if (this.map.theme === 'school' && !this.map.yard) return { x: this.meView.x, y: this.meView.y, r: mon ? 300 : 320, darkness: mon ? 0.88 : 0.9, tint: 0x020306 };
     return { x: this.meView.x, y: this.meView.y, r: mon ? 330 : 360, darkness: mon ? 0.84 : 0.86 };
@@ -230,6 +228,7 @@ export class GameScene extends Phaser.Scene {
   async onAction(action, data) {
     if (this.ended) return;
     let res;
+    if (action === 'hold') { Net.send('action:hold', { on: !!data }); return; } // E mantenida: romper maderas
     if (action === 'ability') res = await Net.request('action:ability', { slot: data });
     else if (action === 'pickup') res = await Net.request('action:pickup', {});
     else if (action === 'item') res = await Net.request('action:useItem', { slot: data });
@@ -249,6 +248,7 @@ export class GameScene extends Phaser.Scene {
       else if (action === 'pickup' && res.search) {
         if (!res.found) store.screens.toast(res.reason || 'Vacío');
       } else if (action === 'pickup' && res.door) Sound.pop();
+      else if (action === 'pickup' && res.type === 'wood') { Sound.pickup(); store.hud.feed('Has recogido maderas (F para ponerlas en una puerta)'); }
       else if (action === 'pickup') Sound.pickup();
       else if (action === 'item') Sound.useItem();
       else if (res.ability === 'sprint') Sound.sprint();
@@ -257,6 +257,7 @@ export class GameScene extends Phaser.Scene {
       else if (res.ability === 'rally') Sound.whistle();
       else if (res.ability === 'howl') Sound.howl();
       else if (res.ability === 'dash') Sound.sprint();
+      else if (res.ability === 'planks') store.hud.feed(`Has puesto maderas en la puerta (te quedan ${res.left})`);
     } else if (res.error && res.error !== 'Espera un momento') {
       store.screens.toast(res.error, 'err');
     }
@@ -298,6 +299,11 @@ export class GameScene extends Phaser.Scene {
       store.hud.feed(`${d.name} ha abandonado la partida`);
     });
     on('game:ended', (summary) => this.onEnded(summary));
+    // Romper maderas (E mantenida): progreso en el HUD
+    on('game:breaking', (d) => {
+      store.hud.setBreaking(d.pct);
+      if (d.done) { Sound.pop(); store.hud.feed('Has roto las maderas'); }
+    });
     // Puerta atrancada por un monstruo: también colisiona en la predicción local
     on('game:door', (d) => {
       const house = this.map.houses[d.house];
@@ -323,9 +329,9 @@ export class GameScene extends Phaser.Scene {
       this.doorBlocks.set(key, { rect, img });
       this.ringPulse(rect.x + rect.w / 2, rect.y + rect.h / 2, 0xff5a72);
       if (this.meView) Sound.pop(Phaser.Math.Distance.Between(this.meView.x, this.meView.y, rect.x, rect.y), (rect.x - this.meView.x) / 500);
-      if (d.by === this.meId) store.hud.feed('Has atrancado la puerta durante 5 s');
-      else if (this.myRole === 'survivor' && MapGen.houseAt(this.map, this.meView.x, this.meView.y) === d.house) {
-        store.hud.showBanner('¡HAN ATRANCADO UNA PUERTA!<small>Sal por la otra</small>', 'mon', 2200);
+      if (d.by === this.meId) store.hud.feed('Has atrancado la puerta con maderas' + (d.ms ? ` (${Math.round(d.ms / 1000)} s)` : ''));
+      else if (this.myRole === 'survivor' && this.meView && MapGen.houseAt(this.map, this.meView.x, this.meView.y) === d.house && this.views.get(d.by)?.role === 'monster') {
+        store.hud.showBanner('¡HAN ATRANCADO UNA PUERTA!<small>Sal por otra o espera a que la rompan</small>', 'mon', 2200);
       }
     });
     // --- Botiquín, Silbato, Aullido y Campanario
@@ -758,10 +764,31 @@ export class GameScene extends Phaser.Scene {
       const room = map.houses.find(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h);
       const cell = Math.floor(y / map.tile) * map.cols + Math.floor(x / map.tile);
       if (room) surface = room.kind === 'ruin' ? 'rubble' : 'wood';
-      else if (map.theme === 'village') surface = this.pathTiles.has(cell) ? 'stone' : 'dirt';
       else surface = this.pathTiles.has(cell) ? 'dirt' : 'grass';
     }
     Sound.footstep(surface, view.role === 'monster', dist, dx / 280);
+  }
+
+  /** Flecha en el borde de la pantalla que señala dónde entregar la reliquia que llevas. */
+  updateAltarArrow() {
+    const el = document.getElementById('altar-arrow');
+    if (!el) return;
+    const carrying = this.ritual && this.lastState && this.lastState.me.f & C.F.CARRY && this.meView;
+    if (!carrying) { el.hidden = true; return; }
+    const a = this.ritual.altar;
+    const wv = this.cameras.main.worldView;
+    const nx = (a.x - wv.x) / wv.width;
+    const ny = (a.y - wv.y) / wv.height;
+    const dist = Math.round(Math.hypot(a.x - this.meView.x, a.y - this.meView.y) / 10);
+    if (nx > .06 && nx < .94 && ny > .08 && ny < .86) { el.hidden = true; return; } // el altar ya se ve
+    // punto del borde en la dirección del altar (desde el centro de la pantalla)
+    const dx = nx - .5, dy = ny - .5;
+    const k = Math.min(.42 / Math.max(Math.abs(dx), 1e-6), .32 / Math.max(Math.abs(dy), 1e-6));
+    el.hidden = false;
+    el.style.left = (50 + dx * k * 100) + '%';
+    el.style.top = (50 + dy * k * 100) + '%';
+    el.firstElementChild.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    el.lastElementChild.textContent = `${this.ritual.text.altar} · ${dist} m`;
   }
 
   update(time, delta) {
@@ -869,22 +896,28 @@ export class GameScene extends Phaser.Scene {
         const hs = MapGen.hideAt(this.map, rp.x, rp.y, C.HIDE.RANGE);
         if (hs) near = { hideAction: this.myRole === 'monster' ? 'search' : 'hide', kind: hs.kind };
       }
-      // Monstruo junto a una puerta y sin objeto cerca: E sirve para atrancarla
+      // Monstruo junto a una puerta y sin objeto cerca: E la atranca con maderas, o (mantenida) las rompe
       if (!near && this.myRole === 'monster') {
         const R = C.MONSTER.DOOR_RANGE;
+        let planked = false;
         for (const h of this.map.houses) {
           for (let i = 0; i < h.doors.length; i++) {
             const d = h.doors[i];
-            if (this.doorBlocks.has(h.id + ':' + i)) continue;
-            if ((d.x + d.w / 2 - rp.x) ** 2 + (d.y + d.h / 2 - rp.y) ** 2 < R * R) near = { door: true };
+            const close = (d.x + d.w / 2 - rp.x) ** 2 + (d.y + d.h / 2 - rp.y) ** 2 < R * R;
+            if (!close) continue;
+            if (this.doorBlocks.has(h.id + ':' + i)) planked = true;
+            else near = { door: true };
           }
         }
+        if (!near && planked) near = { breakDoor: true };
       }
       store.hud.setPickupHint(this.ended ? null : near);
       if (this.lastState) store.hud.update(this.lastState);
       if (this.ritual) store.hud.updateRitual(this.ritual.summary(), !!meCarry, this.myRole);
       this.lastHud = time;
     }
+    // flecha hacia el altar mientras cargas una reliquia (y no lo tienes a la vista)
+    this.updateAltarArrow();
     if (time - this.lastMini > 200) {
       const allies = [];
       if (this.myRole === 'monster') for (const [id, v] of this.views) {
@@ -892,7 +925,9 @@ export class GameScene extends Phaser.Scene {
       }
       this.trapMarks = this.trapMarks.filter(mark => mark.until > time);
       const marks = this.ritual ? this.ritual.summary().relics.filter((r) => r.state === 'rest' || r.state === 'dormant').map((r) => ({ ...this.toForest(r.x, r.y), state: r.state })) : null;
-      store.hud.drawMinimap(this.toForest(rp.x, rp.y), allies, this.trapMarks, marks && { altar: this.ritual.altar, relics: marks });
+      const carrying = !!(this.ritual && this.lastState && this.lastState.me.f & C.F.CARRY);
+      store.hud.drawMinimap(this.toForest(rp.x, rp.y), allies, this.trapMarks, marks && { altar: this.ritual.altar, relics: marks, carrying },
+        this.myRole === 'survivor' ? [...this.items.values()].filter((e) => e.data.type === 'wood').map((e) => this.toForest(e.data.x, e.data.y)) : []);
       this.lastMini = time;
     }
 

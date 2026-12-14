@@ -155,74 +155,12 @@
     const ground = new Uint8Array(cols * rows);
     for (let i = 0; i < ground.length; i++) ground[i] = rng.int(0, 3);
 
-    const village = opts.type === 'village';
     const yard = school ? planYard(rng, cols, rows, big) : null;
     const pois = [];
     const pathCells = [];
 
     if (yard) {
       // el recinto, sus caminos y sus pabellones se construyen más abajo
-    } else if (village) {
-      // ---------- Pueblo: calles en cuadrícula y manzanas ----------
-      function markCell(cx, cy) {
-        if (cx < 1 || cy < 1 || cx >= cols - 1 || cy >= rows - 1) return;
-        const i = cy * cols + cx;
-        if (reserved[i] !== 1) {
-          reserved[i] = 1;
-          pathCells.push(i);
-        }
-      }
-      // líneas de calle repartidas de forma regular (con un pequeño desplazamiento)
-      function lines(total, step) {
-        const n = Math.max(2, Math.floor((total - 10) / step));
-        const spacing = (total - 10) / n;
-        const out = [];
-        for (let k = 0; k <= n; k++) {
-          const jitter = k === 0 || k === n ? 0 : rng.int(-1, 1);
-          out.push(Math.round(5 + k * spacing) + jitter);
-        }
-        return out;
-      }
-      const xs = lines(cols, 17);
-      const ys = lines(rows, 14);
-      xs.forEach((x) => {
-        for (let cy = ys[0] - 1; cy <= ys[ys.length - 1] + 1; cy++) for (let o = -1; o <= 1; o++) markCell(x + o, cy);
-      });
-      ys.forEach((y) => {
-        for (let cx = xs[0] - 1; cx <= xs[xs.length - 1] + 1; cx++) for (let o = -1; o <= 1; o++) markCell(cx, y + o);
-      });
-      // manzanas entre calles
-      const blocks = [];
-      for (let i = 0; i < xs.length - 1; i++) {
-        for (let j = 0; j < ys.length - 1; j++) {
-          const bx = (xs[i] + 2) * T;
-          const by = (ys[j] + 2) * T;
-          const bw = (xs[i + 1] - xs[i] - 3) * T;
-          const bh = (ys[j + 1] - ys[j] - 3) * T;
-          blocks.push({ x: bx, y: by, w: bw, h: bh, cx: Math.round(bx + bw / 2), cy: Math.round(by + bh / 2) });
-        }
-      }
-      const d2 = (a, b) => (a.cx - b.cx) * (a.cx - b.cx) + (a.cy - b.cy) * (a.cy - b.cy);
-      const center = { cx: W / 2, cy: H / 2 };
-      const sorted = blocks.slice().sort((a, b) => d2(a, center) - d2(b, center));
-      const plaza = sorted[0];
-      const rest = sorted.slice(1);
-      const hall = rest.shift(); // Ayuntamiento (la "mansión" del pueblo), junto a la plaza
-      rest.sort((a, b) => d2(b, plaza) - d2(a, plaza));
-      const crater = rest.shift(); // el más lejano: cráter con el Tótem
-      rng.shuffle(rest);
-      const camps = rest.splice(0, 2);
-      pois.push({ x: hall.cx, y: hall.cy, kind: 'mansion', block: hall });
-      pois.push({ x: plaza.cx, y: plaza.cy, kind: 'plaza', block: plaza });
-      pois.push({ x: crater.cx, y: crater.cy, kind: 'stones', block: crater });
-      camps.forEach((b) => pois.push({ x: b.cx, y: b.cy, kind: 'camp', block: b }));
-      rest.forEach((b) => pois.push({ x: b.cx, y: b.cy, kind: 'ruinblock', block: b }));
-      // la plaza y el ayuntamiento quedan despejados
-      [plaza, hall].forEach((b) => {
-        for (let cy = Math.floor(b.y / T); cy < Math.floor((b.y + b.h) / T); cy++) {
-          for (let cx = Math.floor(b.x / T); cx < Math.floor((b.x + b.w) / T); cx++) if (reserved[cy * cols + cx] === 0) reserved[cy * cols + cx] = 2;
-        }
-      });
     } else {
     // ---------- 2. Puntos de interés ----------
     const poiWanted = big ? 10 : 7;
@@ -322,7 +260,6 @@
 
     // ---------- 4. Claros ----------
     pois.forEach((p) => {
-      if (p.kind === 'ruinblock' || p.kind === 'plaza') return; // el pueblo gestiona sus manzanas
       const rr = p.kind === 'mansion' ? 10 : p.kind === 'house' ? 8 : p.kind === 'cabin' ? 6 : p.kind === 'camp' ? 5 : 4;
       const pcx = Math.floor(p.x / T);
       const pcy = Math.floor(p.y / T);
@@ -877,89 +814,6 @@
         // Escaleras: subir (planta baja) y bajar (piso superior)
         stairs.push(Object.assign({ dir: 'up', house: groundId, to: u.pos(landRel.x, landRel.y) }, g.rect(stairRel.x, stairRel.y, stairRel.w, stairRel.h)));
         stairs.push(Object.assign({ dir: 'down', house: upId, to: g.pos(landRel.x, landRel.y) }, u.rect(stairRel.x, stairRel.y, stairRel.w, stairRel.h)));
-      } else if (p.kind === 'plaza') {
-        // Plaza del pueblo: fuente en ruinas y braseros encendidos
-        tryPlace({ t: 'c', x: p.x, y: p.y, r: 34 }, { type: 'fountain', x: p.x, y: p.y, r: 34 }, 0);
-        [[-150, -110], [150, -110], [-150, 110], [150, 110]].forEach(([ox, oy]) => {
-          const bx = p.x + ox;
-          const by = p.y + oy;
-          if (tryPlace({ t: 'c', x: bx, y: by, r: 12 }, { type: 'brazier', x: bx, y: by, r: 12 }, 20) >= 0) lights.push({ x: bx, y: by, r: 170, kind: 'fire' });
-        });
-        [[-230, -60], [230, -60], [-230, 70], [230, 70]].forEach(([ox, oy], k) => {
-          const sx = Math.round(p.x + ox - 35);
-          const sy = Math.round(p.y + oy - 20);
-          tryPlace({ t: 'r', x: sx, y: sy, w: 70, h: 40 }, { type: 'stall', x: sx, y: sy, w: 70, h: 40, v: k % 2 });
-        });
-        for (let k = 0; k < 5; k++) indoor.push({ type: 'scorch', x: Math.round(p.x + rng.range(-180, 180)), y: Math.round(p.y + rng.range(-130, 130)), rot: rng.range(0, 3) });
-      } else if (p.kind === 'ruinblock') {
-        // Manzana con una casa destruida: muros con brechas, sin techo, escombros
-        const b = p.block;
-        const rw = rng.int(6, 9) * T;
-        const rh = rng.int(5, 7) * T;
-        const rx = Math.round(b.x + T + rng.range(0, Math.max(0, b.w - rw - 2 * T)));
-        const ry = Math.round(b.y + T + rng.range(0, Math.max(0, b.h - rh - 2 * T)));
-        const sides = rng.shuffle(['top', 'bottom', 'left', 'right']).slice(0, rng.int(2, 3));
-        const gaps = sides.map((side) => {
-          const len = side === 'top' || side === 'bottom' ? rw : rh - 2 * WT;
-          const g = rng.int(72, 104);
-          return { side, at: rng.int(20, Math.max(20, len - g - 20)), len: g };
-        });
-        const doors = buildWalls(rx, ry, rw, rh, gaps, 'ruin');
-        reserveRect(rx, ry, rw, rh, 3);
-        // algunas ruinas guardan objetos (uno de cada equipo, como las casas)
-        const hasChest = rng.chance(0.4);
-        const c = { x: Math.round(rx + rw / 2), y: Math.round(ry + rh / 2) };
-        const d0 = doors[0];
-        const inward = d0.w > d0.h ? { x: d0.x + d0.w / 2, y: d0.y === ry ? d0.y + 46 : d0.y - 30 } : { x: d0.x === rx ? d0.x + 46 : d0.x - 30, y: d0.y + d0.h / 2 };
-        const mc = { x: Math.round(inward.x), y: Math.round(inward.y) };
-        houses.push({ id: houses.length, kind: 'ruin', x: rx, y: ry, w: rw, h: rh, wt: WT, doors, chest: hasChest ? c : null, mchest: hasChest ? mc : null, v: 0 });
-        // escombros dentro, lejos de los puntos de objeto
-        for (let k = 0; k < 4; k++) {
-          const ex = Math.round(rx + WT + 20 + rng.next() * (rw - 2 * WT - 40));
-          const ey = Math.round(ry + WT + 20 + rng.next() * (rh - 2 * WT - 40));
-          const er = rng.int(10, 16);
-          const v = rng.int(0, 2);
-          if (hasChest && ((ex - c.x) ** 2 + (ey - c.y) ** 2 < 70 * 70 || (ex - mc.x) ** 2 + (ey - mc.y) ** 2 < 70 * 70)) continue;
-          // nunca delante de una brecha (por dentro)
-          if (doors.some((d) => (ex - (d.x + d.w / 2)) ** 2 + (ey - (d.y + d.h / 2)) ** 2 < 85 * 85)) continue;
-          tryPlace({ t: 'c', x: ex, y: ey, r: er }, { type: 'rubble', x: ex, y: ey, r: er, v });
-        }
-        for (let k = 0; k < 6; k++) indoor.push({ type: rng.pick(['debris', 'debris', 'scorch', 'bricks']), x: Math.round(rx + 24 + rng.next() * (rw - 48)), y: Math.round(ry + 24 + rng.next() * (rh - 48)), rot: rng.range(0, 6) });
-        // a veces sigue ardiendo
-        if (rng.chance(0.35)) {
-          const fx = Math.round(rx + rw * 0.3);
-          const fy = Math.round(ry + rh * 0.35);
-          props.push({ type: 'burning', x: fx, y: fy });
-          lights.push({ x: fx, y: fy, r: 200, kind: 'fire' });
-        }
-        // arcón quemado dentro de la ruina (escondite), lejos de los objetos
-        if (rng.chance(0.55)) {
-          for (let k = 0; k < 12; k++) {
-            const axp = Math.round(rx + WT + 12 + rng.next() * (rw - 2 * WT - 68));
-            const ayp = Math.round(ry + WT + 12 + rng.next() * (rh - 2 * WT - 50));
-            if (hasChest && ((axp + 22 - c.x) ** 2 + (ayp + 13 - c.y) ** 2 < 80 * 80 || (axp + 22 - mc.x) ** 2 + (ayp + 13 - mc.y) ** 2 < 80 * 80)) continue;
-            if (doors.some((d) => (axp + 22 - (d.x + d.w / 2)) ** 2 + (ayp + 13 - (d.y + d.h / 2)) ** 2 < 85 * 85)) continue;
-            const shape = { t: 'r', x: axp, y: ayp, w: 44, h: 26 };
-            if (tryPlace(shape, { type: 'arcon', x: axp, y: ayp, w: 44, h: 26 }, 30) >= 0) {
-              addHide('arcon', shape);
-              break;
-            }
-          }
-        }
-        // patio: carro volcado, valla rota, barriles, cajas (más lleno que antes)
-        for (let k = 0; k < 6; k++) {
-          const roll = rng.next();
-          const ox = Math.round(b.x + 20 + rng.next() * (b.w - 120));
-          const oy = Math.round(b.y + 20 + rng.next() * (b.h - 60));
-          // fuera de la casa (con margen): el patio no debe tapar el interior
-          if (ox + 110 > rx - 20 && ox < rx + rw + 20 && oy + 50 > ry - 20 && oy < ry + rh + 20) continue;
-          const oc = Math.floor((oy + 10) / T) * cols + Math.floor((ox + 30) / T);
-          if (reserved[oc] === 3) continue; // delante de una brecha
-          if (roll < 0.35) tryPlace({ t: 'r', x: ox, y: oy, w: 64, h: 34 }, { type: 'cart', x: ox, y: oy, w: 64, h: 34, v: rng.int(0, 1) });
-          else if (roll < 0.7) tryPlace({ t: 'r', x: ox, y: oy, w: 96, h: 10 }, { type: 'fence', x: ox, y: oy, w: 96, h: 10 });
-          else if (roll < 0.85) tryPlace({ t: 'c', x: ox + 14, y: oy + 14, r: 13 }, { type: 'barrel', x: ox + 14, y: oy + 14, r: 13 });
-          else tryPlace({ t: 'r', x: ox, y: oy, w: 28, h: 28 }, { type: 'crate', x: ox, y: oy, w: 28, h: 28 });
-        }
       } else if (p.kind === 'cabin') {
         const w = rng.int(4, 5) * T;
         const h = rng.int(3, 4) * T;
@@ -1021,7 +875,7 @@
       return best;
     }
     // En el pueblo hay pocos árboles y están quemados
-    const treeAttempts = Math.floor(cols * rows * (village ? 0.4 : 0.9));
+    const treeAttempts = Math.floor(cols * rows * 0.9);
     for (let a = 0; a < treeAttempts; a++) {
       const x = Math.round(rng.range(30, W - 30));
       const y = Math.round(rng.range(30, H - 30));
@@ -1032,9 +886,9 @@
       const extra = rng.int(0, 16);
       if (reserved[tile] !== 0) continue;
       if (roll > 0.3 + groveDensity(x, y) * 0.7) continue;
-      tryPlace({ t: 'c', x, y, r }, { type: 'tree', x, y, r, canopy: Math.round(r * 2.5 + extra), v, dead: village });
+      tryPlace({ t: 'c', x, y, r }, { type: 'tree', x, y, r, canopy: Math.round(r * 2.5 + extra), v, dead: false });
     }
-    const rockAttempts = yard ? (big ? 140 : 100) : (big ? 260 : 180) * (village ? 3.5 : 1);
+    const rockAttempts = yard ? (big ? 140 : 100) : (big ? 260 : 180);
     for (let a = 0; a < rockAttempts; a++) {
       const x = Math.round(rng.range(30, W - 30));
       const y = Math.round(rng.range(30, H - 30));
@@ -1043,28 +897,11 @@
       const tile = Math.floor(y / T) * cols + Math.floor(x / T);
       const onStreet = reserved[tile] === 1;
       if (reserved[tile] === 3 || (yard && reserved[tile] !== 0)) continue;
-      // en el pueblo también hay escombros en la calzada (pero no tantos)
-      if (onStreet && (!village || rng.next() > 0.45)) continue;
-      // en el pueblo, en vez de rocas hay montones de escombros
-      tryPlace({ t: 'c', x, y, r }, { type: village ? 'rubble' : 'rock', x, y, r, v });
+      if (onStreet) continue;
+      tryPlace({ t: 'c', x, y, r }, { type: 'rock', x, y, r, v });
     }
 
-    if (village) {
-      // Barricadas en las calles: cortan el paso en línea recta y obligan a rodear
-      const wanted = big ? 22 : 14;
-      let placed = 0;
-      for (let a = 0; a < 600 && placed < wanted; a++) {
-        const cell = pathCells[rng.int(0, pathCells.length - 1)];
-        const cx = cell % cols;
-        const cy = (cell - cx) / cols;
-        const vertical = rng.chance(0.5);
-        const bx = cx * T + 8;
-        const by = cy * T + 8;
-        const shape = vertical ? { t: 'r', x: bx, y: by, w: 16, h: 72 } : { t: 'r', x: bx, y: by, w: 72, h: 16 };
-        if (tryPlace(shape, { type: 'barricade', x: shape.x, y: shape.y, w: shape.w, h: shape.h }) >= 0) placed++;
-      }
-    }
-    // Escondites exteriores: troncos huecos (bosque) o pajares (pueblo)
+    // Escondites exteriores: troncos huecos
     {
       const wanted = school ? 0 : big ? 7 : 5;
       let placed = 0;
@@ -1076,18 +913,10 @@
         let near = false;
         for (const h of hides) if ((h.x - x) ** 2 + (h.y - y) ** 2 < 500 * 500) near = true;
         if (near) continue;
-        if (village) {
-          const shape = { t: 'c', x, y, r: 26 };
-          if (tryPlace(shape, { type: 'haystack', x, y, r: 26 }) >= 0) {
-            addHide('haystack', shape);
-            placed++;
-          }
-        } else {
-          const shape = { t: 'r', x: x - 38, y: y - 14, w: 76, h: 28 };
-          if (tryPlace(shape, { type: 'hollowlog', x: shape.x, y: shape.y, w: 76, h: 28 }) >= 0) {
-            addHide('hollowlog', shape);
-            placed++;
-          }
+        const shape = { t: 'r', x: x - 38, y: y - 14, w: 76, h: 28 };
+        if (tryPlace(shape, { type: 'hollowlog', x: shape.x, y: shape.y, w: 76, h: 28 }) >= 0) {
+          addHide('hollowlog', shape);
+          placed++;
         }
       }
     }
@@ -1101,7 +930,7 @@
 
     // ---------- Arbustos (sin colisión, sirven para esconderse) ----------
     const bushes = schoolBushes;
-    const bushCount = yard ? (big ? 80 : 60) : Math.round((big ? 170 : 115) * (village ? 0.35 : 1));
+    const bushCount = yard ? (big ? 80 : 60) : Math.round(big ? 170 : 115);
     for (let a = 0; a < bushCount * 4 && bushes.length < bushCount; a++) {
       const x = Math.round(rng.range(40, W - 40));
       const y = Math.round(rng.range(40, H - 40));
@@ -1165,7 +994,7 @@
     const bells = [];
     const camps = pois.filter((p) => p.kind === 'camp');
     // bosque: junto a la última hoguera; pueblo: en la plaza
-    const bellPoi = school ? pois.find((p) => p.kind === 'hall') : village ? pois.find((p) => p.kind === 'plaza') : camps[camps.length - 1];
+    const bellPoi = school ? pois.find((p) => p.kind === 'hall') : camps[camps.length - 1];
     if (bellPoi) {
       const OFFS = [[1, 0], [0, 1], [-1, 0], [0, -1], [0.7, 0.7], [-0.7, 0.7], [-0.7, -0.7], [0.7, -0.7]];
       search: for (let rad = 100; rad <= 220; rad += 30) {
@@ -1184,12 +1013,12 @@
 
     // Checksum de la parte que afecta a la jugabilidad (obstáculos)
     const checksum = RNG.hashString(
-      obstacles.map((o) => (o.t === 'c' ? `c${o.x},${o.y},${o.r}` : `r${o.x},${o.y},${o.w},${o.h}`)).join('|') + `#${W}x${H}#${school ? 'school' : village ? 'village' : 'forest'}`
+      obstacles.map((o) => (o.t === 'c' ? `c${o.x},${o.y},${o.r}` : `r${o.x},${o.y},${o.w},${o.h}`)).join('|') + `#${W}x${H}#${school ? 'school' : 'forest'}`
     );
 
     const map = {
       seed,
-      theme: school ? 'school' : village ? 'village' : 'forest',
+      theme: school ? 'school' : 'forest',
       ...(yard ? { yard } : {}),
       playerCount,
       cols,
@@ -1219,12 +1048,10 @@
       checksum,
     };
 
-    // Objetivo «Ritual» (bosque e instituto del modo normal). Usa su propia semilla:
+    // Objetivo «Ritual» (bosque e instituto, en los dos modos). Usa su propia semilla:
     // no cambia nada de lo anterior ni el checksum.
-    if (!village && !(school && opts.mode === '67')) {
-      const ritual = generateRitual(seed, map);
-      if (ritual) map.ritual = ritual;
-    }
+    const ritual = generateRitual(seed, map);
+    if (ritual) map.ritual = ritual;
     if (opts.decor) map.decor = generateDecor(seed, map);
     return map;
   }
@@ -1359,18 +1186,6 @@
       const onPath = map.reserved[tile] === 1;
       if (Collision.blocked(map.index, x, y, 6)) continue;
       let type;
-      if (map.theme === 'village') {
-        // pueblo: ceniza, ladrillos sueltos, tablones quemados y hierba seca
-        if (onPath) type = roll < 0.5 ? 'pebble' : 'brick';
-        else if (roll < 0.32) type = 'ash';
-        else if (roll < 0.52) type = 'brick';
-        else if (roll < 0.68) type = 'plank';
-        else if (roll < 0.85) type = 'grass';
-        else if (roll < 0.95) type = 'pebble';
-        else type = 'stump';
-        decor.push({ type, x, y, v, s: Math.round(rng.range(70, 120)) / 100, rot: Math.round(rng.range(0, 628)) / 100 });
-        continue;
-      }
       if (onPath && map.yard) type = roll < 0.3 ? 'paper' : roll < 0.45 ? 'glass' : roll < 0.75 ? 'leaf' : 'pebble';
       else if (onPath) type = roll < 0.6 ? 'pebble' : 'leaf';
       else if (roll < 0.42) type = 'grass';

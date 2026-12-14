@@ -124,6 +124,17 @@ export class Screens {
     $('lobby-bots').addEventListener('change', sendBots);
     lvl.addEventListener('change', sendBots);
 
+    // empezar como monstruo (cualquiera) y bot monstruo (solo anfitrión)
+    $('btn-volunteer').addEventListener('click', async () => {
+      const mine = store.room?.players.find((p) => p.id === Net.playerId);
+      const r = await Net.request('room:volunteer', { on: !mine?.wantsMonster });
+      if (!r.ok) this.toast(r.error, 'err');
+    });
+    $('btn-bot-monster').addEventListener('click', async () => {
+      const r = await Net.request('room:settings', { botMonster: !store.room?.settings.botMonster });
+      if (!r.ok) this.toast(r.error, 'err');
+    });
+
     // mapa (solo anfitrión)
     const mapSel = $('lobby-map');
     mapSel.innerHTML = Object.entries(C.MAP_TYPES).map(([k, name]) => '<option value="' + k + '">' + name + '</option>').join('');
@@ -423,6 +434,17 @@ export class Screens {
     const lvlSel = $('lobby-bot-level');
     lvlSel.value = room.settings.botLevel || 'normal';
     lvlSel.disabled = !isHost;
+    const mine = room.players.find((p) => p.id === me);
+    const vol = $('btn-volunteer');
+    const botMon = !!room.settings.botMonster;
+    vol.setAttribute('aria-pressed', String(!!mine?.wantsMonster));
+    vol.classList.toggle('on', !!mine?.wantsMonster);
+    vol.disabled = room.state !== 'lobby';
+    vol.title = botMon ? 'El anfitrión ha decidido que un bot sea el monstruo.' : 'Si varias personas lo piden, se sortea entre ellas.';
+    const botBtn = $('btn-bot-monster');
+    botBtn.hidden = !isHost || !(room.settings.bots > 0);
+    botBtn.setAttribute('aria-pressed', String(botMon));
+    botBtn.classList.toggle('on', botMon);
     const start = $('btn-start');
     start.hidden = !isHost;
     start.disabled = missing > 0 || room.state !== 'lobby';
@@ -467,15 +489,14 @@ export class Screens {
     // Se gana según el papel inicial: un superviviente capturado pierde aunque
     // termine en el equipo de los monstruos.
     const captured = !!me && me.initialRole === 'survivor' && me.role === 'monster';
-    const win =
-      !!me &&
-      ((summary.winner === 'monsters' && me.initialRole === 'monster') || (summary.winner === 'survivors' && me.role === 'survivor'));
+    // `won` lo decide el servidor: un superviviente convertido nunca gana, gane quien gane
+    const win = !!me && (me.won ?? ((summary.winner === 'monsters' && me.initialRole === 'monster') || (summary.winner === 'survivors' && me.role === 'survivor' && me.initialRole === 'survivor')));
     const title = $('end-title');
     title.textContent = summary.winner === 'none' ? 'PARTIDA TERMINADA' : win ? 'VICTORIA' : 'DERROTA';
     title.className = `end-title ${win ? 'win' : 'lose'}`;
     const reasons = {
       all_captured: 'Todos los supervivientes han sido capturados',
-      time_up: '¡Se acabó el tiempo!',
+      time_up: summary.ritual && summary.winner === 'monsters' ? 'Se acabó el tiempo y los supervivientes no completaron el ritual' : '¡Se acabó el tiempo!',
       players_left: 'No quedan suficientes jugadores',
       server_error: 'Error en el servidor',
       ritual: summary.ritual && summary.ritual.kind === 'bus' ? 'El autobús ha arrancado: los supervivientes escapan' : 'Los muñecos de paja han ardido en la Gran Hoguera',

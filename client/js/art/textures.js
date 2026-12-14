@@ -1729,6 +1729,24 @@ export function generateTextures(scene) {
 
   // ======================================================== objetos
   const ITEM_DRAW = {
+    wood(ctx) {
+      // tres tablones cruzados con clavos
+      [[-.35, '#8a6238'], [.3, '#a47845'], [0, '#6f4c2b']].forEach(([rot, col], i) => {
+        ctx.save();
+        ctx.translate(20, 20 + (i - 1) * 6);
+        ctx.rotate(rot);
+        ctx.fillStyle = col;
+        roundRect(ctx, -14, -3.5, 28, 7, 1.5);
+        ctx.fill();
+        ctx.strokeStyle = '#2b1a0d';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#d9d2c0';
+        ctx.fillRect(-11, -1, 1.6, 1.6);
+        ctx.fillRect(9.5, -1, 1.6, 1.6);
+        ctx.restore();
+      });
+    },
     boots(ctx) {
       ctx.fillStyle = '#7a5a3a';
       roundRect(ctx, 9, 8, 10, 20, 4);

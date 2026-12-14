@@ -36,12 +36,19 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'q') emit('ability', 2);
   else if (k === 'r') emit('ability', 3);
   else if (k === 'f') emit('ability', 4);
-  else if (k === 'e') emit('pickup');
+  else if (k === 'e') { emit('pickup'); emit('hold', true); }
   else if (k === '1') emit('item', 0);
   else if (k === '2') emit('item', 1);
 });
-window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-window.addEventListener('blur', () => keys.clear());
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  keys.delete(k);
+  if (k === 'e') emit('hold', false);
+});
+window.addEventListener('blur', () => {
+  keys.clear();
+  emit('hold', false);
+});
 
 export const Input = {
   setEnabled(v) {

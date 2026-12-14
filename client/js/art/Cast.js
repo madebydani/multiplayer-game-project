@@ -5,10 +5,6 @@ export const cast = {
     ['Vega · guía', 'brim'], ['Bruno · rescate', 'helmet'], ['Yara · guarda', 'cap'],
     ['Lúa · escalada', 'bun'], ['Gael · rastreo', 'beanie'], ['Sol · refugio', 'hood']
   ],
-  village: [
-    ['Ciro · herrero', 'goggles'], ['Alda · panadera', 'scarf'], ['Olmo · pastor', 'brim'],
-    ['Rosa · boticaria', 'hood'], ['Teo · cartero', 'cap'], ['Inés · farera', 'beanie']
-  ],
   school: [
     ['Leo · equipo azul', 'cap'], ['Nora · laboratorio', 'goggles'], ['Dani · radio', 'phones'],
     ['Maia · atletismo', 'ponytail'], ['Álex · teatro', 'beret'], ['Iris · dibujo', 'pencil']
@@ -148,10 +144,6 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
   if (south >= 0) {
     const zip = forward * 13;
     line(ink,3,[zip,-3],[zip,15]);
-    if (theme === 'village' && !monster) {
-      shape('#744127',[[-10,-4],[9,-4],[15,19],[-14,19]],2);
-      line('#dda86f',3,[-7,6],[6,6]);
-    }
     if (theme === 'school' && !monster) {
       shape(cream,[[zip-9,-6],[zip+8,-6],[zip,8]]);
       line(ink,4,[zip,-3],[zip,9]);
@@ -174,11 +166,6 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
     shape('#e2e8de',[[-18,-9],[-6,0],[-3,21],[-19,24]],2);
     shape('#e2e8de',[[18,-9],[6,0],[3,21],[19,24]],2);
   }
-  if (!monster && theme === 'village' && index === 4) {
-    line('#422b24',6,[-15,-10],[15,17]);
-    shape('#ce894e',[[1,8],[24,4],[25,20],[3,24]],3);
-    line(cream,3,[5,10],[13,15],[20,9]);
-  }
   if (!monster && theme === 'forest' && index === 1) {
     line(cream,5,[-14,10],[14,10]);
     line(cream,5,[0,3],[0,17]);
@@ -191,11 +178,6 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
   if (!monster && theme === 'school' && index === 3 && south >= 0) {
     shape(cream,[[-10,1],[9,1],[9,17],[-10,17]],2);
     line(ink,3,[-5,5],[4,5],[-1,14]);
-  }
-  if (!monster && theme === 'village' && index === 5) {
-    line(ink,4,[20,10],[28,4],[33,12]);
-    shape('#ffb332',[[20,11],[34,11],[34,31],[20,31]],3);
-    oval(cream,27,22,4,6);
   }
   if (headOnly) ctx.clearRect(-96, -96, 192, 192);
   // Cuello y cabeza se desplazan con un pequeño desfase respecto al tronco.
@@ -276,10 +258,6 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
       if (hat === 'beanie') oval(accent,0,-29,7,7,2);
       line(accent,5,[-17,-12],[0,-10],[17,-12]);
       if (hat === 'helmet' && !rear) oval(cream,face,-12,6,6,3);
-      if (hat === 'brim' && theme === 'village') {
-        line('#f4ba65',4,[12,-13],[22,-33]);
-        shape('#f4ba65',[[14,-18],[15,-31],[25,-36],[23,-25]]);
-      }
       if (hat === 'scarf') {
         oval(cream,0,-23,21,11,3);
         oval(cream,-16,-20,11,9,2);

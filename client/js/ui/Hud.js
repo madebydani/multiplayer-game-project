@@ -53,6 +53,11 @@ export class Hud {
     press($('act-ab3'), () => Input.trigger('ability', 3));
     press($('act-ab4'), () => Input.trigger('ability', 4));
     press($('act-pickup'), () => Input.trigger('pickup'));
+    // E mantenida en pantalla táctil: romper maderas
+    const pk = $('act-pickup');
+    pk.addEventListener('pointerdown', () => Input.trigger('hold', true));
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => pk.addEventListener(ev, () => Input.trigger('hold', false)));
+    press($('act-planks'), () => Input.trigger('ability', 4));
     press($('act-item0'), () => Input.trigger('item', 0));
     press($('act-item1'), () => Input.trigger('item', 1));
     Input.setupJoystick($('joystick'));
@@ -102,7 +107,7 @@ export class Hud {
     const sx = w / map.width;
     const sy = h / map.height;
     const yard = !!map.yard; // instituto del modo normal: recinto dentro del bosque
-    ctx.fillStyle = yard ? '#0a1f1d' : map.theme === 'school' ? '#1e3547' : map.theme === 'village' ? '#241f30' : '#081c26';
+    ctx.fillStyle = yard ? '#0a1f1d' : map.theme === 'school' ? '#1e3547' : '#081c26';
     ctx.fillRect(0, 0, w, h);
     if (yard) {
       const c0 = map.yard.compound;
@@ -111,7 +116,7 @@ export class Hud {
       ctx.fillStyle = '#2c2630';
       map.houses.forEach((hs) => ctx.fillRect(hs.x * sx, hs.y * sy, hs.w * sx, hs.h * sy));
     }
-    ctx.fillStyle = yard ? '#5c6a64' : map.theme === 'school' ? '#396276' : map.theme === 'village' ? '#654852' : '#816346';
+    ctx.fillStyle = yard ? '#5c6a64' : map.theme === 'school' ? '#396276' : '#816346';
     map.pathCells.forEach((cell) => {
       const cx = cell % map.cols;
       const cy = (cell - cx) / map.cols;
@@ -120,7 +125,7 @@ export class Hud {
     map.obstacles.forEach((o) => {
       if (o.t === 'c') {
         if (this.role !== 'monster') return;
-        ctx.fillStyle = o.r > 20 ? '#69878b' : map.theme==='village' ? '#77544d' : '#1f5750';
+        ctx.fillStyle = o.r > 20 ? '#69878b' : '#1f5750';
         ctx.beginPath();
         ctx.arc(o.x * sx, o.y * sy, Math.max(1, o.r * sx * 2.2), 0, Math.PI * 2);
         ctx.fill();
@@ -130,6 +135,14 @@ export class Hud {
       }
     });
     this.mapLayer = layer;
+  }
+
+  /** Progreso de romper maderas (0-100); 0 lo oculta. */
+  setBreaking(pct) {
+    const box = $('hud-break');
+    if (!box) return;
+    box.hidden = !pct;
+    $('break-fill').style.width = (pct || 0) + '%';
   }
 
   /** Objetivo del mapa (Ritual): una ranura por reliquia. */
@@ -174,7 +187,7 @@ export class Hud {
   }
 
   /** Dibuja el minimapa: tu posición y la de tus compañeros visibles. */
-  drawMinimap(me, allies, trapMarks = [], ritual = null) {
+  drawMinimap(me, allies, trapMarks = [], ritual = null, woods = []) {
     if (!this.mapLayer) return;
     const ctx = this.mctx;
     const w = this.minimap.width;
@@ -192,6 +205,9 @@ export class Hud {
       ctx.arc(r.x * sx, r.y * sy, pulse, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // maderas sueltas: pequeños tablones marrones para encontrarlas (solo supervivientes)
+    ctx.fillStyle = '#c98f4f';
+    for (const wd of woods) ctx.fillRect(wd.x * sx - 2.5, wd.y * sy - 1.5, 5, 3);
     if (ritual) {
       // altar del Ritual y reliquias libres (las que alguien lleva no se marcan)
       const ax = ritual.altar.x * sx;
@@ -203,6 +219,21 @@ export class Hud {
       ctx.stroke();
       ctx.fillStyle = '#ff9a3c';
       ctx.fillRect(ax - 1.5, ay - 1.5, 3, 3);
+      if (ritual.carrying) {
+        // llevas una reliquia: el destino late en el minimapa y una línea te guía hasta él
+        const beat = (now / 90) % 12;
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ax, ay, 7 + beat, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(me.x * sx, me.y * sy);
+        ctx.lineTo(ax, ay);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       for (const r of ritual.relics) {
         ctx.fillStyle = r.state === 'dormant' ? '#6b7680' : '#ffd166';
         ctx.beginPath();
@@ -305,6 +336,13 @@ export class Hud {
       dash.querySelector('.charges').textContent = left + '/' + def.maxUses;
       this.setCooldown(dash, left ? me.c4 || 0 : 0, def.cooldown * cm);
     }
+    // maderas (superviviente, tecla F)
+    const pl = $('act-planks');
+    const planks = me.pk ?? 0;
+    pl.disabled = planks === 0;
+    pl.title = 'Maderas (F): ' + planks + ' de ' + C.PLANKS.MAX + ' · ponlas en una puerta, sin recarga. Se rompen manteniendo E 4 s (un monstruo, o tú)';
+    pl.setAttribute('aria-label', pl.title);
+    pl.querySelector('.charges').textContent = planks + '/' + C.PLANKS.MAX;
     // inventario
     for (let i = 0; i < 2; i++) {
       const el = $(`act-item${i}`);
@@ -363,7 +401,8 @@ export class Hud {
     let html;
     if (item.relic) html = `<kbd>E</kbd>Cargar <strong>${C.RITUAL.NAMES[item.relic]}</strong> y llevarlo a ${item.altar}`;
     else if (item.relicDrop) html = '<kbd>E</kbd>Soltar la reliquia (para que la lleve otro)';
-    else if (item.door) html = '<kbd>E</kbd>Atrancar la puerta <strong>5 s</strong> (recarga 20 s)';
+    else if (item.door) html = '<kbd>E</kbd>Poner maderas en la puerta (15 s, sin recarga)';
+    else if (item.breakDoor) html = '<kbd>E</kbd>Mantén para <strong>romper las maderas</strong> (4 s)';
     else if (item.hideAction === 'exit') html = '<kbd>E</kbd>Salir del escondite (o muévete)';
     else if (item.hideAction) {
       const name = C.HIDE.NAMES[item.kind] || 'escondite';
