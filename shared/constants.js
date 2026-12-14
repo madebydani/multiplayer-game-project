@@ -26,8 +26,9 @@
     DURATIONS_MIN: [5, 7, 10], // sin partidas de menos de 5 minutos: el Ritual necesita tiempo
     DEFAULT_DURATION_MIN: 5,
     MAP_TYPES: { forest: 'Bosque oscuro', school: 'Instituto abandonado', city: 'Ciudad derrumbada' },
-    // Mapas que todavía no existen en HUNTED 67 (la sala no los ofrece en ese modo)
-    NORMAL_ONLY_MAPS: ['city'],
+    // Mapas que todavía no existen en HUNTED 67 (la sala no los ofrece en ese modo).
+    // Vacío desde que la ciudad tiene sus gráficos de 67.
+    NORMAL_ONLY_MAPS: [],
     NAME_MAX: 16,
     CODE_LENGTH: 5,
     CODE_ALPHABET: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',

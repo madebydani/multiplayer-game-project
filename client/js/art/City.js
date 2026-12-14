@@ -4,6 +4,8 @@
 // sur sobre la planta (proyección oblicua) y algunas se inclinan o están partidas.
 import { forestGround } from './Forest.js';
 import { box, canvas, dot, fade, glow, leaf, path, seed, turn } from './NightArt.js';
+import { ODD, ODD_SIGNS, oddCityProp, oddCitySurfaces, oddFinish, oddGround, oddMoon, oddTag, oddWindow } from './City67.js';
+import { chalk67 } from './School67.js';
 
 const ink = '#0a1725';
 const K = 2; // las piezas pequeñas se pintan al doble para que sigan nítidas con zoom
@@ -465,11 +467,23 @@ function propTexture(scene, p) {
   }
 }
 
+/** HUNTED 67: pieza del atlas clásico o, si no hay equivalente, copia con pátina. */
+function oddProp(scene, p, key) {
+  const classic = oddCityProp(p);
+  if (classic && scene.textures.exists(classic)) return classic;
+  const src = scene.textures.get(key).getSourceImage();
+  return make(scene, key + '_67', src.width / K, src.height / K, (c, w, h) => {
+    c.drawImage(src, 0, 0, w, h);
+    oddFinish(scene, c, w, h);
+  }, { cast: scene.textures.exists('cast_' + key), keep: false });
+}
+
 /** Dibuja una pieza 'cty' del mapa. Devuelve la llama si la tiene (bidones). */
 export function cityProp(scene, p, DEPTH, lights) {
   if (p.kind === 'lamp') p.lit = (lights || []).some((l) => l.kind === 'lamp' && l.x === p.x && l.y === p.y);
-  const key = propTexture(scene, p);
+  let key = propTexture(scene, p);
   if (!key) return null;
+  if (scene.secret67) key = oddProp(scene, p, key);
   const round = p.r !== undefined;
   const cx = round ? p.x : p.x + p.w / 2;
   const cy = round ? p.y : p.y + p.h / 2;
@@ -568,7 +582,8 @@ export function prepareCity(scene) {
 export function cityWall(scene, p, depth) {
   const vertical = p.h > p.w;
   const len = vertical ? p.h : p.w;
-  const key = make(scene, 'cty_wall_' + len, len, 16, (c) => {
+  const odd = scene.secret67;
+  const key = make(scene, 'cty_wall_' + (odd ? '67_' : '') + len, len, 16, (c) => {
     const r = seed(len * 131 + 5);
     box(c, ink, 0, 0, len, 16);
     box(c, P.concrete[2], 1, 2, len - 2, 12);
@@ -580,6 +595,13 @@ export function cityWall(scene, p, depth) {
       rbox(c, ink, x, 4, 30, 8, 1);
       rbox(c, r() < 0.3 ? '#071018' : '#2f5a6e', x + 1.5, 5, 27, 6, 1);
       line(c, '#a8e0ee', 0.8, [x + 3, 6.5], [x + 11, 6.5]);
+    }
+    if (odd && scene.textures.exists('brickwall')) {
+      // 67: el ladrillo clásico asoma bajo el revoco
+      c.globalAlpha = 0.45;
+      box(c, c.createPattern(scene.textures.get('brickwall').getSourceImage(), 'repeat'), 1, 2, len - 2, 12);
+      c.globalAlpha = 1;
+      oddFinish(scene, c, len, 16);
     }
   }, { keep: false, k: 1 });
   const img = scene.add.image(p.x + p.w / 2, p.y + p.h / 2, key).setDepth(depth);
@@ -613,7 +635,8 @@ const SIGNS = {
   cafe: { text: 'CAFÉ BAR', color: '#ffbf5a', bg: '#2e1a10' },
 };
 
-function shopRoof(c, w, h, r, hs) {
+function shopRoof(c, w, h, r, hs, scene) {
+  const odd = scene.secret67;
   // cubierta plana de grava con peto, máquinas del aire y el rótulo hacia la calle
   rbox(c, ink, 4, 4, w - 8, h - 8, 4);
   rbox(c, P.concrete[3], 6, 6, w - 12, h - 12, 3);
@@ -634,8 +657,9 @@ function shopRoof(c, w, h, r, hs) {
   const hx = w * (hs.left ? 0.78 : 0.22);
   poly(c, '#05080c', [hx - 16, h * 0.3, hx + 10, h * 0.26, hx + 18, h * 0.4, hx - 4, h * 0.46, hx - 18, h * 0.4]);
   weeds(c, r, 14, h - 22, w - 28, 6);
+  if (odd) oddFinish(scene, c, w, h); // la pátina va bajo el rótulo, que sigue brillando
   // rótulo con letras de neón, alguna fundida
-  const s = SIGNS[hs.type];
+  const s = (odd ? ODD_SIGNS : SIGNS)[hs.type];
   rbox(c, ink, 14, h - 24, w - 28, 18, 2);
   rbox(c, s.bg, 15.5, h - 22.5, w - 31, 15, 1.5);
   c.font = '800 12px Arial';
@@ -655,9 +679,9 @@ function shopRoof(c, w, h, r, hs) {
   });
   if (s.cross) {
     for (const cx of [26, w - 26]) {
-      glow(c, cx, h - 15, 14, '#5aff9a55');
-      box(c, '#5aff9a', cx - 2.5, h - 22, 5, 14);
-      box(c, '#5aff9a', cx - 7, h - 17.5, 14, 5);
+      glow(c, cx, h - 15, 14, s.color + '55');
+      box(c, s.color, cx - 2.5, h - 22, 5, 14);
+      box(c, s.color, cx - 7, h - 17.5, 14, 5);
     }
   }
 }
@@ -679,6 +703,7 @@ export function cityShop(scene, hs, DEPTH) {
       glow(c, cx, cy, 90, '#9fd6ff22');
     }
     c.restore();
+    if (scene.secret67) oddFinish(scene, c, w, h);
   }, { keep: false, k: 1 });
   scene.add.image(x + w / 2, y + h / 2, floor).setDepth(DEPTH.DECOR + 0.5);
   for (const d of hs.doors) {
@@ -699,7 +724,7 @@ export function cityShop(scene, hs, DEPTH) {
   }
   const rw = w + 20;
   const rh = h + 20;
-  const roof = make(scene, 'cty_roof_' + hs.id + '_' + x + '_' + y, rw, rh, (c) => shopRoof(c, rw, rh, seed(w * 127 + h * 61 + hs.id * 7 + 3), hs), { keep: false, k: 1 });
+  const roof = make(scene, 'cty_roof_' + hs.id + '_' + x + '_' + y, rw, rh, (c) => shopRoof(c, rw, rh, seed(w * 127 + h * 61 + hs.id * 7 + 3), hs, scene), { keep: false, k: 1 });
   return scene.add.image(x + w / 2, y + h / 2, roof).setDepth(DEPTH.CANOPY + 1);
 }
 
@@ -714,14 +739,15 @@ const FACADE = [
   { wall: P.tile, win: 'hotel' }, // hotel alicatado
 ];
 
-function windowCell(c, r, kind, x, y, w, h) {
+function windowCell(c, r, kind, x, y, w, h, odd) {
   const lit = r() < 0.05;
+  const warm = odd ? oddWindow(r) : P.amber;
   const broken = r() < 0.3;
   const dark = broken ? '#04070b' : kind === 'office' ? '#12304a' : '#0e1c28';
   rbox(c, ink, x - 1, y - 1, w + 2, h + 2, 1);
   if (lit) {
-    box(c, P.amber, x, y, w, h);
-    glow(c, x + w / 2, y + h / 2, w * 1.4, '#ffbf5a44');
+    box(c, warm, x, y, w, h);
+    glow(c, x + w / 2, y + h / 2, w * 1.4, warm + '44');
   } else {
     box(c, dark, x, y, w, h);
     if (!broken) line(c, '#9fd6e866', 0.8, [x + 1, y + 1.5], [x + w * 0.6, y + 1.5]);
@@ -742,7 +768,7 @@ function windowCell(c, r, kind, x, y, w, h) {
   }
 }
 
-function paintFacade(c, r, p, x0, top, s, kind) {
+function paintFacade(c, r, p, x0, top, s, kind, odd) {
   // cuadrilátero de la fachada sur: del borde inferior de la azotea al suelo
   const st = FACADE[p.v];
   const { w, h, lift } = p;
@@ -768,9 +794,9 @@ function paintFacade(c, r, p, x0, top, s, kind) {
       const [wx, wy] = at((8 + k * gap + 4) / w, v0);
       if (kind === 'office') {
         box(c, k % 2 ? '#12304a' : '#0f2638', wx - 4, wy - 2, gap, floorH - 2);
-        if (r() < 0.06) box(c, P.amber + 'cc', wx - 4, wy - 2, gap, floorH - 2);
+        if (r() < 0.06) box(c, (odd ? oddWindow(r) : P.amber) + 'cc', wx - 4, wy - 2, gap, floorH - 2);
         if (r() < 0.25) line(c, '#9fd6e866', 0.8, [wx - 2, wy], [wx + gap * 0.6, wy + floorH * 0.7]);
-      } else windowCell(c, r, st.win, wx, wy, gap - 9, floorH - 9);
+      } else windowCell(c, r, st.win, wx, wy, gap - 9, floorH - 9, odd);
     }
     if (kind === 'office') for (let k = 0; k <= cols; k++) {
       const [mx, my] = at((8 + k * gap) / w - 4 / w, v0);
@@ -785,7 +811,7 @@ function paintFacade(c, r, p, x0, top, s, kind) {
     c.textAlign = 'center';
     'HOTEL'.split('').forEach((ch, i) => {
       if (i === 3) return;
-      c.fillStyle = r() < 0.7 ? '#ff6a5a' : '#3a1a1a';
+      c.fillStyle = r() < 0.7 ? (odd ? ODD.pink : '#ff6a5a') : '#3a1a1a';
       c.fillText(ch, hx + 7, hy + 11 + i * 11);
     });
   }
@@ -796,10 +822,11 @@ function paintFacade(c, r, p, x0, top, s, kind) {
     rbox(c, ink, x, gy + 2, 34, 26, 1);
     rbox(c, P.steel[2], x + 1, gy + 3, 32, 24, 1);
     for (let yy = gy + 5; yy < gy + 26; yy += 3) box(c, P.steel[1], x + 1, yy, 32, 1);
-    if (r() < 0.5) {
+    if (odd && r() < 0.35) oddTag(c, x + 17, gy + 22, (r() - 0.5) * 0.4, 15);
+    else if (r() < 0.5) {
       c.save();
       c.globalAlpha = 0.8;
-      const col = ['#d24a6a', '#e8c36a', '#7ab8ff', '#e8e2c8'][Math.floor(r() * 4)];
+      const col = odd ? [ODD.acid, ODD.pink, ODD.plum, ODD.bone][Math.floor(r() * 4)] : ['#d24a6a', '#e8c36a', '#7ab8ff', '#e8e2c8'][Math.floor(r() * 4)];
       line(c, col, 2, [x + 4, gy + 18], [x + 9, gy + 10], [x + 14, gy + 20], [x + 20, gy + 9], [x + 26, gy + 17]);
       c.restore();
     } else if (r() < 0.3) box(c, '#04070b', x + 4, gy + 14, 26, 13); // persiana reventada
@@ -953,12 +980,14 @@ export function cityTower(scene, p, DEPTH) {
   const TW = p.w + Math.abs(s) + 2 * pad;
   const TH = p.h + p.lift + 2 * pad;
   const kind = FACADE[p.v].win;
+  const odd = scene.secret67;
   const key = make(scene, 'cty_tower_' + p.x + '_' + p.y, TW, TH, (c) => {
     const r = seed(p.x * 73 + p.y * 37 + p.v * 11 + 1);
     paintSide(c, p, x0, pad, s);
-    paintFacade(c, r, p, x0, pad, s, kind);
+    paintFacade(c, r, p, x0, pad, s, kind, odd);
     paintRoofTop(c, r, p, x0, pad, s);
     if (p.broken) paintBreak(c, r, p, x0, pad, s);
+    if (odd) oddFinish(scene, c, TW, TH);
   }, { keep: false, k: 1 });
   const left = p.x - x0;
   const top = p.y - p.lift - pad;
@@ -1074,8 +1103,9 @@ export function paintCityGround(scene, map) {
   prepareCity(scene);
   const Cc = map.city;
   const { width, height } = map;
-  const [grass, dirt] = forestGround();
-  const S = citySurfaces();
+  const odd = scene.secret67;
+  const [grass, dirt] = (odd && oddGround(scene)) || forestGround();
+  const S = odd ? oddCitySurfaces(scene, citySurfaces()) : citySurfaces();
   const rnd = seed((map.seed ^ 0x6c17a3) >>> 0 || 11);
   const SW = Cc.SW;
   const evac = Cc.blocks[Cc.evac];
@@ -1240,6 +1270,10 @@ export function paintCityGround(scene, map) {
         }
         for (const t of tags) {
           if (!near(t.x, t.y, 60)) continue;
+          if (odd) {
+            oddTag(c, t.x, t.y, t.a, 30);
+            continue;
+          }
           c.save();
           c.translate(t.x, t.y);
           c.rotate(t.a);
@@ -1251,7 +1285,12 @@ export function paintCityGround(scene, map) {
           c.restore();
         }
         for (const a of arrows) if (near(a.x, a.y, 60)) sprayArrow(c, a.x, a.y, a.a);
-        if (shrine && near(shrine.x, shrine.y, 140)) spraySigil(c, shrine.x, shrine.y, rnd);
+        if (shrine && near(shrine.x, shrine.y, 140)) {
+          if (odd) {
+            oddMoon(c, shrine.x, shrine.y);
+            chalk67(c, shrine.x, shrine.y);
+          } else spraySigil(c, shrine.x, shrine.y, rnd);
+        }
         for (const l of leaves) {
           if (!near(l.x, l.y, 20)) continue;
           leaf(c, l.x, l.y, l.a, 3 + l.s * 6, 1 + l.s * 2, l.s < 0.35 ? '#d76a36aa' : l.s < 0.6 ? '#ffac5088' : '#9fa74588');
@@ -1289,7 +1328,8 @@ export function citySkyline(scene, map, depth) {
     c.strokeRect(5, 5, 118, 118);
     for (let k = 0; k < 6; k++) rbox(c, '#11181d', 14 + (k % 3) * 36, 20 + Math.floor(k / 3) * 50, 26, 20, 2);
   }, { keep: false, k: 1 });
-  const place = (x, y, w, h) => scene.add.image(x, y, key).setDisplaySize(w, h).setDepth(depth).setTint(r() < 0.5 ? 0xbfc8d0 : 0x9aa6b0);
+  const odd = scene.secret67; // 67: azoteas teñidas de ciruela bajo la luna
+  const place = (x, y, w, h) => scene.add.image(x, y, key).setDisplaySize(w, h).setDepth(depth).setTint(odd ? (r() < 0.5 ? 0xb49ad0 : 0x8c78aa) : r() < 0.5 ? 0xbfc8d0 : 0x9aa6b0);
   for (let x = -80; x < map.width + 80; x += 150) {
     const w = 120 + r() * 60;
     place(x, -90 - r() * 30, w, 150);

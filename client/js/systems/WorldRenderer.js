@@ -52,7 +52,7 @@ export function buildWorld(scene, map) {
   const forest = map.theme === 'forest' && !scene.secret67;
   const yard = !!map.yard;
   const city = map.theme === 'city'; // ciudad derrumbada (solo modo normal)
-  const grove = forest || (yard && !scene.secret67) || city;
+  const grove = forest || ((yard || city) && !scene.secret67);
   if (grove) prepareForest(scene);
   if (yard) prepareSchool(scene);
   if (city) prepareCity(scene);

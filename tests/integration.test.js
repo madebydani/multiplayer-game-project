@@ -1344,7 +1344,7 @@ test('mapa "Instituto abandonado": recinto en el bosque, pabellones con tejado y
   all.forEach((x) => x.disconnect());
 });
 
-test('mapa "Ciudad derrumbada": torres macizas, locales con interior, evacuación y contenedores (solo modo normal)', async () => {
+test('mapa "Ciudad derrumbada": torres macizas, locales con interior, evacuación y contenedores (en los dos modos)', async () => {
   const T = C.TILE;
   for (const seed of [12, 345, 6789, 424242]) {
     for (const n of [2, 3, 6]) {
@@ -1388,19 +1388,25 @@ test('mapa "Ciudad derrumbada": torres macizas, locales con interior, evacuació
       assert.strictEqual(m.bells.length, 1);
       assert.ok(m.bushes.length > 5, 'maleza en la plaza y los solares');
       assert.deepEqual(MapGen.deserialize(MapGen.serialize(m), true).city, m.city);
+      // HUNTED 67: mismo trazado, mismos escondites y mismo Ritual (solo cambian los gráficos)
+      const odd = MapGen.generateMap(seed, n, { type: 'city', mode: '67' });
+      assert.equal(odd.checksum, m.checksum, 'mismas colisiones en los dos modos');
+      assert.deepEqual(odd.props, m.props);
+      assert.deepEqual(odd.hides, m.hides);
+      assert.deepEqual(odd.ritual, m.ritual);
     }
   }
 
-  // la ciudad no está en HUNTED 67: la sala la rechaza y, al activar el 67, vuelve al bosque
+  // la ciudad también está en HUNTED 67: al activarlo se conserva y se puede volver a elegir
   {
     const { host, all } = await lobbyWith(2);
     assert.ok((await ack(host, 'room:settings', { mapType: 'city' })).ok);
     const upd = waitFor(host, 'room:update', (r) => r.settings.mode === '67');
     unlock67(host);
     const room = await upd;
-    assert.strictEqual(room.settings.mapType, 'forest');
-    const no = await ack(host, 'room:settings', { mapType: 'city' });
-    assert.ok(no.error, 'rechazada en 67');
+    assert.strictEqual(room.settings.mapType, 'city');
+    assert.ok((await ack(host, 'room:settings', { mapType: 'forest' })).ok);
+    assert.ok((await ack(host, 'room:settings', { mapType: 'city' })).ok, 'se puede elegir en 67');
     all.forEach((x) => x.disconnect());
   }
 
