@@ -235,6 +235,8 @@ class Room {
     if (this.eyeStep === 13) {
       this.clearSwaps();
       this.settings.mode = '67';
+      // la ciudad todavía no existe en HUNTED 67: se vuelve al bosque
+      if (C.NORMAL_ONLY_MAPS.includes(this.settings.mapType)) this.settings.mapType = 'forest';
       this.broadcastUpdate();
     }
   }
@@ -243,6 +245,7 @@ class Room {
     if (byId !== this.hostId) return { error: 'Solo el anfitrión puede cambiar los ajustes.' };
     if (this.state !== 'lobby') return { error: 'La partida ya ha comenzado.' };
     if (!C.MAP_TYPES[type]) return { error: 'Mapa no válido.' };
+    if (this.settings.mode === '67' && C.NORMAL_ONLY_MAPS.includes(type)) return { error: 'Este mapa todavía no está disponible en HUNTED 67.' };
     if (this.settings.mapType !== type) this.clearSwaps();
     this.settings.mapType = type;
     this.broadcastUpdate();

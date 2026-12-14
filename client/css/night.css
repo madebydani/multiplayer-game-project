@@ -33,6 +33,10 @@
   width:100%;
   height:auto;
 }
+/* Portátiles y pantallas bajas: el podio encoge para que el resultado quepa sin desplazarse */
+@media (max-height:820px) {
+  #podium-art { width:auto; max-width:100%; max-height:34vh; margin:0 auto; }
+}
 .podium-ranks {
   display:flex;
   justify-content:center;

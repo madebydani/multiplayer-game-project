@@ -7,10 +7,10 @@ const { createApp } = require('../server/app');
 const assets = path.join(__dirname, '../client');
 const manifest = require('../client/assets/manifest.json').images;
 const keys = [...C.COLORS.map((_,i)=>`surv${i}`),'mon'].flatMap(p=>['w0','w1','w2','w3','i0','i1'].map(f=>`${p}_${f}`));
-test('Los retratos identifican a los 12 protagonistas sin repetir nombres', async () => {
+test('Los retratos identifican a los 18 protagonistas (bosque, instituto y ciudad) sin repetir nombres', async () => {
   const { cast } = await import('../client/js/art/Cast.js');
   const names = Object.values(cast).flat().map(([name]) => name.split(' · ')[0]);
-  assert.equal(new Set(names).size,12);
+  assert.equal(new Set(names).size,18);
   assert.equal(new Set(C.COLORS).size,6);
 });
 test('V7: los 42 PNG del manifiesto existen y tienen tamaño uniforme RGBA',()=> {

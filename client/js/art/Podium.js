@@ -1,4 +1,4 @@
-import { paintActor } from './Cast.js';
+import { actorLook, paintActor } from './Cast.js';
 import { paintRetro } from './Retro.js';
 import { paintUsher } from './Usher.js';
 import { Settings } from '../settings.js';
@@ -78,24 +78,73 @@ function trophy(c,y,metal=gold,shine=cream) {
   fill(c,shine,[-17,y-22],[-7,y-22],[-6,y-2],[-13,y-12]);
 }
 
-function sideCup(c,pose,monster,odd,skin,sleeve) {
-  // De frente, la izquierda del personaje queda a la derecha del lienzo.
-  const silver=pose===1, side=silver ? 1 : -1;
-  const [elbowX,elbowY,x,y]=monster ? (odd ? [26,16,39,7] : [30,27,42,18]) : [23,18,40,13];
-  const arm=[[side*18,monster && odd ? -16 : 0],[side*elbowX,elbowY],[side*x,y]];
+/**
+ * Brazo con el mismo trazo que el personaje (Cast.js / Usher.js): manga del
+ * abrigo, codera y uniones redondeadas. La mano se pinta aparte (sobre la copa).
+ */
+function armStroke(c,look,shoulder,elbow,hand) {
   c.lineJoin='round';
   c.lineCap='round';
-  line(c,ink,12,...arm);
-  line(c,sleeve,7,...arm);
+  if (look.usher) {
+    line(c,look.ink,10,shoulder,elbow,hand);
+    line(c,look.coat,6,shoulder,elbow,hand);
+    line(c,look.edge,1.7,shoulder,elbow,hand);
+    return;
+  }
+  line(c,look.ink,16,shoulder,elbow,hand);
+  line(c,look.coat,10,shoulder,elbow,hand);
+  c.beginPath();
+  c.ellipse(elbow[0],elbow[1],6,5,0,0,Math.PI*2);
+  c.fillStyle=look.trim;
+  c.fill();
+}
+
+/** Mano que agarra: dedos o garras apuntan hacia donde sigue el antebrazo. */
+function handGrip(c,look,elbow,hand) {
+  const [x,y]=hand;
+  const len=Math.hypot(x-elbow[0],y-elbow[1])||1;
+  const ux=(x-elbow[0])/len, uy=(y-elbow[1])/len;
+  c.lineJoin='round';
+  c.lineCap='round';
+  if (look.claw) {
+    // tres garras que rodean el asa o el pie de la copa
+    for (let i=-1;i<=1;i++) {
+      const bx=x-uy*i*3.4, by=y+ux*i*3.4;
+      const tip=[bx+ux*(look.usher?12:8)-uy*i*2,by+uy*(look.usher?12:8)+ux*i*2];
+      line(c,look.ink,look.usher?4.5:4,[bx,by],tip);
+      line(c,look.claw,look.usher?2.1:2,[bx,by],tip);
+    }
+  }
+  c.beginPath();
+  c.ellipse(x,y,look.usher?5:6,look.usher?5:6,0,0,Math.PI*2);
+  c.fillStyle=look.skin;
+  c.fill();
+  c.lineWidth=3;
+  c.strokeStyle=look.ink;
+  c.stroke();
+}
+
+function sideCup(c,pose,look,shoulderY,head) {
+  // De frente, la izquierda del personaje queda a la derecha del lienzo.
+  const silver=pose===1, side=silver ? 1 : -1;
+  // Codo pegado al costado y antebrazo hacia fuera: la copa a la altura del pecho.
+  const shoulder=[side*17,shoulderY];
+  const elbow=[side*25,shoulderY+19];
+  const hand=[side*37,shoulderY+12];
+  armStroke(c,look,shoulder,elbow,hand);
+  if (head) c.drawImage(head,-64,-64); // la cabeza tapa el arranque del brazo
   c.save();
-  c.translate(side*x,y);
+  c.translate(hand[0],hand[1]);
   const scale=silver ? .56 : .49;
   c.scale(scale,scale);
-  if (silver) trophy(c,-10,'#c6d9e8','#ffffff');
-  else trophy(c,-10,'#cf8047','#ffd39c');
+  if (silver) trophy(c,-22,'#c6d9e8','#ffffff');
+  else trophy(c,-22,'#cf8047','#ffd39c');
   c.restore();
-  disk(c,ink,side*x,y,6);
-  disk(c,skin,side*x,y,4.3);
+  handGrip(c,look,[elbow[0],elbow[1]+6],hand);
+}
+
+function summaryTheme(scene) {
+  return scene.mapType==='school'||scene.mapType==='city' ? scene.mapType : 'forest';
 }
 
 function actor(p,scene,pose) {
@@ -109,13 +158,21 @@ function actor(p,scene,pose) {
   const retro=odd && !monster && paintRetro(c,index,Math.PI/2,0,0);
   const hiddenArms=usesArms ? true : pose===1 ? 1 : -1;
   if (odd && monster) paintUsher(c,Math.PI/2,0,0,null,hiddenArms);
-  else if (!retro) {
-    const theme=odd ? '67' : scene.mapType==='school'?'school':'forest';
+  // Solo la cabeza: se vuelve a pintar encima de los brazos que pasan por delante
+  // del pecho (copa lateral y aplauso), igual que en Cast.js, donde la cabeza va al final.
+  let head=null;
+  if (!(odd && monster) && !retro) {
+    const theme=odd ? '67' : summaryTheme(scene);
     paintActor(c,theme,index,monster,Math.PI/2,0,0,false,null,hiddenArms);
+    head=document.createElement('canvas');
+    head.width=head.height=128;
+    paintActor(head.getContext('2d'),theme,index,monster,Math.PI/2,0,0,true,null,true);
   }
-  const shoulder=odd&&monster ? -16 : 0;
-  const sleeve=monster ? (odd ? '#4d4268' : '#654756') : p.color || '#49574c';
-  const skin=monster ? '#cabcab' : '#db9a74';
+  // hombros donde los pinta cada personaje (Cast.js: y=-6; ujier de 67: y=-18)
+  const shoulder=odd&&monster ? -18 : -6;
+  const look=odd&&monster
+    ? { usher:true, ink:'#090814', coat:'#201c32', edge:'#63567f', skin:'#fff6df', claw:'#fff6df' }
+    : actorLook(odd ? 'forest' : summaryTheme(scene),index,monster);
   return (ctx,x,bottom,scale,time,still) => {
     ctx.save();
     const bob=still ? 0 : Math.sin(time*4+x)*1.3;
@@ -137,32 +194,47 @@ function actor(p,scene,pose) {
       return;
     }
     ctx.translate(0,-(odd&&monster?115:108)+64+bob);
-    ctx.drawImage(sprite,-64,-64);
     if (usesArms) {
       const lifting=pose==='trophy';
       const lift=lifting ? rise((time-.54)/.84) : 0;
-      const cupY=-41-25*lift-(odd&&monster?8:0);
-      const clap=still ? .15 : (.5+.5*Math.cos(time*12+x))**2;
-      const grip=lifting ? 34 : 5+clap*15;
-      const handY=lifting ? cupY-12 : shoulder+5;
-      const elbowX=lifting ? 39 : 22+5*clap;
-      const elbowY=shoulder+(lifting ? -14-31*lift : 15-3*clap);
-      if (!lifting) {
-        // Evita que la unión en punta se alargue al doblar el codo.
-        ctx.lineJoin='round';
-        ctx.lineCap='round';
+      const sx=odd&&monster ? 13 : 17;
+      const arms=[];
+      let cupY=0;
+      if (lifting) {
+        // La copa sube del regazo a justo encima de la cabeza, sujeta por el pie con
+        // las dos manos. Los codos se abren hacia fuera; los brazos tienen el largo
+        // del personaje (cabezón), así no tapan la cara.
+        const handY=16-70*lift-(odd&&monster?12:0);
+        cupY=handY-20;
+        for (const side of [-1,1]) {
+          const hand=[side*(12+4*lift),handY];
+          const elbow=[side*(26+10*lift),(shoulder+handY)/2+4];
+          arms.push([[side*sx,shoulder],elbow,hand]);
+        }
+      } else {
+        // Aplauso: los codos bajan junto al cuerpo y las manos se juntan delante del pecho.
+        const clap=still ? .15 : (.5+.5*Math.cos(time*12+x))**2;
+        for (const side of [-1,1]) {
+          // manos a la altura del pecho, por debajo de la barbilla
+          const hand=[side*(5+clap*13),shoulder+18];
+          const elbow=[side*(24+3*clap),shoulder+22];
+          arms.push([[side*sx,shoulder],elbow,hand]);
+        }
       }
-      for (const side of [-1,1]) {
-        const points=[[side*16,shoulder],[side*elbowX,elbowY],[side*grip,handY]];
-        line(ctx,ink,13,...points);
-        line(ctx,sleeve,7,...points);
+      // Al alzar la copa los brazos salen por detrás de los hombros y la cabeza;
+      // al aplaudir quedan delante del pecho.
+      if (lifting) for (const [s,e,h] of arms) armStroke(ctx,look,s,e,h);
+      ctx.drawImage(sprite,-64,-64);
+      if (!lifting) {
+        for (const [s,e,h] of arms) armStroke(ctx,look,s,e,h);
+        if (head) ctx.drawImage(head,-64,-64);
       }
       if (lifting) trophy(ctx,cupY);
-      for (const side of [-1,1]) {
-        disk(ctx,ink,side*grip,handY,6);
-        disk(ctx,skin,side*grip,handY,4.4);
-      }
-    } else sideCup(ctx,pose,monster,odd,skin,sleeve);
+      for (const [,e,h] of arms) handGrip(ctx,look,e,h);
+    } else {
+      ctx.drawImage(sprite,-64,-64);
+      sideCup(ctx,pose,look,shoulder,head);
+    }
     ctx.restore();
   };
 }

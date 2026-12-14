@@ -497,7 +497,7 @@ export class GameScene extends Phaser.Scene {
     } else if (d.state === 'carried') {
       if (d.by !== this.meId) store.hud.feed(`${who} lleva ${what}`);
     } else if (d.state === 'done') {
-      R.flare(R.altar.x, R.altar.y, R.kind === 'bus' ? 0xffd166 : 0xff8a3a);
+      R.flare(R.altar.x, R.altar.y, R.kind === 'effigies' ? 0xff8a3a : 0xffd166);
       Sound.bell(Phaser.Math.Distance.Between(this.meView.x, this.meView.y, R.altar.x, R.altar.y), (R.altar.x - this.meView.x) / 500);
       if (d.done < d.total) {
         if (this.myRole === 'monster') store.hud.showBanner(`¡EL RITUAL AVANZA!<small>${d.done}/${d.total} · Rastreo durante 5 s: cázalos</small>`, 'mon', 2400);
@@ -791,7 +791,7 @@ export class GameScene extends Phaser.Scene {
     const ritualWin = summary.reason === 'ritual' && summary.ritual && RITUAL_TEXT[summary.ritual.kind];
     const txt = ritualWin ? ritualWin.win :
       summary.winner === 'monsters'
-        ? '¡LOS MONSTRUOS GANAN!<small>El bosque se ha quedado en silencio</small>'
+        ? (this.map.theme === 'city' ? '¡LOS MONSTRUOS GANAN!<small>La ciudad ya es de Mergo</small>' : '¡LOS MONSTRUOS GANAN!<small>El bosque se ha quedado en silencio</small>')
         : summary.winner === 'survivors'
           ? '¡LOS SUPERVIVIENTES RESISTEN!<small>Ha amanecido en el bosque</small>'
           : 'PARTIDA TERMINADA';
@@ -816,6 +816,15 @@ export class GameScene extends Phaser.Scene {
     let surface;
     if (map.theme === 'school' && !map.yard) {
       surface = 'tile';
+    } else if (map.city) {
+      // ciudad: baldosa en los locales, hierba en la plaza, cascotes en los solares y asfalto en la calle
+      const shop = map.houses.find(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h);
+      const B = map.city.blocks.find(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+      const cell = Math.floor(y / map.tile) * map.cols + Math.floor(x / map.tile);
+      if (shop) surface = 'tile';
+      else if (B && B.role === 'plaza') surface = this.pathTiles.has(cell) ? 'stone' : 'grass';
+      else if (B && (B.role === 'ruin' || B.role === 'shrine')) surface = 'rubble';
+      else surface = 'stone';
     } else if (map.yard) {
       // instituto del bosque: madera en el gimnasio y las aulas, baldosa dentro, asfalto o hierba fuera
       const wing = map.houses.find(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h);
@@ -1057,6 +1066,12 @@ export class GameScene extends Phaser.Scene {
       if (r.alpha !== target) r.setAlpha(Phaser.Math.Linear(r.alpha, target, 0.25));
       if (Math.abs(r.alpha - target) < 0.02) r.setAlpha(target);
     });
+    // ciudad: la torre que te tapa (estás detrás de su fachada) se vuelve translúcida
+    for (const t of this.world.towers || []) {
+      const target = x > t.x0 && x < t.x1 && y > t.y0 && y < t.y1 ? 0.3 : 1;
+      if (t.img.alpha !== target) t.img.setAlpha(Phaser.Math.Linear(t.img.alpha, target, 0.25));
+      if (Math.abs(t.img.alpha - target) < 0.02) t.img.setAlpha(target);
+    }
 
     const near = new Set();
     const obs = Collision.query(this.map.index, x, y, 70);

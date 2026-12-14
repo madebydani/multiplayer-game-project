@@ -1152,7 +1152,7 @@ test('monstruo reforzado: embestida, sed de sangre, frenesí, rastro, cepo y se�
 
 test('el pueblo en ruinas ya no existe: no se puede elegir ni generar', async () => {
   assert.ok(!C.MAP_TYPES.village);
-  assert.deepStrictEqual(Object.keys(C.MAP_TYPES), ['forest', 'school']);
+  assert.deepStrictEqual(Object.keys(C.MAP_TYPES), ['forest', 'school', 'city']);
   // un tipo desconocido cae en el bosque, nunca en un mapa de pueblo
   assert.strictEqual(MapGen.generateMap(11, 6, { type: 'village' }).theme, 'forest');
   const { host, all } = await lobbyWith(2);
@@ -1341,6 +1341,98 @@ test('mapa "Instituto abandonado": recinto en el bosque, pabellones con tejado y
     r = await ack(surv, 'action:pickup');
   }
   assert.ok(r.ok && r.hide && r.kind === 'locker', JSON.stringify(r));
+  all.forEach((x) => x.disconnect());
+});
+
+test('mapa "Ciudad derrumbada": torres macizas, locales con interior, evacuación y contenedores (solo modo normal)', async () => {
+  const T = C.TILE;
+  for (const seed of [12, 345, 6789, 424242]) {
+    for (const n of [2, 3, 6]) {
+      const m = MapGen.generateMap(seed, n, { type: 'city' });
+      assert.strictEqual(m.theme, 'city');
+      assert.strictEqual(m.checksum, MapGen.generateMap(seed, n, { type: 'city' }).checksum, 'determinista');
+      assert.ok(m.stats.reachableCells / m.stats.freeCells > 0.98, JSON.stringify(m.stats));
+      assert.strictEqual(m.stairs.length, 0, 'solo la planta baja');
+      const reach = (x, y) => m.reachable[Math.floor(y / T) * m.cols + Math.floor(x / T)];
+      // casi todo son torres en las que no se entra
+      const towers = m.props.filter((p) => p.type === 'tower');
+      assert.ok(towers.length >= 12, 'torres: ' + towers.length);
+      for (const t of towers) assert.ok(Collision.blocked(m.index, t.x + t.w / 2, t.y + t.h / 2, 1), 'torre maciza');
+      // locales: solo planta baja, con puertas, cofres alcanzables y la farmacia con el cofre raro
+      const shops = m.houses.filter((h) => h.kind === 'shop');
+      assert.strictEqual(shops.length, m.houses.length);
+      assert.strictEqual(shops.length, n >= 4 ? 4 : 3);
+      assert.deepEqual(shops.filter((h) => h.rare).map((h) => h.type), ['pharmacy'], 'el Botiquín sale en la farmacia');
+      for (const h of shops) {
+        assert.strictEqual(h.doors.length, 2, `${h.type}: dos puertas`);
+        for (const point of [h.chest, h.mchest]) {
+          assert.equal(MapGen.houseAt(m, point.x, point.y), h.id, `${h.type}: cofre dentro`);
+          assert.equal(Collision.blocked(m.index, point.x, point.y, C.PLAYER_RADIUS), false, `${h.type}: cofre libre`);
+          assert.ok(reach(point.x, point.y), `${h.type}: los bots llegan al cofre`);
+        }
+      }
+      // escape: piezas de la radio que se llevan al helipuerto
+      assert.ok(m.ritual, 'hay Ritual');
+      assert.strictEqual(m.ritual.kind, 'evac');
+      assert.strictEqual(m.ritual.relics.length, n >= 4 ? 4 : 3);
+      for (const r of m.ritual.relics) {
+        assert.ok(C.RITUAL.NAMES[r.type], 'reliquia con nombre: ' + r.type);
+        assert.ok(reach(r.x, r.y), 'reliquia alcanzable');
+      }
+      assert.ok(reach(m.ritual.altar.x, m.ritual.altar.y), 'helipuerto alcanzable');
+      // escondites: contenedores y taquillas de la comisaría, todos usables
+      const bins = m.hides.filter((h) => h.kind === 'dumpster');
+      assert.ok(bins.length >= 3, 'contenedores');
+      assert.ok(m.hides.every((h, i) => h.id === i && C.HIDE.NAMES[h.kind]));
+      assert.strictEqual(m.totems.length, 1);
+      assert.strictEqual(m.bells.length, 1);
+      assert.ok(m.bushes.length > 5, 'maleza en la plaza y los solares');
+      assert.deepEqual(MapGen.deserialize(MapGen.serialize(m), true).city, m.city);
+    }
+  }
+
+  // la ciudad no está en HUNTED 67: la sala la rechaza y, al activar el 67, vuelve al bosque
+  {
+    const { host, all } = await lobbyWith(2);
+    assert.ok((await ack(host, 'room:settings', { mapType: 'city' })).ok);
+    const upd = waitFor(host, 'room:update', (r) => r.settings.mode === '67');
+    unlock67(host);
+    const room = await upd;
+    assert.strictEqual(room.settings.mapType, 'forest');
+    const no = await ack(host, 'room:settings', { mapType: 'city' });
+    assert.ok(no.error, 'rechazada en 67');
+    all.forEach((x) => x.disconnect());
+  }
+
+  // partida en la ciudad: esconderse en un contenedor
+  const { host, all } = await lobbyWith(2);
+  await ack(host, 'room:settings', { mapType: 'city' });
+  const [pl] = await startGame(all, host);
+  assert.strictEqual(pl.mapType, 'city');
+  const map = MapGen.generateMap(pl.seed, pl.playerCount, { type: 'city' });
+  assert.strictEqual(map.checksum, pl.checksum);
+  const surv = all.find((s) => s.playerId === pl.players.find((p) => p.role === 'survivor').id);
+  const mon = all.find((s) => s !== surv);
+  await ack(host, 'debug', { cmd: 'skipFreeze' });
+  await ack(mon, 'debug', { cmd: 'teleport', x: 64, y: 64 });
+  const bin = map.hides.find((h) => h.kind === 'dumpster');
+  let spot = null;
+  for (let dx = -60; dx <= 60 && !spot; dx += 4) {
+    for (let dy = -60; dy <= 60 && !spot; dy += 4) {
+      const x = bin.x + bin.w / 2 + dx;
+      const y = bin.y + bin.h / 2 + dy;
+      if (!Collision.blocked(map.index, x, y, C.PLAYER_RADIUS) && MapGen.hideAt(map, x, y, C.HIDE.RANGE) === bin) spot = { x, y };
+    }
+  }
+  assert.ok(spot, 'sitio junto al contenedor');
+  await ack(surv, 'debug', { cmd: 'teleport', x: spot.x, y: spot.y });
+  await wait(250);
+  let r = await ack(surv, 'action:pickup');
+  if (r.ok && !r.hide) {
+    await wait(200);
+    r = await ack(surv, 'action:pickup');
+  }
+  assert.ok(r.ok && r.hide && r.kind === 'dumpster', JSON.stringify(r));
   all.forEach((x) => x.disconnect());
 });
 

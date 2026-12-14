@@ -42,8 +42,8 @@ function atmosphereTextures(scene) {
 export function dressScene(scene,map,lights,flames) {
   atmosphereTextures(scene);
   // El instituto del modo normal está rodeado de bosque: comparte su atmósfera
-  const school=map.theme==='school'&&!map.yard,forest=!school&&map.theme!=='village';
-  const outside=forest;
+  const school=map.theme==='school'&&!map.yard,city=map.theme==='city',forest=!school&&!city&&map.theme!=='village';
+  const outside=forest||city; // la ciudad: niebla y ceniza en vez de polen
   const add=(x,y,k,d)=>scene.add.image(x,y,k).setBlendMode(Phaser.BlendModes.ADD).setDepth(d);
   for(const l of lights){
     if(l.kind==='fluor')l.reflection=add(l.x,l.y-18,'fluorescent',1.8).setAlpha(.46);

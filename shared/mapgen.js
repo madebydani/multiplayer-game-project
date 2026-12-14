@@ -139,14 +139,76 @@
     return { compound: { x: x0, y: y0, w, h }, aul, gym, lib, din, inf, court, patio, ritual, grove, gates };
   }
 
+  /**
+   * Ciudad derrumbada (solo modo normal). Cuadrícula de calles y manzanas.
+   * Casi todo son torres macizas en las que no se entra; unos pocos locales a pie
+   * de calle (planta baja) sí tienen interior. Cada manzana recibe un papel:
+   * torres, local, plaza, evacuación (altar del Ritual), santuario de Mergo
+   * (Tótem) o ruina (torres caídas).
+   */
+  function planCity(rng, cols, rows, big) {
+    const W = cols * T;
+    const H = rows * T;
+    const SW = 128; // ancho de calle
+    const nx = big ? 5 : 4;
+    const ny = big ? 4 : 3;
+    const lines = (total, n) => {
+      const bw = Math.floor((total - (n + 1) * SW) / n / 16) * 16;
+      const out = [0];
+      for (let k = 1; k < n; k++) out.push(k * (bw + SW) + rng.int(-1, 1) * 32);
+      out.push(total - SW);
+      return out;
+    };
+    const xs = lines(W, nx);
+    const ys = lines(H, ny);
+    const streets = [];
+    for (const x of xs) streets.push({ x, y: 0, w: SW, h: H, dir: 'v' });
+    for (const y of ys) streets.push({ x: 0, y, w: W, h: SW, dir: 'h' });
+    const blocks = [];
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        blocks.push({ id: blocks.length, i, j, x: xs[i] + SW, y: ys[j] + SW, w: xs[i + 1] - xs[i] - SW, h: ys[j + 1] - ys[j] - SW, role: 'towers' });
+      }
+    }
+    const at = (i, j) => blocks[j * nx + i];
+    const dd = (a, b) => (a.i - b.i) * (a.i - b.i) + (a.j - b.j) * (a.j - b.j);
+    const plaza = at(Math.floor((nx - 1) / 2) + (nx % 2 ? 0 : rng.int(0, 1)), Math.floor((ny - 1) / 2) + (ny % 2 ? 0 : rng.int(0, 1)));
+    plaza.role = 'plaza';
+    const corners = blocks.filter((b) => (b.i === 0 || b.i === nx - 1) && (b.j === 0 || b.j === ny - 1));
+    const evac = rng.pick(corners);
+    evac.role = 'evac';
+    const free = () => blocks.filter((b) => b.role === 'towers');
+    const far = free().sort((a, b) => dd(b, evac) - dd(a, evac) || a.id - b.id);
+    const shrine = far[rng.int(0, Math.min(2, far.length - 1))];
+    shrine.role = 'shrine';
+    // Locales en los que se puede entrar, repartidos por la ciudad
+    const shops = big ? ['market', 'pharmacy', 'police', 'cafe'] : ['market', 'pharmacy', 'police'];
+    const taken = [];
+    for (const type of shops) {
+      const pool = rng.shuffle(free());
+      const pick = pool.find((b) => taken.every((t) => dd(t, b) >= 2)) || pool[0];
+      if (!pick) break;
+      pick.role = 'shop';
+      pick.shop = type;
+      taken.push(pick);
+    }
+    for (let k = 0; k < (big ? 2 : 1); k++) {
+      const pool = free();
+      if (pool.length > 2) pool[rng.int(0, pool.length - 1)].role = 'ruin';
+    }
+    return { SW, xs, ys, streets, blocks, plaza: plaza.id, evac: evac.id, shrine: shrine.id };
+  }
+
 
   function generateMap(seed, playerCount, opts) {
     opts = opts || {};
     const rng = RNG.createRng(seed);
     const big = playerCount >= 4;
     const school = opts.type === 'school';
-    const cols = school ? (big ? 96 : 84) : big ? 100 : 80;
-    const rows = school ? (big ? 72 : 64) : big ? 75 : 60;
+    const urban = opts.type === 'city';
+    const theme = school ? 'school' : urban ? 'city' : 'forest';
+    const cols = school ? (big ? 96 : 84) : urban ? (big ? 100 : 88) : big ? 100 : 80;
+    const rows = school ? (big ? 72 : 64) : urban ? (big ? 76 : 66) : big ? 75 : 60;
     const W = cols * T;
     const H = rows * T;
 
@@ -156,10 +218,11 @@
     for (let i = 0; i < ground.length; i++) ground[i] = rng.int(0, 3);
 
     const yard = school ? planYard(rng, cols, rows, big) : null;
+    const city = urban ? planCity(rng, cols, rows, big) : null;
     const pois = [];
     const pathCells = [];
 
-    if (yard) {
+    if (yard || city) {
       // el recinto, sus caminos y sus pabellones se construyen más abajo
     } else {
     // ---------- 2. Puntos de interés ----------
@@ -730,8 +793,322 @@
       }
     }
 
+    if (city) {
+      // ---------- Ciudad derrumbada: manzanas, torres, locales y calles ----------
+      const Cc = city;
+      const SIDE = 28; // acera entre la calle y las fachadas
+      const ALLEY = 72; // callejón entre torres (cabe un jugador con holgura)
+      const OFFS9 = [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+      const HEX = [[1, 0], [0.5, 0.866], [-0.5, 0.866], [-1, 0], [-0.5, -0.866], [0.5, -0.866]];
+      const j = (k) => rng.int(-k, k) * 16;
+      const snap = (v) => Math.round(v / 16) * 16;
+      /** Pieza de la ciudad. Sin gap se coloca tal cual (pegada a una pared). */
+      const cty = (kind, s, extra, gap, ignore) => {
+        const shape = s.r !== undefined ? { t: 'c', x: s.x, y: s.y, r: s.r } : { t: 'r', x: s.x, y: s.y, w: s.w, h: s.h };
+        const prop = Object.assign({ type: 'cty', kind }, s, extra || {});
+        return gap === undefined ? addObstacle(shape, prop) : tryPlace(shape, prop, gap, ignore);
+      };
+      const deco = (type, x, y, rot) => indoor.push({ type, x: Math.round(x), y: Math.round(y), rot: rot || 0 });
+      const freeSpot = (area, ox, oy, away) => {
+        for (const d of [0, 24, 48, 72, 96, 120, 144]) {
+          for (const [u, v] of OFFS9) {
+            const px = Math.round(ox + u * d);
+            const py = Math.round(oy + v * d);
+            if (px < area.x + 34 || py < area.y + 34 || px > area.x + area.w - 34 || py > area.y + area.h - 34) continue;
+            if (away && (px - away.x) * (px - away.x) + (py - away.y) * (py - away.y) < 80 * 80) continue;
+            if (placer.canPlace({ t: 'c', x: px, y: py, r: 22 }, 4)) return { x: px, y: py };
+          }
+        }
+        return { x: Math.round(ox), y: Math.round(oy) };
+      };
+      const scatter = (area, count, types) => {
+        for (let k = 0; k < count * 3 && count > 0; k++) {
+          const px = rng.int(area.x + 14, area.x + area.w - 14);
+          const py = rng.int(area.y + 14, area.y + area.h - 14);
+          if (!placer.canPlace({ t: 'c', x: px, y: py, r: 9 }, 0)) continue;
+          deco(rng.pick(types), px, py, rng.range(-3.1, 3.1));
+          count--;
+        }
+      };
+      const paint = (x, y) => {
+        const cx = Math.floor(x / T);
+        const cy = Math.floor(y / T);
+        if (cx < 1 || cy < 1 || cx >= cols - 1 || cy >= rows - 1) return;
+        const id = cy * cols + cx;
+        if (reserved[id] === 3 || reserved[id] === 1) return;
+        reserved[id] = 1;
+        pathCells.push(id);
+      };
+      reserveRect(0, 0, W - 1, H - 1, 2);
+      for (const s of Cc.streets) for (let y = s.y + 16; y < s.y + s.h; y += T) for (let x = s.x + 16; x < s.x + s.w; x += T) paint(x, y);
+
+      // ---- Torres macizas: no se entra. El cliente levanta la fachada sobre su planta.
+      const towers = [];
+      const tower = (x, y, w, h, extra) => {
+        const p = { type: 'tower', x, y, w, h, lift: 56 + rng.int(0, 5) * 16, v: rng.int(0, 3), broken: rng.chance(0.16) ? 1 : 0, lean: 0 };
+        if (rng.chance(0.14)) p.lean = rng.chance(0.5) ? 1 : -1;
+        Object.assign(p, extra || {});
+        const id = addObstacle({ t: 'r', x, y, w, h }, p);
+        reserveRect(x + 4, y + 4, w - 8, h - 8, 3);
+        towers.push(p);
+        return id;
+      };
+      /** Llena un rectángulo de torres separadas por callejones que lo cruzan de lado a lado. */
+      const fillTowers = (r) => {
+        if (r.w < 112 || r.h < 112) return;
+        const horiz = r.w >= r.h;
+        const len = horiz ? r.w : r.h;
+        const pieces = len >= 480 ? rng.int(2, 3) : len >= 296 ? rng.int(1, 2) : 1;
+        const usable = len - (pieces - 1) * ALLEY;
+        let cur = 0;
+        for (let k = 0; k < pieces; k++) {
+          const remain = pieces - k;
+          let size = k === pieces - 1 ? len - cur : snap(usable / pieces) + j(2);
+          if (k < pieces - 1) size = Math.max(112, Math.min(size, len - cur - (remain - 1) * (112 + ALLEY)));
+          if (horiz) tower(r.x + cur, r.y, size, r.h);
+          else tower(r.x, r.y + cur, r.w, size);
+          cur += size + ALLEY;
+        }
+      };
+      const debris = (area, n, avoid) => {
+        for (let k = 0, placed = 0; k < n * 5 && placed < n; k++) {
+          const x = rng.int(area.x + 30, area.x + area.w - 30);
+          const y = rng.int(area.y + 30, area.y + area.h - 30);
+          if (avoid && (x - avoid.x) * (x - avoid.x) + (y - avoid.y) * (y - avoid.y) < avoid.r * avoid.r) continue;
+          if (cty('debris', { x, y, r: rng.int(16, 28) }, { v: rng.int(0, 2) }, 40) >= 0) placed++;
+        }
+      };
+      Cc.green = []; // zonas con maleza (arbustos para esconderse)
+
+      // ---- Locales con interior (solo la planta baja)
+      const SHOP = { market: [320, 224], pharmacy: [224, 176], police: [288, 208], cafe: [240, 176] };
+      const locker = (x, y, area) => {
+        const shape = { t: 'r', x, y, w: 30, h: 20 };
+        addObstacle(shape, { type: 'locker', x, y, w: 30, h: 20, dir: 'down' });
+        addHide('locker', Object.assign({}, shape, { area }));
+      };
+      const furnish = (hs, In, left) => {
+        const fx = (u, w) => (left ? In.x + u : In.x + In.w - u - w); // medido desde la pared sin puerta
+        if (hs.type === 'market') {
+          cty('fridge', { x: In.x + 32, y: In.y, w: In.w - 64, h: 26 });
+          cty('shelf', { x: In.x + 56, y: In.y + 84, w: In.w - 112, h: 22 }, { v: rng.int(0, 2) }, 36);
+          scatter(In, 7, ['cty_can', 'cty_can', 'cty_box', 'cty_paper', 'cty_cart']);
+          hs.chest = freeSpot(In, In.x + In.w / 2, In.y + In.h - 22);
+          hs.mchest = freeSpot(In, fx(30, 0), In.y + 44, hs.chest);
+        } else if (hs.type === 'pharmacy') {
+          cty('counter', { x: In.x + 24, y: In.y, w: In.w - 48, h: 28 }, { v: 0 });
+          cty('shelf', { x: fx(0, 22), y: In.y + 52, w: 22, h: 72 }, { v: 2 });
+          scatter(In, 5, ['cty_pills', 'cty_pills', 'cty_box', 'cty_paper']);
+          hs.rare = true; // cofre raro: Botiquín
+          hs.chest = freeSpot(In, In.x + In.w / 2, In.y + In.h / 2 + 8);
+          hs.mchest = freeSpot(In, fx(48, 0), In.y + In.h - 40, hs.chest);
+        } else if (hs.type === 'police') {
+          for (let k = 0; k < 3; k++) locker(fx(12 + k * 34, 30), In.y, In);
+          cty('desk', { x: In.x + snap(In.w / 2) - 72, y: In.y + 84, w: 56, h: 28 }, { v: 0 }, 36);
+          cty('desk', { x: In.x + snap(In.w / 2) + 20, y: In.y + 84, w: 56, h: 28 }, { v: 1 }, 36);
+          deco('cty_board', fx(150, 0), In.y + 6, 0);
+          scatter(In, 5, ['cty_paper', 'cty_paper', 'cty_box', 'cty_cup']);
+          hs.chest = freeSpot(In, In.x + In.w / 2, In.y + In.h - 34);
+          hs.mchest = freeSpot(In, fx(40, 0), In.y + In.h - 40, hs.chest);
+        } else {
+          cty('counter', { x: In.x + 20, y: In.y, w: In.w - 40, h: 28 }, { v: 1 });
+          for (const u of [0.32, 0.7]) cty('table', { x: In.x + snap(In.w * u), y: In.y + snap(In.h * 0.62), r: 16 }, null, 36);
+          scatter(In, 6, ['cty_chair', 'cty_chair', 'cty_cup', 'cty_paper']);
+          hs.chest = freeSpot(In, In.x + In.w / 2, In.y + 52);
+          hs.mchest = freeSpot(In, fx(40, 0), In.y + In.h - 36, hs.chest);
+        }
+        lights.push({ x: In.x + Math.round(In.w / 2), y: In.y + Math.round(In.h / 2), r: 170, kind: 'fluor' });
+      };
+      const shopBlock = (B, I) => {
+        const type = B.shop;
+        const sw = Math.min(SHOP[type][0], I.w);
+        const sh = Math.min(SHOP[type][1], I.h);
+        const left = rng.chance(0.5);
+        const x = left ? I.x : I.x + I.w - sw;
+        const y = I.y + I.h - sh; // el escaparate da a la calle del sur
+        const ds = buildWalls(x, y, sw, sh, [
+          { side: 'bottom', at: snap((sw - 96) / 2) + j(1), len: 96 },
+          { side: left ? 'right' : 'left', at: snap((sh - 2 * WT - 80) / 2), len: 80 },
+        ], 'city');
+        reserveRect(x, y, sw, sh, 3);
+        const In = { x: x + WT, y: y + WT, w: sw - 2 * WT, h: sh - 2 * WT };
+        const hs = { id: houses.length, kind: 'shop', type, x, y, w: sw, h: sh, wt: WT, doors: ds, rooms: [Object.assign({ type }, In)], v: houses.length % 2, left };
+        houses.push(hs);
+        pois.push({ x: x + Math.round(sw / 2), y: y + Math.round(sh / 2), kind: 'room' });
+        furnish(hs, In, left);
+        if (I.h - sh - ALLEY >= 112) fillTowers({ x: I.x, y: I.y, w: I.w, h: I.h - sh - ALLEY });
+        const sideW = I.w - sw - ALLEY;
+        if (sideW >= 112) fillTowers({ x: left ? x + sw + ALLEY : I.x, y, w: sideW, h: sh });
+      };
+
+      for (const B of Cc.blocks) {
+        const I = { x: B.x + SIDE, y: B.y + SIDE, w: B.w - 2 * SIDE, h: B.h - 2 * SIDE };
+        const cx = B.x + snap(B.w / 2);
+        const cy = B.y + snap(B.h / 2);
+        if (B.role === 'towers') fillTowers(I);
+        else if (B.role === 'shop') shopBlock(B, I);
+        else if (B.role === 'ruin') {
+          // la mitad de la manzana sigue en pie; la otra mitad es un campo de escombros
+          const top = snap(I.h * 0.45);
+          fillTowers({ x: I.x, y: I.y, w: I.w, h: top });
+          const rest = { x: I.x, y: I.y + top + ALLEY, w: I.w, h: I.h - top - ALLEY };
+          if (rest.w >= 160 && rest.h >= 128) tower(rest.x + (rng.chance(0.5) ? 0 : rest.w - 144), rest.y + rest.h - 112, 144, 112, { broken: 1, lift: 40, lean: 0 });
+          debris(rest, 7);
+          cty('car', { x: rest.x + rng.int(40, Math.max(41, rest.w - 120)), y: rest.y + 30, w: 72, h: 34 }, { v: 3, dir: 'h', flip: rng.chance(0.5) }, 36);
+          Cc.green.push(rest);
+        } else if (B.role === 'plaza') {
+          // Plaza mayor: jardines crecidos, fuente seca y el campanario
+          cty('fountain', { x: cx, y: cy, r: 30 }, null, 36);
+          for (let k = 0, n = 0; k < 60 && n < (big ? 12 : 9); k++) {
+            const tx = rng.int(B.x + 50, B.x + B.w - 50);
+            const ty = rng.int(B.y + 50, B.y + B.h - 50);
+            if (Math.abs(tx - cx) < 56 || Math.abs(ty - cy) < 56) continue; // los dos paseos quedan libres
+            const r = rng.int(14, 19);
+            if (tryPlace({ t: 'c', x: tx, y: ty, r }, { type: 'tree', x: tx, y: ty, r, canopy: rng.int(46, 64), v: rng.int(0, 3) }, 48) >= 0) n++;
+          }
+          for (const [u, v] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const vertical = u !== 0;
+            cty('bench', { x: cx + u * 90 - (vertical ? 10 : 32), y: cy + v * 90 - (vertical ? 32 : 10), w: vertical ? 20 : 64, h: vertical ? 64 : 20 }, { v: rng.int(0, 1) }, 30);
+          }
+          for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const lx = cx + u * 64;
+            const ly = cy + v * 64;
+            if (cty('lamp', { x: lx, y: ly, r: 7 }, null, 30) >= 0 && (u + v) % 2 === 0) lights.push({ x: lx, y: ly, r: 210, kind: 'lamp' });
+          }
+          for (let k = 0; k < (big ? 22 : 16); k++) {
+            const bx = rng.int(B.x + 30, B.x + B.w - 30);
+            const by = rng.int(B.y + 30, B.y + B.h - 30);
+            if (Math.abs(bx - cx) < 50 || Math.abs(by - cy) < 50) continue;
+            schoolBushes.push({ x: bx, y: by, r: rng.int(20, 28), v: rng.int(0, 2) });
+          }
+          Cc.walks = [[[B.x, cy], [B.x + B.w, cy]], [[cx, B.y], [cx, B.y + B.h]]];
+          for (const [[ax, ay], [bx, by]] of Cc.walks) {
+            for (let s = 0; s <= 40; s++) {
+              const px = ax + ((bx - ax) * s) / 40;
+              const py = ay + ((by - ay) * s) / 40;
+              paint(px, py);
+            }
+          }
+          pois.push({ x: cx, y: cy, kind: 'hall' }); // el Campanario sale junto a la fuente
+        } else if (B.role === 'evac') {
+          // Punto de evacuación: helipuerto rodeado de sacos terreros
+          Cc.pad = { x: cx, y: cy };
+          for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const ox = cx + sx * 176;
+            const oy = cy + sy * 176;
+            const hx = sx < 0 ? ox : ox - 96;
+            const vy = sy < 0 ? oy : oy - 96;
+            const hy = sy < 0 ? oy : oy - 24;
+            const vx = sx < 0 ? ox : ox - 24;
+            if (!placer.canPlace({ t: 'r', x: Math.min(hx, vx), y: Math.min(vy, hy), w: 96, h: 96 }, 8)) continue;
+            cty('sandbag', { x: hx, y: hy, w: 96, h: 24 });
+            cty('sandbag', { x: vx, y: sy < 0 ? oy + 24 : vy, w: 24, h: 72 });
+          }
+          Cc.floods = [];
+          for (const [sx, sy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const fx = cx + sx * 150;
+            const fy = cy + sy * 150;
+            if (cty('flood', { x: fx, y: fy, r: 9 }, { sx, sy }, 20) >= 0) Cc.floods.push({ x: fx, y: fy, sx, sy });
+          }
+          cty('tent', { x: B.x + 36, y: B.y + 36, w: 96, h: 72 }, null, 36);
+          cty('crate', { x: B.x + B.w - 84, y: B.y + 40, w: 44, h: 36 }, { v: 0 }, 30);
+          cty('crate', { x: B.x + B.w - 84, y: B.y + B.h - 80, w: 44, h: 36 }, { v: 1 }, 30);
+          cty('barrier', { x: B.x + 36, y: B.y + B.h - 52, w: 96, h: 22 }, null, 30);
+          lights.push({ x: cx, y: cy, r: 260, kind: 'lamp' });
+          pois.push({ x: cx, y: cy, kind: 'evac' });
+        } else if (B.role === 'shrine') {
+          // Santuario de Mergo: un solar en ruinas con el Tótem entre bidones ardiendo
+          const corner = rng.int(0, 3);
+          tower(corner % 2 ? I.x + I.w - 144 : I.x, corner < 2 ? I.y : I.y + I.h - 128, 144, 128, { broken: 1, lift: 48, lean: 0 });
+          for (let k = 0; k < 6; k++) {
+            const bx = Math.round(cx + HEX[k][0] * 104);
+            const by = Math.round(cy + HEX[k][1] * 104);
+            if (cty('firebarrel', { x: bx, y: by, r: 13 }, null, 20) >= 0 && k % 2 === 0) lights.push({ x: bx, y: by, r: 170, kind: 'fire' });
+          }
+          totems.push({ x: cx, y: cy });
+          lights.push({ x: cx, y: cy, r: 150, kind: 'totem' });
+          debris(I, big ? 9 : 7, { x: cx, y: cy, r: 175 });
+          Cc.shrineAt = { x: cx, y: cy };
+          Cc.green.push(I);
+          pois.push({ x: cx, y: cy, kind: 'shrine' });
+        }
+      }
+
+      // ---- Calles: coches abandonados, un autobús, vallas, un socavón y farolas
+      const SWc = Cc.SW;
+      const segs = [];
+      for (let k = 0; k < Cc.ys.length; k++) {
+        for (let i = 0; i + 1 < Cc.xs.length; i++) segs.push({ dir: 'h', a: Cc.xs[i] + SWc, b: Cc.xs[i + 1], at: Cc.ys[k] });
+      }
+      for (let k = 0; k < Cc.xs.length; k++) {
+        for (let i = 0; i + 1 < Cc.ys.length; i++) segs.push({ dir: 'v', a: Cc.ys[i] + SWc, b: Cc.ys[i + 1], at: Cc.xs[k] });
+      }
+      const inner = segs.filter((s) => s.at > 0 && s.at < (s.dir === 'h' ? H : W) - SWc);
+      const busSeg = inner.length ? inner[rng.int(0, inner.length - 1)] : null;
+      if (busSeg && busSeg.b - busSeg.a > 260) {
+        const along = busSeg.a + rng.int(40, busSeg.b - busSeg.a - 216);
+        const s = busSeg.dir === 'h' ? { x: along, y: busSeg.at + 37, w: 176, h: 54 } : { x: busSeg.at + 37, y: along, w: 54, h: 176 };
+        cty('bus', s, { dir: busSeg.dir, flip: rng.chance(0.5) }, 36);
+      }
+      for (const s of segs) {
+        for (let n = rng.int(0, 2); n > 0; n--) {
+          const along = rng.int(s.a + 12, Math.max(s.a + 13, s.b - 84));
+          const lane = s.at + 64 + rng.pick([-30, 0, 30]);
+          const shape = s.dir === 'h' ? { x: along, y: lane - 17, w: 72, h: 34 } : { x: lane - 17, y: along, w: 34, h: 72 };
+          cty('car', shape, { v: rng.int(0, 3), dir: s.dir, flip: rng.chance(0.5) }, 36);
+        }
+      }
+      for (let k = 0; k < (big ? 6 : 4); k++) {
+        const s = segs[rng.int(0, segs.length - 1)];
+        const along = rng.int(s.a + 20, Math.max(s.a + 21, s.b - 100));
+        const shape = s.dir === 'h' ? { x: along, y: s.at + 64 + rng.pick([-36, 26]) - 11, w: 80, h: 22 } : { x: s.at + 64 + rng.pick([-36, 26]) - 11, y: along, w: 22, h: 80 };
+        cty('barrier', shape, null, 36);
+      }
+      // socavón en un cruce interior
+      if (Cc.xs.length > 2 && Cc.ys.length > 2) {
+        const ix = Cc.xs[rng.int(1, Cc.xs.length - 2)] + 64;
+        const iy = Cc.ys[rng.int(1, Cc.ys.length - 2)] + 64;
+        if (cty('crater', { x: ix, y: iy, r: 42 }, null, 36) >= 0) Cc.crater = { x: ix, y: iy, r: 42 };
+      }
+      // farolas en las esquinas de las manzanas (algunas siguen encendidas)
+      for (const B of Cc.blocks) {
+        if (B.role === 'plaza') continue;
+        for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          if (!rng.chance(0.45)) continue;
+          const lx = u ? B.x + B.w - 12 : B.x + 12;
+          const ly = v ? B.y + B.h - 12 : B.y + 12;
+          if (cty('lamp', { x: lx, y: ly, r: 6 }, null, 4) >= 0 && rng.chance(0.5)) lights.push({ x: lx, y: ly, r: 200, kind: 'lamp' });
+        }
+      }
+      // bidones ardiendo por las calles
+      for (let k = 0, n = 0; k < 40 && n < (big ? 6 : 4); k++) {
+        const s = segs[rng.int(0, segs.length - 1)];
+        const along = rng.int(s.a + 20, Math.max(s.a + 21, s.b - 20));
+        const side = s.at + rng.pick([22, 106]);
+        const px = s.dir === 'h' ? along : side;
+        const py = s.dir === 'h' ? side : along;
+        if (cty('firebarrel', { x: px, y: py, r: 12 }, null, 36) >= 0) {
+          lights.push({ x: px, y: py, r: 190, kind: 'fire' });
+          n++;
+        }
+      }
+      // Escondites: contenedores pegados a las fachadas, repartidos por la ciudad
+      const wantedBins = big ? 8 : 6;
+      let bins = 0;
+      for (const t of rng.shuffle(towers.slice())) {
+        if (bins >= wantedBins) break;
+        if (t.w < 140 || t.broken) continue;
+        const shape = { t: 'r', x: t.x + rng.int(16, t.w - 76), y: t.y + t.h + 2, w: 60, h: 32 };
+        if (hides.some((h) => (h.x - shape.x) * (h.x - shape.x) + (h.y - shape.y) * (h.y - shape.y) < 420 * 420)) continue;
+        if (tryPlace(shape, { type: 'cty', kind: 'dumpster', x: shape.x, y: shape.y, w: 60, h: 32, v: rng.int(0, 1) }, 36, t.o) >= 0) {
+          addHide('dumpster', shape);
+          bins++;
+        }
+      }
+    }
+
     pois.forEach((p) => {
-      if (yard) return; // el bloque del instituto ya ha construido sus puntos de interés
+      if (yard || city) return; // el instituto y la ciudad ya han construido sus puntos de interés
       if (p.kind === 'house') {
         // Casa de 8x6 casillas con puertas en esquinas opuestas
         const w = 8 * T;
@@ -888,7 +1265,7 @@
       if (roll > 0.3 + groveDensity(x, y) * 0.7) continue;
       tryPlace({ t: 'c', x, y, r }, { type: 'tree', x, y, r, canopy: Math.round(r * 2.5 + extra), v, dead: false });
     }
-    const rockAttempts = yard ? (big ? 140 : 100) : (big ? 260 : 180);
+    const rockAttempts = city ? 0 : yard ? (big ? 140 : 100) : (big ? 260 : 180);
     for (let a = 0; a < rockAttempts; a++) {
       const x = Math.round(rng.range(30, W - 30));
       const y = Math.round(rng.range(30, H - 30));
@@ -896,14 +1273,14 @@
       const v = rng.int(0, 2);
       const tile = Math.floor(y / T) * cols + Math.floor(x / T);
       const onStreet = reserved[tile] === 1;
-      if (reserved[tile] === 3 || (yard && reserved[tile] !== 0)) continue;
+      if (reserved[tile] === 3 || ((yard || city) && reserved[tile] !== 0)) continue;
       if (onStreet) continue;
       tryPlace({ t: 'c', x, y, r }, { type: 'rock', x, y, r, v });
     }
 
     // Escondites exteriores: troncos huecos
     {
-      const wanted = school ? 0 : big ? 7 : 5;
+      const wanted = school || city ? 0 : big ? 7 : 5;
       let placed = 0;
       for (let a = 0; a < 800 && placed < wanted; a++) {
         const x = Math.round(rng.range(80, W - 80));
@@ -930,7 +1307,7 @@
 
     // ---------- Arbustos (sin colisión, sirven para esconderse) ----------
     const bushes = schoolBushes;
-    const bushCount = yard ? (big ? 80 : 60) : Math.round(big ? 170 : 115);
+    const bushCount = city ? (big ? 60 : 44) : yard ? (big ? 80 : 60) : Math.round(big ? 170 : 115);
     for (let a = 0; a < bushCount * 4 && bushes.length < bushCount; a++) {
       const x = Math.round(rng.range(40, W - 40));
       const y = Math.round(rng.range(40, H - 40));
@@ -938,6 +1315,7 @@
       const v = rng.int(0, 2);
       const tile = Math.floor(y / T) * cols + Math.floor(x / T);
       if (reserved[tile] === 1 || reserved[tile] === 3 || (yard && reserved[tile] !== 0)) continue;
+      if (city && !city.green.some((g) => x > g.x && y > g.y && x < g.x + g.w && y < g.y + g.h)) continue;
       if (Collision.blocked(index, x, y, r * 0.6)) continue;
       bushes.push({ x, y, r, v });
     }
@@ -989,12 +1367,56 @@
       if (!Collision.blocked(index, cx * T + T / 2, cy * T + T / 2, PR + 12)) spawnCells.push(i);
     }
 
+    if (city) {
+      // Los bots navegan por celdas de 32 px: los cofres de los locales van a una celda alcanzable
+      const cellOk = (x, y) => reachable[Math.floor(y / T) * cols + Math.floor(x / T)] && !Collision.blocked(index, x, y, PR + 2);
+      for (const h of houses) {
+        for (const key of ['chest', 'mchest']) {
+          const c = h[key];
+          if (!c || cellOk(c.x, c.y)) continue;
+          const other = h[key === 'chest' ? 'mchest' : 'chest'];
+          let best = null;
+          let bestD = Infinity;
+          for (let ty = Math.floor(h.y / T); ty <= Math.floor((h.y + h.h) / T); ty++) {
+            for (let tx = Math.floor(h.x / T); tx <= Math.floor((h.x + h.w) / T); tx++) {
+              const px = tx * T + T / 2;
+              const py = ty * T + T / 2;
+              if (px < h.x + WT + 20 || py < h.y + WT + 20 || px > h.x + h.w - WT - 20 || py > h.y + h.h - WT - 20 || !cellOk(px, py)) continue;
+              if (other && (other.x - px) * (other.x - px) + (other.y - py) * (other.y - py) < 64 * 64) continue;
+              const d = (px - c.x) * (px - c.x) + (py - c.y) * (py - c.y);
+              if (d < bestD) {
+                bestD = d;
+                best = { x: px, y: py };
+              }
+            }
+          }
+          if (best) h[key] = best;
+        }
+      }
+      // Escondites a los que no se puede llegar: se quedan como simple decorado
+      const usable = hides.filter((h) => {
+        for (let dx = -60; dx <= 60; dx += 6) {
+          for (let dy = -60; dy <= 60; dy += 6) {
+            const x = h.x + h.w / 2 + dx;
+            const y = h.y + h.h / 2 + dy;
+            if (x < 0 || y < 0 || x >= W || y >= H || !reachable[Math.floor(y / T) * cols + Math.floor(x / T)]) continue;
+            if (Collision.blocked(index, x, y, PR) || Collision.distanceTo(h, x, y) > C.HIDE.RANGE - 2) continue;
+            if (h.area && !(x > h.area.x && x < h.area.x + h.area.w && y > h.area.y && y < h.area.y + h.area.h)) continue;
+            return true;
+          }
+        }
+        return false;
+      });
+      hides.length = 0;
+      usable.forEach((h, i) => hides.push(Object.assign(h, { id: i })));
+    }
+
     // Campanario de los supervivientes: junto a la última hoguera, en un hueco
     // libre y alcanzable (se busca en anillos alrededor, sin usar el azar)
     const bells = [];
     const camps = pois.filter((p) => p.kind === 'camp');
     // bosque: junto a la última hoguera; pueblo: en la plaza
-    const bellPoi = school ? pois.find((p) => p.kind === 'hall') : camps[camps.length - 1];
+    const bellPoi = school || city ? pois.find((p) => p.kind === 'hall') : camps[camps.length - 1];
     if (bellPoi) {
       const OFFS = [[1, 0], [0, 1], [-1, 0], [0, -1], [0.7, 0.7], [-0.7, 0.7], [-0.7, -0.7], [0.7, -0.7]];
       search: for (let rad = 100; rad <= 220; rad += 30) {
@@ -1013,13 +1435,14 @@
 
     // Checksum de la parte que afecta a la jugabilidad (obstáculos)
     const checksum = RNG.hashString(
-      obstacles.map((o) => (o.t === 'c' ? `c${o.x},${o.y},${o.r}` : `r${o.x},${o.y},${o.w},${o.h}`)).join('|') + `#${W}x${H}#${school ? 'school' : 'forest'}`
+      obstacles.map((o) => (o.t === 'c' ? `c${o.x},${o.y},${o.r}` : `r${o.x},${o.y},${o.w},${o.h}`)).join('|') + `#${W}x${H}#${theme}`
     );
 
     const map = {
       seed,
-      theme: school ? 'school' : 'forest',
+      theme,
       ...(yard ? { yard } : {}),
+      ...(city ? { city } : {}),
       playerCount,
       cols,
       rows,
@@ -1121,6 +1544,26 @@
         din && { type: 'fuel', at: freeNear(din.x + 64, din.y + 64, din.id) },
         shed && { type: 'toolbox', at: freeNear(shed.x + shed.w + 44, shed.y + shed.h / 2) },
       ].filter((w) => w && w.at);
+    } else if (map.city) {
+      // Ciudad: piezas de la radio de evacuación. Se llevan al helipuerto.
+      const pad = map.city.pad;
+      if (!pad) return null;
+      altar = { x: pad.x, y: pad.y, r: 112, pad: true };
+      const shop = (type) => map.houses.find((h) => h.type === type);
+      const inShop = (h, u, v) => h && freeNear(h.x + h.w * u, h.y + h.h * v, h.id);
+      const cars = map.props.filter((p) => p.type === 'cty' && (p.kind === 'car' || p.kind === 'bus')).sort((a, b) => d2(b, altar) - d2(a, altar) || a.x - b.x);
+      const car = cars.length ? cars[rng.int(0, Math.min(2, cars.length - 1))] : null;
+      const ruin = map.city.blocks.filter((b) => b.role === 'ruin' || b.role === 'shrine').sort((a, b) => d2(b, altar) - d2(a, altar) || a.id - b.id)[0];
+      const police = shop('police');
+      const pharmacy = shop('pharmacy');
+      const market = shop('market');
+      wanted = [
+        police && { type: 'radio', at: inShop(police, 0.5, 0.62) },
+        car && { type: 'battery', at: freeNear(car.x + car.w / 2, car.y + car.h + 30) || freeNear(car.x + car.w / 2, car.y - 30) },
+        ruin && { type: 'antenna', at: freeNear(ruin.x + ruin.w / 2 + 120, ruin.y + ruin.h / 2) },
+        (pharmacy || market) && { type: 'flare', at: inShop(pharmacy || market, 0.3, 0.55) },
+        market && pharmacy && { type: 'flare', at: inShop(market, 0.7, 0.4) },
+      ].filter((w) => w && w.at);
     } else {
       const camp = map.pois.find((p) => p.kind === 'camp');
       const fire = camp && map.props.find((p) => p.type === 'campfire' && p.x === camp.x && p.y === camp.y);
@@ -1153,11 +1596,11 @@
       const cell = map.spawnCells[rng.int(0, map.spawnCells.length - 1)];
       const pt = { x: (cell % map.cols) * T + T / 2, y: Math.floor(cell / map.cols) * T + T / 2 };
       if (d2(pt, altar) < 600 * 600 || chosen.some((c) => d2(ground(c.at), pt) < 300 * 300)) continue;
-      chosen.push({ type: map.yard ? 'toolbox' : 'effigy', at: pt });
+      chosen.push({ type: map.yard ? 'toolbox' : map.city ? 'battery' : 'effigy', at: pt });
     }
     if (chosen.length < count) return null;
     return {
-      kind: map.yard ? 'bus' : 'effigies',
+      kind: map.yard ? 'bus' : map.city ? 'evac' : 'effigies',
       altar,
       relics: chosen.slice(0, count).map((w, i) => ({ id: i, type: w.type, x: w.at.x, y: w.at.y })),
     };
@@ -1186,7 +1629,7 @@
       const onPath = map.reserved[tile] === 1;
       if (Collision.blocked(map.index, x, y, 6)) continue;
       let type;
-      if (onPath && map.yard) type = roll < 0.3 ? 'paper' : roll < 0.45 ? 'glass' : roll < 0.75 ? 'leaf' : 'pebble';
+      if (onPath && (map.yard || map.city)) type = roll < 0.3 ? 'paper' : roll < 0.45 ? 'glass' : roll < 0.75 ? 'leaf' : 'pebble';
       else if (onPath) type = roll < 0.6 ? 'pebble' : 'leaf';
       else if (roll < 0.42) type = 'grass';
       else if (roll < 0.6) type = 'leaf';
@@ -1225,6 +1668,7 @@
       playerCount: map.playerCount,
       theme: map.theme,
       ...(map.yard ? { yard: map.yard } : {}),
+      ...(map.city ? { city: map.city } : {}),
       cols: map.cols,
       rows: map.rows,
       tile: map.tile,

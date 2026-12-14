@@ -233,7 +233,11 @@ export class Screens {
     if (id === 'screen-lobby') this.renderLobby();
     if (id === 'screen-credits') this.loadStats();
     const first = id && document.querySelector(`#${id} input, #${id} .btn-primary`);
-    if (first && !('ontouchstart' in window)) setTimeout(() => first.focus(), 50);
+    // Sin desplazar: en pantallas bajas (portátiles) el foco en el botón de abajo
+    // dejaba la pantalla final desplazada hasta el final y el podio fuera de la vista.
+    if (first && !('ontouchstart' in window)) setTimeout(() => first.focus({ preventScroll: true }), 50);
+    const panel = id && document.querySelector(`#${id} .panel`);
+    if (panel) panel.scrollTop = 0;
   }
 
   /** Ajustes y Créditos: el monstruo de la portada avanza hasta la pose del cartel. */
@@ -440,6 +444,8 @@ export class Screens {
     sel.value = String(room.settings.durationMin);
     sel.disabled = !isHost;
     const mapSel = $('lobby-map');
+    // la ciudad solo existe en el modo normal
+    for (const o of mapSel.options) o.hidden = o.disabled = room.settings.mode === '67' && C.NORMAL_ONLY_MAPS.includes(o.value);
     mapSel.value = room.settings.mapType || 'forest';
     mapSel.disabled = !isHost;
     // bots: de 0 hasta llenar la sala con las personas que ya hay
@@ -527,7 +533,8 @@ export class Screens {
       time_up: summary.ritual && summary.winner === 'monsters' ? 'Se acabó el tiempo y los supervivientes no completaron el ritual' : '¡Se acabó el tiempo!',
       players_left: 'No quedan suficientes jugadores',
       server_error: 'Error en el servidor',
-      ritual: summary.ritual && summary.ritual.kind === 'bus' ? 'El autobús ha arrancado: los supervivientes escapan' : 'Los muñecos de paja han ardido en la Gran Hoguera',
+      ritual: summary.ritual && summary.ritual.kind === 'bus' ? 'El autobús ha arrancado: los supervivientes escapan'
+        : summary.ritual && summary.ritual.kind === 'evac' ? 'El helicóptero de rescate se lleva a los supervivientes' : 'Los muñecos de paja han ardido en la Gran Hoguera',
     };
     $('end-reason').textContent = reasons[summary.reason] || '';
     $('end-winner').innerHTML =

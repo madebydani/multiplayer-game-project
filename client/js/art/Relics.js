@@ -135,7 +135,68 @@ function toolbox(c) {
   line(c, '#b0303a', 2, [28, 11], [32, 5]);
 }
 
-const PAINTERS = { effigy, keys, battery, fuel, toolbox };
+/** Radio de emergencia militar con su auricular. */
+function radio(c) {
+  rbox(c, ink, 6, 10, 28, 24, 3);
+  rbox(c, '#3f4a2c', 7.5, 11.5, 25, 21, 2);
+  rbox(c, '#58653c', 7.5, 11.5, 25, 7, 2);
+  rbox(c, ink, 10, 20, 12, 9, 1.5);
+  rbox(c, '#10261c', 11, 21, 10, 7, 1);
+  line(c, '#7fff9a', 1, [12.5, 24.5], [15, 22.5], [17, 26], [19.5, 23.5]);
+  for (const [x, y] of [[26, 22], [26, 28]]) {
+    dot(c, ink, x, y, 3);
+    dot(c, '#b7b29c', x, y, 2);
+  }
+  line(c, ink, 3, [30, 10], [35, 2]);
+  line(c, '#b7b29c', 1.4, [30, 10], [35, 2]);
+  line(c, ink, 2.4, [8, 30], [3, 35], [6, 38]);
+  rbox(c, ink, 2, 34, 8, 5, 2);
+  rbox(c, '#2a3236', 3, 35, 6, 3, 1);
+  dot(c, '#c0392b', 30, 15, 1.4);
+}
+
+/** Antena plegable con su cable enrollado. */
+function antenna(c) {
+  line(c, ink, 5, [8, 34], [30, 6]);
+  line(c, '#b7b29c', 2.4, [8, 34], [30, 6]);
+  for (let k = 0; k < 4; k++) {
+    const x = 12 + k * 5;
+    const y = 29 - k * 6.4;
+    line(c, ink, 3.4, [x - 6, y - 4], [x + 6, y + 4]);
+    line(c, '#e6dfc4', 1.4, [x - 6, y - 4], [x + 6, y + 4]);
+  }
+  dot(c, '#c0392b', 30, 6, 2.4);
+  c.beginPath();
+  c.arc(24, 30, 6, 0, turn);
+  c.strokeStyle = ink;
+  c.lineWidth = 3.4;
+  c.stroke();
+  c.strokeStyle = '#2f2f2f';
+  c.lineWidth = 1.8;
+  c.stroke();
+  rbox(c, ink, 4, 31, 10, 7, 2);
+  rbox(c, '#4f6d78', 5, 32, 8, 5, 1.5);
+}
+
+/** Bengalas de señales atadas con cinta. */
+function flare(c) {
+  for (const [x, a] of [[13, -0.25], [20, 0], [27, 0.25]]) {
+    c.save();
+    c.translate(x, 22);
+    c.rotate(a);
+    rbox(c, ink, -4, -14, 8, 28, 2.5);
+    rbox(c, '#c0392b', -2.8, -12.8, 5.6, 25.6, 2);
+    box(c, '#e6dfc4', -2.8, -2, 5.6, 4);
+    rbox(c, ink, -3.4, -17, 6.8, 5, 1.5);
+    rbox(c, '#2a3236', -2.4, -16, 4.8, 3, 1);
+    c.restore();
+  }
+  box(c, ink, 9, 26, 22, 4);
+  box(c, '#e0b44c', 9.5, 26.6, 21, 2.6);
+  glow(c, 20, 6, 8, '#ff8a3a55');
+}
+
+const PAINTERS = { effigy, keys, battery, fuel, toolbox, radio, antenna, flare };
 
 export function prepareRelics(scene) {
   for (const [type, paint] of Object.entries(PAINTERS)) make(scene, 'relic_' + type, 40, 40, paint);
@@ -184,6 +245,27 @@ export function prepareRelics(scene) {
       c.save();
       c.rotate((k / 4) * turn + turn / 8);
       path(c, '#e8c36a55', [m - 34, -7, m - 20, 0, m - 34, 7]);
+      c.restore();
+    }
+    c.restore();
+  });
+  // Helipuerto: anillo de balizas que marca la zona de montaje de la radio
+  make(scene, 'altar_evac', 240, 240, (c, w) => {
+    const m = w / 2;
+    c.save();
+    c.translate(m, m);
+    c.strokeStyle = '#ffd16655';
+    c.lineWidth = 3;
+    c.setLineDash([14, 10]);
+    c.beginPath();
+    c.arc(0, 0, m - 8, 0, turn);
+    c.stroke();
+    c.setLineDash([]);
+    for (let k = 0; k < 8; k++) {
+      c.save();
+      c.rotate((k / 8) * turn);
+      dot(c, ink, m - 8, 0, 5);
+      dot(c, k % 2 ? '#ff6a3a' : '#ffd166', m - 8, 0, 3.4);
       c.restore();
     }
     c.restore();

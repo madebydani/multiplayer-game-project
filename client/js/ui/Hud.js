@@ -109,7 +109,8 @@ export class Hud {
     const sx = w / map.width;
     const sy = h / map.height;
     const yard = !!map.yard; // instituto del modo normal: recinto dentro del bosque
-    ctx.fillStyle = yard ? '#0a1f1d' : map.theme === 'school' ? '#1e3547' : '#081c26';
+    const city = map.theme === 'city';
+    ctx.fillStyle = city ? '#141a1e' : yard ? '#0a1f1d' : map.theme === 'school' ? '#1e3547' : '#081c26';
     ctx.fillRect(0, 0, w, h);
     if (yard) {
       const c0 = map.yard.compound;
@@ -118,7 +119,15 @@ export class Hud {
       ctx.fillStyle = '#2c2630';
       map.houses.forEach((hs) => ctx.fillRect(hs.x * sx, hs.y * sy, hs.w * sx, hs.h * sy));
     }
-    ctx.fillStyle = yard ? '#5c6a64' : map.theme === 'school' ? '#396276' : '#816346';
+    if (city) {
+      // la plaza en verde y los locales en los que se entra, más claros
+      const pz = map.city.blocks[map.city.plaza];
+      ctx.fillStyle = '#16362a';
+      ctx.fillRect(pz.x * sx, pz.y * sy, pz.w * sx, pz.h * sy);
+      ctx.fillStyle = '#4a3f34';
+      map.houses.forEach((hs) => ctx.fillRect(hs.x * sx, hs.y * sy, hs.w * sx, hs.h * sy));
+    }
+    ctx.fillStyle = city ? '#3d464c' : yard ? '#5c6a64' : map.theme === 'school' ? '#396276' : '#816346';
     map.pathCells.forEach((cell) => {
       const cx = cell % map.cols;
       const cy = (cell - cx) / map.cols;
@@ -132,7 +141,7 @@ export class Hud {
         ctx.arc(o.x * sx, o.y * sy, Math.max(1, o.r * sx * 2.2), 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = yard ? '#c9a47a' : map.theme === 'school' ? '#10212d' : '#b58359';
+        ctx.fillStyle = city ? '#7a6a60' : yard ? '#c9a47a' : map.theme === 'school' ? '#10212d' : '#b58359';
         ctx.fillRect(o.x * sx, o.y * sy, Math.max(1.5, o.w * sx), Math.max(1.5, o.h * sy));
       }
     });
@@ -153,7 +162,7 @@ export class Hud {
     this.ritual = sum;
     box.hidden = !sum;
     if (!sum) return;
-    const titles = { effigies: 'MUÑECOS DE PAJA', bus: 'AUTOBÚS' };
+    const titles = { effigies: 'MUÑECOS DE PAJA', bus: 'AUTOBÚS', evac: 'EVACUACIÓN' };
     box.dataset.kind = sum.kind;
     $('ritual-title').dataset.base = titles[sum.kind];
     $('ritual-slots').innerHTML = sum.relics

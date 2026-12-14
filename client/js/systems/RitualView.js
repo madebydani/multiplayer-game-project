@@ -11,6 +11,7 @@ const C = window.HuntedShared.C;
 export const RITUAL_TEXT = {
   effigies: { altar: 'la Gran Hoguera', title: 'MUÑECOS DE PAJA', done: '¡UN MUÑECO ARDE!', win: '¡LOS MUÑECOS ARDEN!<small>La bestia huye del fuego</small>', verb: 'Quemando' },
   bus: { altar: 'el autobús', title: 'AUTOBÚS', done: '¡UNA PIEZA MÁS!', win: '¡EL AUTOBÚS ARRANCA!<small>Los supervivientes escapan del instituto</small>', verb: 'Reparando' },
+  evac: { altar: 'el helipuerto', title: 'EVACUACIÓN', done: '¡LA RADIO GANA SEÑAL!', win: '¡EL HELICÓPTERO LLEGA!<small>Los supervivientes escapan de la ciudad</small>', verb: 'Montando la radio' },
 };
 
 export class RitualView {
@@ -34,6 +35,12 @@ export class RitualView {
       this.fireR = this.fire ? this.fire.r : 0;
       this.flame = scene.world.flames.find(near);
       this.flameScale = this.flame ? this.flame.scaleX : 1;
+    } else if (a.pad) {
+      // Ciudad: los focos del helipuerto se encienden pieza a pieza y apuntan al centro
+      const floods = (map.city && map.city.floods) || [];
+      this.beams = floods.map((f) => scene.add.image(f.x, f.y, 'bus_beam').setOrigin(0, 0.5).setRotation(Math.atan2(a.y - f.y, a.x - f.x)).setDisplaySize(170, 80)
+        .setDepth(DEPTH.FX - 1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0));
+      this.cabin = scene.add.image(a.x, a.y, 'relic_glow').setDisplaySize(a.r * 2.2, a.r * 2.2).setDepth(DEPTH.FX - 1).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
     } else if (a.bus) {
       // Instituto: los faros del autobús se encienden pieza a pieza
       const b = a.bus;
@@ -54,7 +61,7 @@ export class RitualView {
   }
 
   article(type) {
-    return { effigy: 'un muñeco de paja', keys: 'las llaves del autobús', battery: 'la batería', fuel: 'el bidón de gasolina', toolbox: 'la caja de herramientas' }[type] || 'una reliquia';
+    return { effigy: 'un muñeco de paja', keys: 'las llaves del autobús', battery: 'la batería', fuel: 'el bidón de gasolina', toolbox: 'la caja de herramientas', radio: 'la radio de emergencia', antenna: 'la antena', flare: 'las bengalas' }[type] || 'una reliquia';
   }
 
   /** Evento game:relic. Devuelve el estado anterior (para los avisos). */
@@ -143,7 +150,7 @@ export class RitualView {
     if (this.ob[2] > 0) {
       const p = this.ob[2] / 100;
       g.lineStyle(9, 0x140d10, 0.8).beginPath().arc(a.x, a.y, a.r * 0.62, -Math.PI / 2, Math.PI * 1.5).strokePath();
-      g.lineStyle(6, this.kind === 'bus' ? 0xffd166 : 0xff8a3a, 1).beginPath().arc(a.x, a.y, a.r * 0.62, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2).strokePath();
+      g.lineStyle(6, this.kind === 'effigies' ? 0xff8a3a : 0xffd166, 1).beginPath().arc(a.x, a.y, a.r * 0.62, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2).strokePath();
     }
     const now = performance.now();
     for (const v of this.relics.values()) {

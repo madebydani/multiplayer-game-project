@@ -1,5 +1,6 @@
 import { paintYardGround, prepareSchool, schoolBuilding, yardProp, yardWall } from '../art/School.js';
 import { oddIndoor } from '../art/School67.js';
+import { cityProp, cityShop, citySkyline, cityTower, cityWall, paintCityGround, prepareCity } from '../art/City.js';
 import { prepareForest } from '../art/Forest.js';
 import { weather } from './Weather.js';
 import { schoolWall } from '../art/Structure.js';
@@ -50,11 +51,14 @@ export function buildWorld(scene, map) {
 
   const forest = map.theme === 'forest' && !scene.secret67;
   const yard = !!map.yard;
-  const grove = forest || (yard && !scene.secret67);
+  const city = map.theme === 'city'; // ciudad derrumbada (solo modo normal)
+  const grove = forest || (yard && !scene.secret67) || city;
   if (grove) prepareForest(scene);
   if (yard) prepareSchool(scene);
+  if (city) prepareCity(scene);
   const art = key => grove && scene.textures.exists('grove_' + key) ? 'grove_' + key : key;
   if (yard) paintYardGround(scene, map);
+  else if (city) paintCityGround(scene, map);
   else paintGround(scene, map);
 
   // ---- decoración menuda
@@ -70,6 +74,12 @@ export function buildWorld(scene, map) {
   // ---- casas: suelo interior, cofre, felpudos y tejado (que se aclara al entrar)
   const roofs = []; // roofs[id de la casa] (null en el piso superior, que no tiene tejado visible)
   (map.houses || []).forEach((hs) => {
+    if (hs.kind === 'shop') {
+      // local de la ciudad: suelo, escalones y cubierta con rótulo
+      roofs[hs.id] = cityShop(scene, hs, DEPTH);
+      if (hs.chest) scene.add.image(hs.chest.x, hs.chest.y + 2, 'chest').setDepth(DEPTH.DECOR + 0.7).setTint(hs.rare ? 0xd8b8ff : 0xffffff);
+      return;
+    }
     if (hs.kind === 'wing') {
       // pabellón del instituto: suelo por zonas, escalones y tejado propio
       roofs[hs.id] = schoolBuilding(scene, hs, DEPTH);
@@ -125,7 +135,7 @@ export function buildWorld(scene, map) {
   (map.indoor || []).forEach((d) => {
     const key = (yard && scene.secret67 && oddIndoor[d.type]) || d.type;
     const img = scene.add.image(d.x, d.y, key).setRotation(d.rot).setDepth(DEPTH.DECOR + (INDOOR_DEPTH[d.type] || 0.65));
-    if (key.startsWith('sch_')) img.setScale(0.5); // el instituto pinta sus piezas al doble de resolución
+    if (key.startsWith('sch_') || key.startsWith('cty_')) img.setScale(0.5); // instituto y ciudad pintan sus piezas al doble de resolución
     if (d.type === 'candle' || d.type === 'lamp') img.setBlendMode(Phaser.BlendModes.ADD);
     if (d.type === 'candle') img.setDepth(DEPTH.STRUCT + 0.5);
   });
@@ -134,6 +144,7 @@ export function buildWorld(scene, map) {
   const canopies = new Map(); // obstáculo -> imagen de copa
   const lights = [];
   const flames = [];
+  const towers = []; // torres de la ciudad: se aclaran si el jugador queda detrás
   map.props.forEach((p, i) => {
     const rot = h(i + 1) * Math.PI * 2;
     switch (p.type) {
@@ -214,6 +225,14 @@ export function buildWorld(scene, map) {
       case 'sch':
         yardProp(scene, p, DEPTH.STRUCT);
         break;
+      case 'tower':
+        towers.push(cityTower(scene, p, DEPTH));
+        break;
+      case 'cty': {
+        const flame = cityProp(scene, p, DEPTH, map.lights);
+        if (flame) flames.push(flame);
+        break;
+      }
       case 'desk':
       case 'tdesk':
         scene.add.image(p.x + p.w / 2 + 3, p.y + p.h / 2 + 4, 'shadow').setDisplaySize(p.w * 1.3, p.h * 1.6).setDepth(DEPTH.SHADOW).setAlpha(0.5);
@@ -259,6 +278,10 @@ export function buildWorld(scene, map) {
           yardWall(scene, p, DEPTH.STRUCT);
           break;
         }
+        if (p.style === 'city') {
+          cityWall(scene, p, DEPTH.STRUCT);
+          break;
+        }
         // paredes de troncos de las casas
         const vertical = p.h > p.w;
         const ts = scene.add.tileSprite(p.x + p.w / 2, p.y + p.h / 2, vertical ? p.h : p.w, 16, p.style === 'ruin' ? 'brickwall' : art('logwall')).setDepth(DEPTH.STRUCT);
@@ -299,8 +322,9 @@ export function buildWorld(scene, map) {
       .setData('r', b.r)
   );
 
-  // ---- árboles del borde (marco visual, sin colisión)
-  if (map.decor) {
+  // ---- árboles del borde (marco visual, sin colisión); en la ciudad, más azoteas
+  if (city) citySkyline(scene, map, DEPTH.CANOPY - 0.5);
+  else if (map.decor) {
     map.decor.border.forEach((b, i) => {
       scene.add
         .image(b.x, b.y, village ? `deadcanopy${b.v % 2}` : art(`canopy${b.v}`))
@@ -321,13 +345,14 @@ export function buildWorld(scene, map) {
   // ---- luciérnagas
   const fireflies = [];
   const dusty = school && !map.yard; // en el instituto del bosque vuelven las luciérnagas
+  const embers = village || city; // pueblo y ciudad: brasas que suben en vez de luciérnagas
   if (map.decor && !reduced) {
     map.decor.fireflies.forEach((f, i) => {
       const s = scene.add
-        .image(f.x, f.y, dusty ? 'spark' : village ? 'cinder' : 'mote')
+        .image(f.x, f.y, dusty ? 'spark' : embers ? 'cinder' : 'mote')
         .setBlendMode(Phaser.BlendModes.ADD)
-        .setTint(dusty ? 0xbfc8d0 : village ? (i % 3 ? 0xff8a3a : 0xffc070) : i % 3 ? 0xd8ff8a : 0x9affe0)
-        .setScale(dusty ? 0.3 : village ? 0.76 : 0.89)
+        .setTint(dusty ? 0xbfc8d0 : embers ? (i % 3 ? 0xff8a3a : 0xffc070) : i % 3 ? 0xd8ff8a : 0x9affe0)
+        .setScale(dusty ? 0.3 : embers ? 0.76 : 0.89)
         .setDepth(DEPTH.FX)
         .setAlpha(0);
       if (dusty) {
@@ -343,8 +368,8 @@ export function buildWorld(scene, map) {
           delay: h(i + 3) * 3000,
           ease: 'Sine.easeInOut',
         });
-      } else if (village) {
-        // pueblo: brasas que suben y se apagan (en vez de luciérnagas)
+      } else if (embers) {
+        // pueblo y ciudad: brasas que suben y se apagan (en vez de luciérnagas)
         scene.tweens.add({
           targets: s,
           x: f.x + (h(i) - 0.5) * 60,
@@ -396,7 +421,7 @@ export function buildWorld(scene, map) {
   dressScene(scene, map, lights, flames);
   weather(scene, map, flames, lights);
   lightSurfaces(scene);
-  return { canopies, bushes, bushesNear, lights, flames, fireflies, roofs, totems, bells, cull };
+  return { canopies, bushes, bushesNear, lights, flames, fireflies, roofs, totems, bells, cull, towers };
 }
 
 /**

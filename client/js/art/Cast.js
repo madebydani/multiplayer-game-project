@@ -8,6 +8,11 @@ export const cast = {
   school: [
     ['Leo · equipo azul', 'cap'], ['Nora · laboratorio', 'goggles'], ['Dani · radio', 'phones'],
     ['Maia · atletismo', 'ponytail'], ['Álex · teatro', 'beret'], ['Iris · dibujo', 'pencil']
+  ],
+  // Ciudad derrumbada: oficios de la calle preparados para el apocalipsis
+  city: [
+    ['Rita · paramédica', 'cap'], ['Teo · repartidor', 'beanie'], ['Iker · bombero', 'firehelm'],
+    ['Noa · skater', 'hood'], ['Ciro · obrero', 'hardhat'], ['Lía · radioaficionada', 'phones']
   ]
 };
 
@@ -16,6 +21,15 @@ const cream = '#fff1c5';
 const skin = ['#d98d63','#ffcb92','#a56146','#f7a476','#c5835c','#8e5039'];
 const hair = ['#242237','#8a3624','#171827','#482537','#ead7ab','#241722'];
 const coats = ['#28628b','#b24b20','#336445','#a3314f','#5b417a','#b37e20'];
+// ciudad: verde sanitario, chaqueta de reparto, ignífugo, sudadera, chaleco y vaquera
+const cityCoats = ['#2f6b4a','#c0562a','#4a3e2a','#4b3a6e','#d8c23a','#2b5a86'];
+
+/** Colores de manga, codera y mano del personaje (para dibujar sus brazos aparte, como en el podio). */
+export function actorLook(theme, index, monster) {
+  const accent = window.HuntedShared.C.COLORS[index];
+  if (monster) return { coat: '#322537', trim: '#e54c39', skin: '#a08887', ink, claw: cream };
+  return { coat: theme === 'city' ? cityCoats[index] : coats[index], trim: accent, skin: skin[index], ink };
+}
 
 export function paintActor(ctx, theme, index, monster, angle, phase, stride, headOnly = false, wood = null, hideArms = false) {
   const accent = window.HuntedShared.C.COLORS[index];
@@ -25,7 +39,7 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
   const sway = Math.sin(phase - .45) * stride;
   const bob = Math.cos(phase * 2) * stride * 1.7 + Math.sin(phase) * (1 - stride) * 1.3;
   const classic = !monster && theme === '67' ? SKINS[index] : null;
-  const coat = monster ? '#322537' : classic?.jacket ?? coats[index];
+  const coat = monster ? '#322537' : classic?.jacket ?? (theme === 'city' ? cityCoats[index] : coats[index]);
   const trim = monster ? '#e54c39' : accent;
   ctx.clearRect(0, 0, 128, 128);
   ctx.save();
@@ -146,6 +160,13 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
     shape('#61303e',[[-20,-5],[6,9],[tail-12,31]],0);
   }
   shape(coat,[[-width,-12],[width,-12],[width+1,19],[0,24],[-width-1,19]],4);
+  if (!monster && theme === 'city' && (index === 0 || index === 2 || index === 4)) {
+    // bandas reflectantes (paramédica, bombero y chaleco del obrero)
+    const band = index === 4 ? '#3a3f44' : index === 2 ? '#e8e070' : '#d9e2d0';
+    line(ink,6,[-width+1,1],[width-1,1]);
+    line(band,3.4,[-width+1,1],[width-1,1]);
+    if (index !== 0) { line(ink,6,[-width+1,11],[width-1,11]); line(band,3.4,[-width+1,11],[width-1,11]); }
+  }
   if (classic) line(trim,3,[-width+3,18],[0,21],[width-3,18]);
   else line(trim,5,[-width+3,15],[0,18],[width-3,15]);
   if (hasLantern && sides[0] !== lanternSide) lantern(); // lado visible: sobre el abrigo, bajo el brazo
@@ -158,9 +179,16 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
     }
   }
   if (classic) costume(classic,ctx,forward,south,{line,oval,shape});
-  if (!monster && !classic && south < .6) {
+  if (!monster && !classic && theme === 'city' && index === 1 && south < .8) {
+    // mochila cúbica de reparto
+    const x = -forward * 15;
+    shape('#2aa39a',[[x-17,-14],[x+17,-14],[x+17,20],[x-17,20]],3);
+    line('#7fe0d0',2,[x-14,-11],[x+14,-11]);
+    oval(cream,x,3,6,6,2);
+    line(ink,2,[x-3,3],[x+3,3]);
+  } else if (!monster && !classic && south < .6) {
     const x = -forward * 16;
-    ctx.fillStyle = theme === 'school' ? '#293458' : '#513429';
+    ctx.fillStyle = theme === 'school' ? '#293458' : theme === 'city' ? '#2b2f33' : '#513429';
     ctx.strokeStyle = ink;
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -246,6 +274,17 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
         line('#97d6da',5,[face+4,2],[face+11,2]);
       }
       if (hat === 'scarf') line(accent,9,[face-12,11],[face+12,11]);
+      if (theme === 'city' && index === 3) {
+        // pañuelo sobre la boca contra el polvo
+        shape(accent,[[face-13,7],[face+13,7],[face+9,17],[face,21],[face-9,17]],2);
+        line(ink,1.4,[face-4,12],[face+4,12]);
+      }
+      if (theme === 'city' && index === 5) {
+        // máscara antigás con dos filtros
+        oval('#2a3236',face,11,11,8,2);
+        for (const side of [-1,1]) oval('#4f6d78',face+side*8,14,4.5,4.5,2);
+        oval('#97d6da',face,6,7,3,1.5);
+      }
     }
     if (hat === 'ponytail') {
       line('#fcdbc3',7,[-20,-7],[0,-10],[20,-7]);
@@ -260,7 +299,10 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
       line(accent,5,[-21,-5],[-14,-19],[0,-23],[15,-18],[21,-4]);
       if (hat === 'phones') for (const side of sides) oval(accent,side*20-forward*5,1,7,10,3);
     } else {
-      oval(hat === 'helmet' ? '#ffe4a0' : coat,hat === 'beret' ? -6 : 0,-16,24,12,3);
+      if (hat === 'firehelm' || hat === 'hardhat') oval(ink,0,-8,30,9,3); // ala ancha del casco
+      oval(hat === 'helmet' ? '#ffe4a0' : hat === 'firehelm' ? '#b8332b' : hat === 'hardhat' ? '#f2c230' : coat,hat === 'beret' ? -6 : 0,-16,24,12,3);
+      if (hat === 'firehelm') { line('#e8e070',4,[-20,-14],[20,-14]); if (!rear) oval('#e8c36a',face,-15,6,5,2); }
+      if (hat === 'hardhat') line('#fff0a0',3,[-8,-26],[8,-26]);
       if (hat === 'brim') oval(coat,0,-10,33,8,3);
       if (hat === 'cap') oval(accent,forward*16,-10+south*4,19,5,2);
       if (hat === 'beanie') oval(accent,0,-29,7,7,2);

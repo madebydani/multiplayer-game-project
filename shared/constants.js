@@ -25,7 +25,9 @@
     MAX_PLAYERS: 6,
     DURATIONS_MIN: [5, 7, 10], // sin partidas de menos de 5 minutos: el Ritual necesita tiempo
     DEFAULT_DURATION_MIN: 5,
-    MAP_TYPES: { forest: 'Bosque oscuro', school: 'Instituto abandonado' },
+    MAP_TYPES: { forest: 'Bosque oscuro', school: 'Instituto abandonado', city: 'Ciudad derrumbada' },
+    // Mapas que todavía no existen en HUNTED 67 (la sala no los ofrece en ese modo)
+    NORMAL_ONLY_MAPS: ['city'],
     NAME_MAX: 16,
     CODE_LENGTH: 5,
     CODE_ALPHABET: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
@@ -93,7 +95,7 @@
       CAMP_WARN_MS: 4000, // aviso privado al llegar a la mitad
       CAMP_FREEZE_MS: 5000, // congelado (sin moverse ni capturar)
       CAMP_GRACE_MS: 15000, // tras congelarse, no vuelve a contar durante este tiempo
-      NAMES: { effigy: 'muñeco de paja', keys: 'llaves del autobús', battery: 'batería', fuel: 'bidón de gasolina', toolbox: 'caja de herramientas' },
+      NAMES: { effigy: 'muñeco de paja', keys: 'llaves del autobús', battery: 'batería', fuel: 'bidón de gasolina', toolbox: 'caja de herramientas', radio: 'radio de emergencia', antenna: 'antena', flare: 'bengalas' },
     },
 
     // --- Habilidades por rol (1 = ESPACIO, 2 = Q, 3 = R: una vez por partida, 4 = Shift: embestida del monstruo, 6 = F: maderas) ---
@@ -195,7 +197,7 @@
       COOLDOWN_MS: 6000, // espera para volver a esconderse
       FOUND_STUN_MS: 1300, // si el monstruo te encuentra, te quedas aturdido
       SEARCH_CD_MS: 2500, // registrar un escondite vacío hace perder tiempo al monstruo
-      NAMES: { wardrobe: 'armario', hollowlog: 'tronco hueco', haystack: 'pajar', arcon: 'arcón', locker: 'taquilla' },
+      NAMES: { wardrobe: 'armario', hollowlog: 'tronco hueco', haystack: 'pajar', arcon: 'arcón', locker: 'taquilla', dumpster: 'contenedor' },
     }, // proporción de objetos sueltos que son de monstruo
   };
 

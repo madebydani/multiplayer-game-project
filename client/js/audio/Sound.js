@@ -74,7 +74,7 @@ function syncMapAmbience() {
   }
   forestSound = syncLoop(forestSound, active && (forestLoop ||= createForestLoop(ctx)), .14, 1.1, shelterGain);
   if (forestSound) {
-    const level = mapTheme === 'school' ? .85 : 1;
+    const level = mapTheme === 'school' ? .85 : mapTheme === 'city' ? .8 : 1;
     shelterGain.gain.setTargetAtTime(level * (indoors ? .32 : 1), ctx.currentTime, .22);
   }
 }
