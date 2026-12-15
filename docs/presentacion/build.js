@@ -224,9 +224,9 @@ const LAT = null;
   // ---- Vídeo de jugabilidad
   s = pres.addSlide({ masterName: 'CONTENIDO', sectionTitle: 'HUNTED' });
   s.addText('La jugabilidad, en vídeo', { placeholder: 'title' });
-  s.addImage({ path: IMG('actual', 'bosque-general.png'), x: 2.17, y: 1.5, w: 9.0, h: 5.06, transparency: 55, altText: 'Fotograma de una partida' });
-  s.addShape(pres.ShapeType.ellipse, { x: 5.9, y: 3.35, w: 1.5, h: 1.5, fill: { color: RED }, line: { color: CREAM, width: 3 }, objectName: 'Botón de reproducir' });
-  s.addImage({ data: await icon('FaPlay'), x: 6.38, y: 3.78, w: 0.55, h: 0.64, altText: 'Reproducir' });
+  s.addShape(pres.ShapeType.ellipse, { x: 5.67, y: 2.35, w: 2.0, h: 2.0, fill: { color: RED }, line: { color: CREAM, width: 4 }, objectName: 'Botón de reproducir' });
+  s.addImage({ data: await icon('FaPlay'), x: 6.3, y: 2.95, w: 0.75, h: 0.85, altText: 'Reproducir' });
+  txt(s, 'A continuación, el vídeo de la jugabilidad', { x: 0.6, y: 4.85, w: 12.13, h: 0.8, fontSize: 30, bold: true, fontFace: 'Cambria', align: 'center', valign: 'middle' });
   s.addNotes('[0:05 en diapositivas + vídeo] Reproducir el vídeo de la jugabilidad preparado antes. Después, volver a la presentación.');
 
   // ---- Cómo está hecho
