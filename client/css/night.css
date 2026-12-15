@@ -324,6 +324,20 @@ input::placeholder { color:#7796a2; }
   #screen-menu .btn-ghost {font-size:.58rem;}
   #screen-menu .tagline {margin:4px 0 10px;}
 }
+/* Portátiles bajos (p. ej. 768 px de alto con zoom del 125 %): el menú compacta
+   sus márgenes para caber sin barra de scroll. Si aun así no cupiera, la barra
+   es fina y tiene su propio margen para no pegarse a los botones. No afecta a
+   pantallas de más de 700 px de alto, ni a móviles, ni al modo apaisado bajo. */
+@media (min-width:651px) and (min-height:501px) and (max-height:700px) {
+  #screen-menu .menu-panel {padding-right:14px;scrollbar-width:thin;scrollbar-color:#f3e7c955 transparent;}
+  #screen-menu .menu-panel::-webkit-scrollbar {width:6px;}
+  #screen-menu .menu-panel::-webkit-scrollbar-thumb {background:#f3e7c955;border-radius:3px;}
+  #screen-menu .tagline {margin:4px 0 14px;}
+  #screen-menu .field {margin-bottom:10px;}
+  #screen-menu .menu-buttons {gap:7px;margin-top:12px;}
+  #screen-menu .btn {min-height:42px;}
+  #screen-menu .btn-row .btn {min-height:32px;}
+}
 @media (max-width: 580px) {
   .hud-top {gap:4px;}
   #minimap {width:34vw;}

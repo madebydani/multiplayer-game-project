@@ -747,3 +747,6 @@ Al cerrar por captura total, Game.end recibe lastSurvivorId y excluye a ese juga
 
 ### 2026-12-15 — Claude Code — Superviviente de «Cómo jugar»
 - HelpScene.js (sitter) usa la cabeza y el sombrero de story/Camp.js a escala .66, como en Crónicas. Además se corrige el módulo negativo de las ondas del agua (t < 0 en el primer fotograma lanzaba IndexSizeError y congelaba la animación).
+
+### 2026-12-15 — Claude Code — Menú en portátiles bajos
+- night.css: bloque @media (min-width:651px) and (501px<=alto<=700px) que compacta tagline, campo, huecos y botones del menú para que quepa sin scroll (a 650 px de alto necesita 573 px). Si aun así hiciera scroll, la barra es fina y deja 14 px de margen. Por encima de 700 px de alto, móviles y el modo apaisado bajo no cambian.
