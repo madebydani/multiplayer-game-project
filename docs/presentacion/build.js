@@ -27,7 +27,15 @@ async function icon(name, color = CREAM) {
   return 'image/png;base64,' + png.toString('base64');
 }
 
+// Latencia del servidor (ms). Rellenar con las medidas reales para que salgan en la diapositiva del hosting:
+//   LAT = { before: 180, after: 35 }   (null = la diapositiva solo dice «alta» y «baja», sin cifras)
+const LAT = null;
+
 (async () => {
+  // Recortes de las capturas (se regeneran en cada ejecución)
+  await sharp(OTHER('mergo.png')).extract({ left: 160, top: 0, width: 960, height: 720 }).toFile(OTHER('mergo-4x3.png'));
+  await sharp(OTHER('ciudad.jpg')).extract({ left: 0, top: 75, width: 800, height: 450 }).toFile(OTHER('ciudad-16x9.png'));
+
   const pres = new PptxGenJS();
   pres.layout = 'LAYOUT_WIDE'; // 13.33 x 7.5 in
   pres.title = 'HUNTED: cómo está hecho';
@@ -52,6 +60,15 @@ async function icon(name, color = CREAM) {
     ],
   });
 
+  pres.defineSlideMaster({
+    title: 'CONTENIDO_APP', // igual que CONTENIDO pero sin el pie «HUNTED» (diapositivas de la app)
+    background: { color: INK },
+    slideNumber: { x: 12.2, y: 6.98, w: 0.6, h: 0.3, color: MUTED, fontSize: 11, align: 'right' },
+    objects: [
+      { placeholder: { options: { name: 'title', type: 'title', x: 0.6, y: 0.35, w: 12.1, h: 0.95, fontFace: 'Cambria', fontSize: 34, bold: true, color: CREAM, margin: 0, valign: 'middle' }, text: '' } },
+    ],
+  });
+
   const card = (s, x, y, w, h, name) =>
     s.addShape(pres.ShapeType.roundRect, { x, y, w, h, rectRadius: 0.12, fill: { color: PANEL }, line: { color: PANEL, width: 0 }, objectName: name || 'Tarjeta' });
   const badge = async (s, ic, x, y, d = 0.7, bg = RED) => {
@@ -60,16 +77,16 @@ async function icon(name, color = CREAM) {
     s.addImage({ data: await icon(ic), x: x + p, y: y + p, w: d - 2 * p, h: d - 2 * p, altText: ic.replace(/^Fa/, '') });
   };
   const txt = (s, t, o) => s.addText(t, Object.assign({ isTextBox: true, fontFace: 'Calibri', color: CREAM, margin: 0, valign: 'top' }, o));
-  const content = (title, section) => {
-    const s = pres.addSlide({ masterName: 'CONTENIDO', sectionTitle: section });
+  const content = (title, section, master = 'CONTENIDO') => {
+    const s = pres.addSlide({ masterName: master, sectionTitle: section });
     s.addText(title, { placeholder: 'title' });
     return s;
   };
 
   const arrow = (s, x, y, w, h, color = AMBER) =>
     s.addShape(pres.ShapeType.line, { x, y, w, h, line: { color, width: 3, endArrowType: 'triangle' }, objectName: 'Flecha' });
-  const demo = async (title, items, note, section, footer = true) => {
-    const d = content(title, section);
+  const demo = async (title, items, note, section, footer = true, master = 'CONTENIDO') => {
+    const d = content(title, section, master);
     for (let i = 0; i < items.length; i++) {
       const [ic, h, t, bg] = items[i];
       const x = 0.6 + i * 3.07;
@@ -83,6 +100,8 @@ async function icon(name, color = CREAM) {
     d.addNotes(note);
     return d;
   };
+
+  // Tiempo total del PowerPoint: unos 5 min 45 s (el resto de los 15 minutos es para los vídeos, los menús en directo y la voz de los autores).
 
   // ============ 1. Portada ============
   pres.addSection({ title: 'Presentación' });
@@ -101,11 +120,11 @@ async function icon(name, color = CREAM) {
     txt(s, name, { x: 8.65, y: y + 0.3, w: 3.9, h: 0.6, fontSize: 24, bold: true, fontFace: 'Cambria', valign: 'middle' });
     txt(s, sub, { x: 8.65, y: y + 0.95, w: 3.9, h: 0.4, fontSize: 16, color: SAND });
   }
-  s.addNotes('[0:30] No contamos solo qué hacen: contamos cómo están hechos, qué decisiones tomamos y qué problemas tuvimos. Primero la app de Manel (con vídeo) y después HUNTED, que enseñaremos en directo al final.');
+  s.addNotes('[0:20] Contamos cómo están hechos los dos proyectos, qué decisiones tomamos y qué problemas tuvimos. Primero la app de Manel (con vídeo) y después HUNTED: los menús los enseñamos en directo y la jugabilidad, en vídeo.');
 
-  // ============ 11. Llista de la compra ============
+  // ============ Llista de la compra (sin el pie «HUNTED») ============
   pres.addSection({ title: 'La app' });
-  const cover = (section, title, line1, line2, file, altText) => {
+  const cover = (section, title, line1, line2) => {
     const c = pres.addSlide({ masterName: 'PORTADA', sectionTitle: section });
     c.addText(title, { placeholder: 'title' });
     c.addText([{ text: line1, options: { breakLine: true, bold: true, color: CREAM } }, { text: line2, options: { color: SAND, fontSize: 18 } }], { placeholder: 'body' });
@@ -114,7 +133,8 @@ async function icon(name, color = CREAM) {
   s = cover('La app', 'Llista de la compra', 'App Android para compartir la compra', 'Kotlin · Jetpack Compose · Firebase');
   { const d = require('image-size').imageSize(require('fs').readFileSync(OTHER('cerca-productes.png'))); const h = 5.2; s.addImage({ path: OTHER('cerca-productes.png'), x: 8.9, y: 1.1, w: h * d.width / d.height, h, altText: 'Búsqueda de productos en la app' }); }
   s.addNotes('[0:10] Portada de la app de Manel.');
-  s = content('Llista de la compra: cómo está hecha', 'La app');
+
+  s = content('Llista de la compra: cómo está hecha', 'La app', 'CONTENIDO_APP');
   const layers = [
     ['FaMobileAlt', 'La pantalla', 'App Android con Kotlin y Jetpack Compose', RED],
     ['FaGoogle', 'El acceso', 'Inicio de sesión con Google (Firebase Authentication)', TEAL],
@@ -137,147 +157,192 @@ async function icon(name, color = CREAM) {
   await badge(s, 'FaUsers', 8.65, 4.4, 0.7, RED);
   txt(s, 'Compartir', { x: 9.5, y: 4.45, w: 3.1, h: 0.6, fontSize: 20, bold: true, valign: 'middle' });
   txt(s, 'Una lista se comparte por correo y los cambios llegan al instante, sin servidor propio.', { x: 8.65, y: 5.25, w: 3.85, h: 1.3, fontSize: 15, color: SAND });
-  s.addNotes('[1:00] Proyecto de Manel. De arriba abajo: la interfaz moderna con Compose, el acceso con Google y los datos en Firestore. Al usar Firebase no hace falta montar un servidor propio. Funciona en Android 7.0 o posterior. Repositorio: github.com/manelmolimanso-bit/Llista-de-la-compra');
+  s.addNotes('[0:30] Proyecto de Manel. De arriba abajo: la interfaz moderna con Compose, el acceso con Google y los datos en Firestore. Al usar Firebase no hace falta montar un servidor propio. Funciona en Android 7.0 o posterior. Repositorio: github.com/manelmolimanso-bit/Llista-de-la-compra');
 
-  // ============ DEMO de la app ============
   await demo('Vídeo de la app: Llista de la compra', [
     ['FaGoogle', 'Entrar', 'Iniciar sesión con Google.', RED],
     ['FaListUl', 'Crear lista', 'Crear una lista y añadir productos a mano.', TEAL],
     ['FaSearch', 'Buscar', 'Buscar un alimento y añadirlo con un toque.', RED],
     ['FaEyeSlash', 'Ocultar comprados', 'Centrarse solo en lo pendiente.', TEAL],
-  ], '[1:00] Poner el vídeo de la app: acceso, lista compartida, buscador y ocultar comprados.', 'La app', false);
+  ], '[0:05 en diapositivas + vídeo] Poner el vídeo de la app: acceso, lista compartida, buscador y ocultar comprados.', 'La app', false, 'CONTENIDO_APP');
 
+  // ============ HUNTED ============
   pres.addSection({ title: 'HUNTED' });
   s = cover('HUNTED', 'HUNTED', 'Videojuego multijugador de persecución', 'JavaScript · Node.js · Phaser');
   s.addImage({ path: IMG('actual', 'menu.png'), x: 7.25, y: 1.9, w: 5.5, h: 3.094, altText: 'Menú principal de HUNTED con el monstruo de cornamenta' });
-  s.addNotes('[0:10] Portada del juego.');
-  // ============ 2. De la idea al juego ============
-  s = content('De la idea al juego: once versiones', 'HUNTED');
-  const miles = [
-    ['V1', 'Juego completo: salas, infección, 3 mapas, bots y 25 pruebas.'],
-    ['V2–V6', 'Equilibrio: sprint, Manada y bots más suaves.'],
-    ['V7–V8', 'Personajes ilustrados y bots que esquivan mejor.'],
-    ['V10', 'Salto gráfico: texturas, sombras y luz.'],
-    ['V11', 'Identidad propia: terror folclórico y menús dinámicos.'],
-    ['Hoy', 'Instituto nuevo, objetivo del Ritual y 67 pruebas.'],
-  ];
-  s.addShape(pres.ShapeType.line, { x: 1.55, y: 3.0, w: 10.3, h: 0, line: { color: MUTED, width: 3 }, objectName: 'Línea del tiempo' });
-  miles.forEach(([v, d], i) => {
-    const cx = 1.55 + i * 2.06;
-    txt(s, v, { x: cx - 0.95, y: 2.05, w: 1.9, h: 0.6, fontSize: 24, bold: true, color: i === 5 ? AMBER : CREAM, fontFace: 'Cambria', align: 'center', valign: 'middle' });
-    s.addShape(pres.ShapeType.ellipse, { x: cx - 0.2, y: 2.8, w: 0.4, h: 0.4, fill: { color: i === 5 ? AMBER : RED }, line: { color: INK, width: 3 }, objectName: 'Hito ' + v });
-    txt(s, d, { x: cx - 0.95, y: 3.45, w: 1.9, h: 1.5, fontSize: 14, color: SAND, align: 'center' });
-  });
-  card(s, 0.6, 5.35, 12.13, 1.25, 'Ciclo');
-  txt(s, [
-    { text: 'En cada versión, el mismo ciclo: ', options: { bold: true, color: AMBER } },
-    { text: 'una idea concreta → implementarla → probarla → documentarla.' },
-  ], { x: 0.9, y: 5.35, w: 11.5, h: 1.25, fontSize: 20, valign: 'middle', align: 'center' });
-  s.addNotes('[1:00] Resumen de la evolución. Las reglas se estabilizaron pronto (V1–V5); el resto fue pulir, equilibrar y darle identidad visual.');
+  s.addNotes('[0:10] Portada del juego. «Si te atrapan, cambias de bando.»');
 
-  // ============ 3. Arquitectura ============
+  // ---- De la idea al juego (evolución)
+  s = content('De la idea al juego', 'HUNTED');
+  s.addImage({ path: IMG('v1', 'partida-2.png'), x: 0.6, y: 1.45, w: 5.33, h: 3.0, altText: 'Partida en la primera versión' });
+  s.addImage({ path: IMG('actual', 'bosque-altar.png'), x: 7.4, y: 1.45, w: 5.33, h: 3.0, altText: 'Partida actual en el bosque' });
+  for (const [t, x, c] of [['V1 · 4 de diciembre', 0.6, MUTED], ['Hoy', 7.4, AMBER]]) {
+    s.addShape(pres.ShapeType.roundRect, { x: x + 0.15, y: 1.6, w: 2.0, h: 0.4, rectRadius: 0.08, fill: { color: INK, transparency: 20 }, line: { color: c, width: 1 }, objectName: 'Etiqueta ' + t });
+    txt(s, t, { x: x + 0.15, y: 1.6, w: 2.0, h: 0.4, fontSize: 14, bold: true, color: c, align: 'center', valign: 'middle' });
+  }
+  await badge(s, 'FaArrowRight', 6.1, 2.65, 0.7, RED);
+  const miles = [
+    ['V1', 'Juego completo: salas, infección y bots'],
+    ['V2–V6', 'Equilibrio y mejores bots'],
+    ['V7–V10', 'Personajes ilustrados y salto gráfico'],
+    ['V11', 'Identidad propia: terror folclórico'],
+    ['Hoy', 'Ritual, tres mapas, Mergo y Crónicas'],
+  ];
+  s.addShape(pres.ShapeType.line, { x: 1.8, y: 5.4, w: 9.7, h: 0, line: { color: MUTED, width: 3 }, objectName: 'Línea del tiempo' });
+  miles.forEach(([v, d], i) => {
+    const cx = 0.6 + 2.426 * (i + 0.5);
+    txt(s, v, { x: cx - 1.1, y: 4.8, w: 2.2, h: 0.45, fontSize: 20, bold: true, color: i === 4 ? AMBER : CREAM, fontFace: 'Cambria', align: 'center', valign: 'middle' });
+    s.addShape(pres.ShapeType.ellipse, { x: cx - 0.17, y: 5.23, w: 0.34, h: 0.34, fill: { color: i === 4 ? AMBER : RED }, line: { color: INK, width: 3 }, objectName: 'Hito ' + v });
+    txt(s, d, { x: cx - 1.1, y: 5.75, w: 2.2, h: 0.9, fontSize: 14, color: SAND, align: 'center' });
+  });
+  s.addNotes('[0:30] En diez días, de un juego completo pero de aspecto genérico (V1, 4 de diciembre) a un juego con identidad propia. Las reglas se estabilizaron pronto; después fue pulir, equilibrar y darle un estilo propio.');
+
+  // ---- Funcionalidades principales
+  s = content('Qué es HUNTED', 'HUNTED');
+  const maps = [['bosque-entrega.png', 'Bosque oscuro', 'actual'], ['instituto-aulario.png', 'Instituto abandonado', 'actual'], ['ciudad-16x9.png', 'Ciudad derrumbada', 'img']];
+  maps.forEach(([f, name, where], i) => {
+    const x = 0.6 + i * 4.14;
+    s.addImage({ path: where === 'img' ? OTHER(f) : IMG('actual', f), x, y: 1.45, w: 3.85, h: 2.166, altText: name });
+    txt(s, name, { x, y: 3.7, w: 3.85, h: 0.4, fontSize: 17, bold: true, align: 'center', color: AMBER });
+  });
+  const feats = [
+    ['FaUsers', '2–6 jugadores', 'Salas online; los huecos los rellenan bots.', RED],
+    ['FaSkull', 'Si te atrapan, cambias de bando', 'Cada captura suma un monstruo a la cacería.', TEAL],
+    ['FaFire', 'El Ritual', 'Para ganar, el equipo debe cumplir un objetivo.', RED],
+    ['FaMagic', 'Objetos y habilidades', 'Distintos para supervivientes y monstruos.', TEAL],
+  ];
+  for (let i = 0; i < feats.length; i++) {
+    const [ic, h, d, bg] = feats[i];
+    const x = 0.6 + i * 3.07;
+    card(s, x, 4.35, 2.9, 2.3, h);
+    await badge(s, ic, x + 0.25, 4.55, 0.65, bg);
+    txt(s, h, { x: x + 1.05, y: 4.5, w: 1.75, h: 0.8, fontSize: 15, bold: true, valign: 'middle' });
+    txt(s, d, { x: x + 0.25, y: 5.45, w: 2.45, h: 1.1, fontSize: 14, color: SAND });
+  }
+  s.addNotes('[0:35] Un pilla-pilla con infección y terror folclórico: los supervivientes huyen, completan el Ritual y, si los atrapan, se pasan al bando de los monstruos. Tres mapas distintos: bosque, instituto y ciudad. Los detalles se ven en el vídeo.');
+
+  // ---- Vídeo de jugabilidad
+  s = pres.addSlide({ masterName: 'CONTENIDO', sectionTitle: 'HUNTED' });
+  s.addText('La jugabilidad, en vídeo', { placeholder: 'title' });
+  s.addImage({ path: IMG('actual', 'bosque-general.png'), x: 2.17, y: 1.5, w: 9.0, h: 5.06, transparency: 55, altText: 'Fotograma de una partida' });
+  s.addShape(pres.ShapeType.ellipse, { x: 5.9, y: 3.35, w: 1.5, h: 1.5, fill: { color: RED }, line: { color: CREAM, width: 3 }, objectName: 'Botón de reproducir' });
+  s.addImage({ data: await icon('FaPlay'), x: 6.38, y: 3.78, w: 0.55, h: 0.64, altText: 'Reproducir' });
+  s.addNotes('[0:05 en diapositivas + vídeo] Reproducir el vídeo de la jugabilidad preparado antes. Después, volver a la presentación.');
+
+  // ---- Cómo está hecho
   pres.addSection({ title: 'Cómo se hizo' });
   s = content('Tres carpetas, una idea', 'Cómo se hizo');
   const arch = [
-    ['FaGamepad', 'client/', 'Lo que ves', ['Phaser dibuja el mundo', 'HTML y CSS: menús y marcador', 'Predicción del movimiento'], RED, false],
-    ['FaCodeBranch', 'shared/', 'Las reglas comunes', ['Constantes y velocidades', 'Generador de mapas', 'Colisiones'], AMBER, true],
-    ['FaServer', 'server/', 'Quien decide', ['Salas y jugadores', 'Bucle del juego: 30 veces/s', 'Bots y estadísticas'], TEAL, false],
+    ['FaGamepad', 'client/', 'Lo que ves', ['Phaser dibuja el mundo', 'Menús y marcador en web'], RED, false],
+    ['FaCodeBranch', 'shared/', 'Las reglas comunes', ['Constantes y velocidades', 'Generador de mapas'], AMBER, true],
+    ['FaServer', 'server/', 'Quien decide', ['Salas y jugadores', 'El juego, 30 veces por segundo'], TEAL, false],
   ];
   for (let i = 0; i < arch.length; i++) {
     const [ic, folder, sub, items, bg, mid] = arch[i];
     const x = 0.6 + i * 4.17;
-    s.addShape(pres.ShapeType.roundRect, { x, y: 1.6, w: 3.8, h: 3.7, rectRadius: 0.12, fill: { color: PANEL }, line: { color: mid ? AMBER : PANEL, width: mid ? 3 : 0 }, objectName: 'Carpeta ' + folder });
-    await badge(s, ic, x + 0.3, 1.9, 0.8, bg);
-    txt(s, folder, { x: x + 1.3, y: 1.9, w: 2.3, h: 0.45, fontSize: 24, bold: true, fontFace: 'Consolas' });
-    txt(s, sub, { x: x + 1.3, y: 2.4, w: 2.3, h: 0.4, fontSize: 15, color: SAND });
-    txt(s, items.map((t, k) => ({ text: t, options: { bullet: true, breakLine: k < items.length - 1 } })), { x: x + 0.3, y: 3.3, w: 3.3, h: 1.8, fontSize: 16, color: CREAM, paraSpaceAfter: 6 });
+    s.addShape(pres.ShapeType.roundRect, { x, y: 1.5, w: 3.8, h: 2.95, rectRadius: 0.12, fill: { color: PANEL }, line: { color: mid ? AMBER : PANEL, width: mid ? 3 : 0 }, objectName: 'Carpeta ' + folder });
+    await badge(s, ic, x + 0.3, 1.75, 0.8, bg);
+    txt(s, folder, { x: x + 1.3, y: 1.75, w: 2.3, h: 0.45, fontSize: 24, bold: true, fontFace: 'Consolas' });
+    txt(s, sub, { x: x + 1.3, y: 2.25, w: 2.3, h: 0.4, fontSize: 15, color: SAND });
+    txt(s, items.map((t, k) => ({ text: t, options: { bullet: true, breakLine: k < items.length - 1 } })), { x: x + 0.3, y: 3.05, w: 3.3, h: 1.2, fontSize: 16, color: CREAM, paraSpaceAfter: 6 });
   }
-  card(s, 0.6, 5.55, 12.13, 1.1, 'Idea');
-  txt(s, [
-    { text: 'Lo importante para las reglas vive en un único sitio (shared): ', options: { bold: true, color: AMBER } },
-    { text: 'cliente y servidor usan el mismo código, así que no pueden contradecirse. El servidor es quien decide.' },
-  ], { x: 0.9, y: 5.55, w: 11.5, h: 1.1, fontSize: 19, valign: 'middle', align: 'center' });
-  s.addNotes('[1:00] Mostrar cómo está organizado el proyecto. Lo más importante es shared/: un mismo archivo de reglas y de generación de mapas que se ejecuta tanto en el navegador como en el servidor.');
-
-  // ============ 4. Tecnologías ============
-  s = content('Las herramientas y por qué las elegimos', 'Cómo se hizo');
-  const techs = [
-    ['FaJs', 'JavaScript', 'Un solo lenguaje para todo: no hay que traducir entre servidor y cliente.', RED],
-    ['FaNodeJs', 'Node.js + Express', 'El servidor. Es ligero y se arranca con un comando.', TEAL],
-    ['FaBolt', 'Socket.IO', 'Línea abierta en tiempo real, como un walkie-talkie.', RED],
-    ['FaGamepad', 'Phaser 3', 'Motor de juegos 2D ya hecho: dibujo, cámara y animación.', TEAL],
-    ['FaHtml5', 'HTML + CSS', 'Los menús se adaptan solos al móvil y al ordenador.', RED],
-    ['FaPaintBrush', 'Canvas 2D', 'Pintar el arte con código: sin licencias y con estilo propio.', TEAL],
-    ['FaDatabase', 'SQLite', 'Base de datos integrada: nada que instalar.', RED],
-    ['FaDesktop', 'Electron', 'Empaqueta la web como programa de Windows.', TEAL],
-  ];
-  for (let i = 0; i < techs.length; i++) {
-    const [ic, name, desc, bg] = techs[i];
-    const x = 0.6 + (i % 4) * 3.07, y = 1.55 + Math.floor(i / 4) * 2.65;
-    card(s, x, y, 2.9, 2.5, name);
-    await badge(s, ic, x + 0.25, y + 0.25, 0.7, bg);
-    txt(s, name, { x: x + 0.25, y: y + 1.1, w: 2.4, h: 0.4, fontSize: 18, bold: true });
-    txt(s, desc, { x: x + 0.25, y: y + 1.55, w: 2.45, h: 0.85, fontSize: 14, color: SAND });
+  const tech = [['FaJs', 'JavaScript'], ['FaNodeJs', 'Node.js'], ['FaBolt', 'Socket.IO'], ['FaGamepad', 'Phaser 3'], ['FaPaintBrush', 'Canvas 2D']];
+  for (let i = 0; i < tech.length; i++) {
+    const [ic, name] = tech[i];
+    const x = 0.6 + i * 2.45;
+    card(s, x, 4.75, 2.25, 0.8, 'Tecnología ' + name);
+    s.addImage({ data: await icon(ic, AMBER), x: x + 0.2, y: 4.95, w: 0.4, h: 0.4, altText: name });
+    txt(s, name, { x: x + 0.75, y: 4.75, w: 1.4, h: 0.8, fontSize: 16, bold: true, valign: 'middle' });
   }
-  s.addNotes('[1:00] Una frase por herramienta, siempre con el motivo de la elección: simplicidad (un lenguaje), cero instalaciones raras (SQLite), y sin problemas de licencias (arte hecho con código).');
+  txt(s, 'Las reglas viven en un único sitio: cliente y servidor no pueden contradecirse.', { x: 0.6, y: 5.9, w: 12.13, h: 0.7, fontSize: 19, italic: true, color: AMBER, align: 'center', valign: 'middle' });
+  s.addNotes('[0:35] Cómo está organizado: client (lo que ves), shared (reglas y generador de mapas que se ejecutan igual en navegador y servidor) y server (quien decide). Un solo lenguaje, JavaScript, para todo. Todo el arte se pinta con código (Canvas), sin licencias. El mapa se genera a partir de una semilla: se envía un número, no el mapa entero.');
 
-  // ============ 6. Mapa por semilla ============
-  s = content('Un mapa a partir de un número', 'Cómo se hizo');
-  const seedSteps = [
-    ['El servidor envía una semilla', 'Un número y una comprobación, en lugar del mapa entero.'],
-    ['Cada ordenador genera el mapa', 'El mismo código con la misma semilla da siempre el mismo resultado.'],
-    ['Si no coincide, se corrige', 'El navegador pide el mapa completo. Apenas ocurre, pero es la red de seguridad.'],
+  // ---- Personajes
+  s = content('Diseño de personajes', 'Cómo se hizo');
+  { const w = 10.6, h = w * 700 / 1600; s.addImage({ path: OTHER('personajes.png'), x: (13.333 - w) / 2, y: 1.45, w, h, altText: 'Los seis supervivientes del bosque y Mergo, el monstruo' }); }
+  txt(s, 'Dibujados por código: cada personaje tiene su oficio, su color y su forma de moverse.', { x: 0.6, y: 6.2, w: 12.13, h: 0.55, fontSize: 19, italic: true, color: AMBER, align: 'center', valign: 'middle' });
+  s.addNotes('[0:25] 18 supervivientes (seis por mapa, cada uno con su oficio: guía, rescate, paramédica, bombero…) y Mergo, el monstruo. Se pintan con código al abrir el juego, así que no hay imágenes de bancos de recursos ni problemas de licencias. Cada uno se reconoce por su color y su sombrero. Siguen una paleta común: tinta oscura, colores vivos para los supervivientes y rojo para el monstruo.');
+
+  // ---- Mergo
+  s = content('Mergo, el combate secreto', 'Cómo se hizo');
+  s.addImage({ path: OTHER('mergo-4x3.png'), x: 0.6, y: 1.5, w: 6.0, h: 4.5, altText: 'Combate contra Mergo' });
+  const mer = [
+    ['FaSkull', 'Un combate de jefe aparte', 'Distinto del juego principal, con su propia música y mecánicas.', RED],
+    ['FaBullseye', 'Fases y ataques avisados', 'Cada ataque se anuncia antes de golpear: se gana esquivando.', TEAL],
+    ['FaUserFriends', 'Solo o con amigos', 'Hasta cuatro jugadores en cooperativo.', RED],
+    ['FaLayerGroup', 'Tres dificultades', 'Normal, Difícil y Hardcore, que se desbloquean jugando.', TEAL],
   ];
-  seedSteps.forEach(([h, d], i) => {
-    const y = 1.6 + i * 1.7;
-    card(s, 0.6, y, 6.4, 1.5, 'Paso ' + (i + 1));
-    txt(s, String(i + 1), { x: 0.85, y: y + 0.3, w: 0.7, h: 0.9, fontSize: 40, bold: true, color: AMBER, fontFace: 'Cambria', valign: 'middle' });
-    txt(s, h, { x: 1.7, y: y + 0.15, w: 5.1, h: 0.45, fontSize: 19, bold: true });
-    txt(s, d, { x: 1.7, y: y + 0.65, w: 5.1, h: 0.75, fontSize: 15, color: SAND });
-  });
-  card(s, 7.4, 1.6, 5.33, 0.95, 'Semilla');
-  txt(s, [{ text: 'Semilla: ', options: { color: SAND } }, { text: '48213', options: { color: AMBER, bold: true } }], { x: 7.6, y: 1.6, w: 4.9, h: 0.95, fontSize: 32, fontFace: 'Cambria', valign: 'middle', align: 'center' });
-  s.addImage({ path: IMG('actual', 'instituto-general.png'), x: 7.4, y: 2.75, w: 5.33, h: 3.0, altText: 'Instituto generado a partir de una semilla' });
-  txt(s, 'Como compartir la receta, no la tarta.', { x: 7.4, y: 5.95, w: 5.33, h: 0.5, fontSize: 18, italic: true, color: AMBER, align: 'center' });
-  s.addNotes('[1:00] Ahorra datos y garantiza el mismo mapa para todos. Detalle técnico: el generador solo usa operaciones exactas (nada de seno o coseno) para que dé lo mismo en cualquier navegador.');
+  for (let i = 0; i < mer.length; i++) {
+    const [ic, h, d, bg] = mer[i];
+    const y = 1.5 + i * 1.13;
+    card(s, 7.0, y, 5.73, 1.0, h);
+    await badge(s, ic, 7.2, y + 0.2, 0.6, bg);
+    txt(s, h, { x: 8.0, y: y + 0.08, w: 4.6, h: 0.4, fontSize: 17, bold: true });
+    txt(s, d, { x: 8.0, y: y + 0.5, w: 4.6, h: 0.45, fontSize: 13, color: SAND });
+  }
+  txt(s, 'No os contamos cómo se llega hasta él.', { x: 7.0, y: 6.05, w: 5.73, h: 0.5, fontSize: 18, italic: true, color: AMBER, align: 'center', valign: 'middle' });
+  s.addNotes('[0:30] Un secreto del juego. Es un combate de jefe con otro estilo: se juega con el teclado y el ratón, esquivando ataques que siempre se avisan antes. Tiene varias fases y tres dificultades, y se puede jugar solo o hasta cuatro personas en cooperativo. No explicar cómo se desbloquea ni lo que pasa al final: que se descubra.');
 
-  // ============ 8. Problemas que resolvimos ============
-  s = content('Problemas reales y cómo los resolvimos', 'Cómo se hizo');
+  // ---- Problemas (cuatro bugs representativos)
+  s = content('Cuatro problemas reales', 'Cómo se hizo');
   const bugs = [
-    ['Tirones en Windows', 'El reloj del servidor iba a 21 pasos por segundo en vez de 30.', 'Un bucle guiado por el tiempo real: 30 exactos.', RED],
-    ['Mapas distintos por navegador', 'Seno y coseno redondean distinto según el motor.', 'Solo operaciones exactas y una comprobación al empezar.', TEAL],
-    ['Un mapa que no cargaba', 'El instituto fallaba al abrirse al probarlo en el navegador.', 'Lo rehicimos en un único plano, sin casos especiales.', RED],
-    ['Bots demasiado buenos', 'Completaban el objetivo en 33 segundos.', 'Simular, medir y ajustar: reliquias que despiertan por turnos.', TEAL],
+    ['FaTachometerAlt', 'Tirones en Windows', 'El juego iba a trompicones y el personaje «saltaba».', 'El servidor mide ahora el tiempo real y todo va fluido.', RED],
+    ['FaBan', 'Un mapa que no cargaba', 'El instituto se quedaba en «Generando…» y no se podía jugar.', 'Lo rehicimos desde cero, más sencillo y sin casos especiales.', TEAL],
+    ['FaRobot', 'Bots demasiado buenos', 'Completaban el objetivo en 33 segundos: no había partida.', 'Simulamos partidas y ajustamos el ritmo de las reliquias.', RED],
+    ['FaRunning', 'Más lento que los bots', 'Con las mismas teclas, el jugador iba más lento que un bot.', 'Se perdía parte del movimiento al corregirlo: ya va igual de rápido.', TEAL],
   ];
-  bugs.forEach(([h, p1, p2, bg], i) => {
-    const x = 0.6 + (i % 2) * 6.2, y = 1.55 + Math.floor(i / 2) * 2.7;
+  for (let i = 0; i < bugs.length; i++) {
+    const [ic, h, p1, p2, bg] = bugs[i];
+    const x = 0.6 + (i % 2) * 6.2, y = 1.5 + Math.floor(i / 2) * 2.7;
     card(s, x, y, 5.93, 2.5, h);
-    txt(s, h, { x: x + 0.3, y: y + 0.2, w: 5.3, h: 0.5, fontSize: 22, bold: true, fontFace: 'Cambria', color: AMBER });
+    await badge(s, ic, x + 0.25, y + 0.22, 0.6, bg);
+    txt(s, h, { x: x + 1.05, y: y + 0.22, w: 4.7, h: 0.6, fontSize: 21, bold: true, fontFace: 'Cambria', color: AMBER, valign: 'middle' });
     txt(s, [
-      { text: 'Pasaba: ', options: { bold: true, color: bg === RED ? 'FF9A85' : '7FD1DC' } },
+      { text: 'Qué pasaba: ', options: { bold: true, color: bg === RED ? 'FF9A85' : '7FD1DC' } },
       { text: p1, options: { breakLine: true } },
-      { text: 'Solución: ', options: { bold: true, color: bg === RED ? 'FF9A85' : '7FD1DC' } },
+      { text: 'Cómo lo arreglamos: ', options: { bold: true, color: bg === RED ? 'FF9A85' : '7FD1DC' } },
       { text: p2 },
-    ], { x: x + 0.3, y: y + 0.85, w: 5.35, h: 1.55, fontSize: 16, paraSpaceAfter: 8 });
+    ], { x: x + 0.3, y: y + 1.0, w: 5.35, h: 1.4, fontSize: 15, paraSpaceAfter: 8 });
+  }
+  s.addNotes('[0:35] Cuatro ejemplos que representan tipos distintos de problemas: rendimiento (tirones), un fallo que impedía jugar (el mapa), equilibrio (los bots) y sensación de control (velocidad del jugador). Lo común: primero medir qué pasa de verdad, después arreglarlo y escribir una prueba para que no vuelva.');
+
+  // ---- Hosting
+  s = content('Salir a internet: el hosting', 'Cómo se hizo');
+  const host = [
+    ['FaHourglassHalf', 'El problema', 'Jugando online, el retardo (la latencia) se notaba: las acciones llegaban tarde.', RED],
+    ['FaSearch', 'Lo que no habíamos visto', 'El servidor no estaba en Europa, y no sabíamos que en Render se puede elegir la región.', TEAL],
+    ['FaGlobeEurope', 'La solución', 'Cambiamos el servidor a la región europea (EU), mucho más cerca de los jugadores.', RED],
+  ];
+  for (let i = 0; i < host.length; i++) {
+    const [ic, h, d, bg] = host[i];
+    const y = 1.5 + i * 1.75;
+    card(s, 0.6, y, 6.6, 1.55, h);
+    await badge(s, ic, 0.85, y + 0.4, 0.75, bg);
+    txt(s, h, { x: 1.85, y: y + 0.15, w: 5.2, h: 0.45, fontSize: 19, bold: true });
+    txt(s, d, { x: 1.85, y: y + 0.65, w: 5.2, h: 0.85, fontSize: 14, color: SAND });
+  }
+  const cmp = [['Antes', 'Servidor fuera de Europa', LAT && LAT.before, 'alta', RED], ['Ahora', 'Servidor en la región EU', LAT && LAT.after, 'baja', TEAL]];
+  cmp.forEach(([h, sub, ms, word, bg], i) => {
+    const y = 1.5 + i * 2.6;
+    card(s, 7.6, y, 5.13, 2.4, h);
+    txt(s, h, { x: 7.9, y: y + 0.2, w: 4.5, h: 0.45, fontSize: 18, bold: true, color: bg === RED ? 'FF9A85' : '7FD1DC' });
+    if (ms != null) {
+      txt(s, [{ text: String(ms), options: { fontSize: 66, bold: true, color: i === 0 ? CREAM : AMBER, fontFace: 'Cambria' } }, { text: ' ms', options: { fontSize: 28, color: SAND } }], { x: 7.9, y: y + 0.7, w: 4.5, h: 1.1, valign: 'middle' });
+    } else {
+      txt(s, 'Latencia ' + word, { x: 7.9, y: y + 0.7, w: 4.5, h: 1.1, fontSize: 40, bold: true, fontFace: 'Cambria', color: i === 0 ? CREAM : AMBER, valign: 'middle' });
+    }
+    txt(s, sub, { x: 7.9, y: y + 1.85, w: 4.5, h: 0.4, fontSize: 15, color: SAND });
   });
-  s.addNotes('[1:30] La parte más honesta: los fallos reales. Idea común: medir antes de arreglar (por ejemplo, simulamos partidas con bots para ver el equilibrio) y escribir una prueba para que no vuelva a pasar.');
+  arrow(s, 10.17, 3.95, 0, 0.5);
+  s.addNotes('[0:35] Al subir el juego a internet con Render, la latencia (el tiempo que tarda un mensaje en ir y volver, en milisegundos) era alta: el servidor estaba lejos. No habíamos visto que se podía elegir la región. Al cambiarla a Europa (EU) el retardo bajó y el juego responde mucho mejor. Decir aquí las cifras reales de antes y después. (Para que salgan en la diapositiva: rellenar LAT en build.js y regenerar.)');
 
-  // ============ 9. Arte ============
-  s = content('El arte: pintado con código', 'Cómo se hizo');
-  s.addImage({ path: IMG('v1', 'partida-2.png'), x: 0.6, y: 1.55, w: 5.9, h: 3.319, altText: 'Partida en la V1' });
-  s.addImage({ path: IMG('actual', 'bosque-altar.png'), x: 6.83, y: 1.55, w: 5.9, h: 3.319, altText: 'Partida actual' });
-  txt(s, 'V1 · 4 de diciembre', { x: 0.6, y: 4.95, w: 5.9, h: 0.45, fontSize: 20, bold: true, color: MUTED, align: 'center' });
-  txt(s, 'Ahora', { x: 6.83, y: 4.95, w: 5.9, h: 0.45, fontSize: 20, bold: true, color: AMBER, align: 'center' });
-  txt(s, 'Tejados, suelos y personajes se dibujan con Canvas, en capas de tinta y luz. Misma regla del juego, identidad nueva: terror folclórico.', { x: 0.6, y: 5.65, w: 12.13, h: 1.0, fontSize: 18, color: SAND, align: 'center' });
-  s.addNotes('[0:45] El arte del modo normal se genera por código al abrir el juego: no hay imágenes de bancos de recursos. Eso evita licencias y permite un estilo coherente.');
-
-  // ============ 10. Cómo trabajamos con IA ============
+  // ---- Cómo trabajamos con IA
   s = content('Cómo trabajamos con IA', 'Cómo se hizo');
   const flow = [
     ['FaLightbulb', 'Idea nuestra', 'Decidimos qué queremos y cómo debe sentirse.', RED],
     ['FaSearch', 'La IA analiza', 'Lee el código y propone antes de tocar nada.', TEAL],
     ['FaCode', 'Implementa', 'Codex y Claude Code se turnan para programar.', RED],
-    ['FaVial', 'Probamos', '67 pruebas automáticas y revisión en el navegador.', TEAL],
+    ['FaVial', 'Probamos', 'Cien pruebas automáticas y revisión en el navegador.', TEAL],
     ['FaFileAlt', 'Documentamos', 'AGENTS.md guarda reglas y estado para el siguiente.', RED],
   ];
   for (let i = 0; i < flow.length; i++) {
@@ -292,11 +357,11 @@ async function icon(name, color = CREAM) {
   card(s, 0.6, 5.2, 12.13, 1.4, 'Reglas');
   txt(s, [
     { text: 'Reglas que pusimos: ', options: { bold: true, color: AMBER } },
-    { text: 'analizar antes de modificar · no romper lo que ya funciona · consultar los cambios grandes de arquitectura o de arte · el servidor siempre manda.' },
+    { text: 'analizar antes de modificar · no romper lo que ya funciona · consultar los cambios grandes · el servidor siempre manda.' },
   ], { x: 0.9, y: 5.2, w: 11.5, h: 1.4, fontSize: 18, valign: 'middle', align: 'center' });
-  s.addNotes('[1:00] Las IAs implementan, pero las decisiones son nuestras. El archivo AGENTS.md es la memoria compartida: si una IA se queda sin contexto, la otra continúa donde se quedó. Las pruebas automáticas evitan que un cambio rompa algo antiguo.');
+  s.addNotes('[0:20] Las IAs implementan, pero las decisiones son nuestras. AGENTS.md es la memoria compartida: si una IA se queda sin contexto, la otra continúa donde se quedó. Las pruebas automáticas evitan que un cambio rompa algo antiguo.');
 
-  // ============ 12. Cierre ============
+  // ---- Cierre
   s = content('Lo que nos llevamos', 'Cómo se hizo');
   const learn = [
     ['FaServer', 'El servidor manda', 'Quien decide las reglas tiene que ser uno solo.', RED],
@@ -313,16 +378,16 @@ async function icon(name, color = CREAM) {
     txt(s, d, { x: x + 0.25, y: 3.95, w: 2.45, h: 1.4, fontSize: 15, color: SAND });
   }
   txt(s, 'github.com/madebydani/multiplayer-game-project   ·   github.com/manelmolimanso-bit/Llista-de-la-compra', { x: 0.6, y: 5.95, w: 12.13, h: 0.5, fontSize: 14, color: MUTED, align: 'center' });
-  s.addNotes('[0:30] Cuatro ideas para llevarse. Pasar a enseñar el juego en directo. Tiempo total previsto: unos 15 minutos.');
+  s.addNotes('[0:15] Cuatro ideas para llevarse. Pasar a enseñar los menús del juego en directo. Tiempo del PowerPoint: unos 5 min 45 s.');
 
+  // ---- Menús en directo
   pres.addSection({ title: 'Demo' });
-  // ============ DEMO del juego ============
-  await demo('Demo en directo: HUNTED', [
-    ['FaUsers', 'Crear sala', 'Crear una partida, rellenar con bots y elegir mapa.', RED],
-    ['FaSchool', 'Los mapas', 'Bosque e instituto: dos mapas generados por semilla.', TEAL],
-    ['FaFire', 'El Ritual', 'Cargar una reliquia y llevarla al altar.', RED],
-    ['FaSkull', 'La infección', 'Ser atrapado y cambiar de bando.', TEAL],
-  ], '[2:30] Enseñar el juego en directo con bots. Orden sugerido: sala → mapa → Ritual → captura. Aprovechar para señalar lo que se explica después: que el servidor decide, que el mapa viene de una semilla y que el movimiento se ve fluido.', 'Demo');
+  await demo('Ahora, los menús en directo', [
+    ['FaGamepad', 'Menú y sala', 'Crear una partida y elegir mapa y bots.', RED],
+    ['FaBook', 'Cómo jugar', 'Las reglas y los controles, ilustrados.', TEAL],
+    ['FaBookOpen', 'Historia del monstruo', 'El libro con el origen de Mergo.', RED],
+    ['FaTrophy', 'Crónicas', 'Los logros del superviviente.', TEAL],
+  ], '[Fuera de los 6 minutos] Enseñar los menús directamente desde el juego. Orden sugerido: menú principal → crear sala → Cómo jugar → Historia del monstruo → Crónicas del superviviente → Ajustes.', 'Demo', false);
 
   await pres.writeFile({ fileName: OUT });
   const { applyTheme } = require(process.env.APPLY_THEME);
