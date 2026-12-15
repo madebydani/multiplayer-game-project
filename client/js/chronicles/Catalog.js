@@ -83,6 +83,10 @@ export const ACHIEVEMENTS = [
   // --------------------------------------------------------------------- secretos
   { id: 'curiosidad', name: 'Curiosidad peligrosa', cat: 'secretos', rarity: 'rara', secret: true,
     desc: 'Molesta a los pájaros que vigilan al guardián.' },
+  { id: 'interrogante', name: '¿HUNTED?', cat: 'secretos', rarity: 'rara', secret: true,
+    desc: 'Cierra los ojos de la máscara y comprueba que este lugar también tiene otro nombre.' },
+  { id: 'seisiete', name: '67', cat: 'secretos', rarity: 'epica', secret: true,
+    desc: 'Seis latidos a la izquierda, siete a la derecha: la luna te estaba mirando.' },
   // ------------------------------------------------- lo que aguarda (jefe secreto)
   { id: 'despertar', name: 'Más allá de la hoguera', cat: 'mergo', rarity: 'rara', secret: true,
     desc: 'Descubre lo que esperaba tras tu última huida.' },

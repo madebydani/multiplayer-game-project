@@ -87,6 +87,8 @@ test('catálogo: entre 20 y 30 logros, ids únicos, cada uno con su ilustración
     if (!a.secret) assert.doesNotMatch(`${a.name} ${a.desc}`, /Mergo|Difícil|Hardcore/i, a.id);
   }
   assert.ok(ACHIEVEMENTS.filter((a) => a.cat === 'mergo').every((a) => a.secret), 'todo lo del jefe es secreto');
+  assert.equal(ACHIEVEMENTS.length, 28);
+  for (const id of ['interrogante', 'seisiete']) assert.ok(ACHIEVEMENTS.find((x) => x.id === id)?.secret, `${id} es secreto`);
 });
 
 let srv;

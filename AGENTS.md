@@ -304,6 +304,11 @@ Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo,
 ### 2026-12-15 — Claude Code — Superviviente de Cómo jugar mira de frente
 - Cejas suaves y arqueadas (curva) para una expresión más calmada; el resto de la cara no cambia. `HelpScene.js`: la cabeza deja de estar girada hacia la luna: cara, ojos, cejas, nariz, boca y orejas simétricos, sin inclinación. Mismo personaje, sombrero y cuerpo.
 
+### 2026-12-15 — Claude Code — Dos logros secretos del 67 (Crónicas: 26 → 28)
+- **Petición**: «¿HUNTED?» (clics en los ojos del menú → menú 67) y «67» (en la sala, 6 toques al ojo izquierdo y 7 al derecho), ambos secretos y sellados, con icono y aviso propios; sin tocar las activaciones ni las mecánicas del 67.
+- **Hecho**: `Catalog.js` añade `interrogante` («¿HUNTED?», rara) y `seisiete` («67», épica), cat. `secretos`, `secret: true`; `Badges.js`, un icono para cada uno (máscara de cornamenta con los ojos cerrados y un «?»; la luna que mira con el «67»). Enganches mínimos con los eventos existentes: `Mode67.activate()` llama a `Chronicles.unlock('interrogante')` tras la revelación (3,1 s) y `Secret67.syncSecret` lo hace con `seisiete` solo para el anfitrión (quien pulsa los ojos; los invitados solo ven la animación) y **no** al crear la sala desde el menú 67 (ahí no hay toques). Aviso, guardado y porcentaje son los de siempre (`total()` sale del catálogo: 28).
+- **Notas**: quien ya tenía la bufanda la conserva, pero su porcentaje baja de 100 % hasta conseguir los dos nuevos. Con `?debug` no se concede nada (regla general). Test del catálogo actualizado. Comprobado en el navegador: 0/28, 11 sobres sellados, desbloqueo con 2/28 · 7 %.
+
 ### 2026-12-15 — Claude Code — Aviso de poner maderas para el superviviente
 - Al acercarse a una puerta libre con maderas en la mochila, el superviviente ve ahora «F · Poner maderas en la puerta» (antes el aviso solo existía para el monstruo). Sin maderas no aparece. El aviso de romper (E mantenida) sigue siendo solo del monstruo. `GameScene.js` (bloque de la pista de objeto cercano). Comprobado en partida forzando `pk`.
 

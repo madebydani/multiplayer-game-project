@@ -5,6 +5,7 @@
 //    cerrarse los dos, se vuelve al modo normal.
 // El modo cambia el aspecto de todos los menús (principal, Ajustes, Créditos y
 // Cómo jugar) y hace que las salas nuevas se creen ya en modo 67.
+import { Chronicles } from '../chronicles/Chronicles.js';
 import { Sound } from '../audio/Sound.js';
 import { startOddCover, stopOddCover, oddEyeAt, closeOddEye, oddEyesClosed, resetOddEyes, coverPoint } from '../art/OddCover.js';
 import { closeMenuEye, menuEyesClosed, resetMenuEyes } from '../art/MenuEyes.js';
@@ -80,6 +81,7 @@ function activate() {
   menu.classList.add('reveal', 'guest-reveal');
   // El tema cambia a mitad de la explosión de «67», cuando cubre toda la pantalla.
   setTimeout(() => applyTheme(true), 1150);
+  setTimeout(() => Chronicles.unlock('interrogante'), 3100); // tras la revelación
   setTimeout(() => {
     menu.classList.remove('reveal', 'guest-reveal');
     panel.inert = false;

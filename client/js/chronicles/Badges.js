@@ -375,6 +375,54 @@ const ICONS = {
     T.disc('#ffd2a6', 0, 0, 2.6);
     c.restore();
   },
+  interrogante(c, T) {
+    // la máscara de cornamenta con los ojos cerrados y una pregunta
+    c.fillStyle = '#101a1a';
+    c.fillRect(-40, -40, 80, 80);
+    T.glow(0, 4, 34, '227,88,57', .28);
+    for (const side of [-1, 1]) {
+      T.line(BONE, 3.4, [side * 9, -12], [side * 15, -22], [side * 13, -32]);
+      T.line(BONE, 3, [side * 14, -22], [side * 23, -26], [side * 27, -35]);
+      T.line(BONE, 2.6, [side * 15, -17], [side * 24, -14]);
+    }
+    T.poly(BONE, [[-15, -12], [15, -12], [13, 12], [0, 26], [-13, 12]], 2.4);
+    T.poly('#b8aa86', [[3, -12], [15, -12], [13, 12], [0, 26], [3, 4]]);
+    for (const side of [-1, 1]) T.line(INK, 2.6, [side * 4, -2], [side * 10, 0], [side * 12, -2]);
+    T.line(INK, 1.8, [0, 8], [0, 18]);
+    c.save();
+    c.font = "bold 30px 'Impact','Arial Narrow Bold',sans-serif";
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineWidth = 4;
+    c.strokeStyle = INK;
+    c.strokeText('?', 21, 17);
+    c.fillStyle = EMBER;
+    c.fillText('?', 21, 17);
+    c.restore();
+  },
+  seisiete(c, T) {
+    // la luna que mira, y el número
+    c.fillStyle = '#1b1030';
+    c.fillRect(-40, -40, 80, 80);
+    T.glow(0, -8, 38, '255,210,150', .2);
+    T.disc(MOON, 0, -8, 22, 2.4);
+    T.disc('#d3c9b0', 8, -2, 10);
+    for (const x of [-8, 8]) {
+      T.poly(INK, [[x - 7, -10], [x, -15], [x + 7, -10], [x, -5]]);
+      T.disc('#dbff52', x, -10, 2.3);
+    }
+    T.line(INK, 1.8, [-8, 5], [0, 8], [8, 5]);
+    c.save();
+    c.font = "bold 24px 'Impact','Arial Narrow Bold',sans-serif";
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineWidth = 4;
+    c.strokeStyle = INK;
+    c.strokeText('67', 0, 29);
+    c.fillStyle = '#dbff52';
+    c.fillText('67', 0, 29);
+    c.restore();
+  },
   despertar(c, T) {
     c.fillStyle = '#0a0606';
     c.fillRect(-40, -40, 80, 80);

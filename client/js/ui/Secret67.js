@@ -1,3 +1,4 @@
+import { Chronicles } from '../chronicles/Chronicles.js';
 import { loadRetro } from '../art/Retro.js';
 import { Sound } from '../audio/Sound.js';
 import { Net } from '../net.js';
@@ -65,6 +66,8 @@ export function syncSecret(room, isHost) {
     lobby.classList.add('reveal');
     Sound.reveal67();
     loadRetro();
+    // solo quien ha pulsado los ojos (el anfitrión); los invitados solo ven la revelación
+    if (host) timers.push(setTimeout(() => Chronicles.unlock('seisiete'), 3100));
     timers.push(setTimeout(() => {
       lobby.classList.add('odd');
       repaint();
