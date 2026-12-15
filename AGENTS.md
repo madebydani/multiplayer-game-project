@@ -750,3 +750,6 @@ Al cerrar por captura total, Game.end recibe lastSurvivorId y excluye a ese juga
 
 ### 2026-12-15 — Claude Code — Menú en portátiles bajos
 - night.css: bloque @media (min-width:651px) and (501px<=alto<=700px) que compacta tagline, campo, huecos y botones del menú para que quepa sin scroll (a 650 px de alto necesita 573 px). Si aun así hiciera scroll, la barra es fina y deja 14 px de margen. Por encima de 700 px de alto, móviles y el modo apaisado bajo no cambian.
+
+### 2026-12-15 — Claude Code — Menú de pausa de partida (normal y 67)
+- Nuevo ui/PauseMenu.js + css/pause.css, montado desde main.js. ESC o el botón ⏸ del HUD abren un panel «Continuar / Salir al menú principal». NO pausa la partida (multijugador); mientras está abierto Input.setEnabled(false) y al cerrar se reactiva solo si sigue en partida (store.inGame y HUD visible). La salida usa data-action="to-menu" de Screens (room:leave + toAttract). Si la partida acaba con el panel abierto, se retira solo (comprobación cada 400 ms). Estilos propios para body.mode67.
