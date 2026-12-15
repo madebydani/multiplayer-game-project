@@ -101,7 +101,7 @@ const LAT = null;
     return d;
   };
 
-  // Tiempo total del PowerPoint: unos 5 min 45 s (el resto de los 15 minutos es para los vídeos, los menús en directo y la voz de los autores).
+  // Tiempo total del PowerPoint: unos 5 min 50 s (el resto de los 15 minutos es para los vídeos, los menús en directo y la voz de los autores).
 
   // ============ 1. Portada ============
   pres.addSection({ title: 'Presentación' });
@@ -177,8 +177,8 @@ const LAT = null;
   s.addImage({ path: IMG('v1', 'partida-2.png'), x: 0.6, y: 1.45, w: 5.33, h: 3.0, altText: 'Partida en la primera versión' });
   s.addImage({ path: IMG('actual', 'bosque-altar.png'), x: 7.4, y: 1.45, w: 5.33, h: 3.0, altText: 'Partida actual en el bosque' });
   for (const [t, x, c] of [['V1 · 4 de diciembre', 0.6, MUTED], ['Hoy', 7.4, AMBER]]) {
-    s.addShape(pres.ShapeType.roundRect, { x: x + 0.15, y: 1.6, w: 2.0, h: 0.4, rectRadius: 0.08, fill: { color: INK, transparency: 20 }, line: { color: c, width: 1 }, objectName: 'Etiqueta ' + t });
-    txt(s, t, { x: x + 0.15, y: 1.6, w: 2.0, h: 0.4, fontSize: 14, bold: true, color: c, align: 'center', valign: 'middle' });
+    s.addShape(pres.ShapeType.roundRect, { x: x + 0.15, y: 1.6, w: 2.5, h: 0.4, rectRadius: 0.08, fill: { color: INK, transparency: 20 }, line: { color: c, width: 1 }, objectName: 'Etiqueta ' + t });
+    txt(s, t, { x: x + 0.15, y: 1.6, w: 2.5, h: 0.4, fontSize: 14, bold: true, color: c, align: 'center', valign: 'middle' });
   }
   await badge(s, 'FaArrowRight', 6.1, 2.65, 0.7, RED);
   const miles = [
@@ -245,6 +245,19 @@ const LAT = null;
     txt(s, d, { x: 8.0, y: y + 0.5, w: 4.6, h: 0.45, fontSize: 13, color: SAND });
   }
   s.addNotes('[0:30] Un secreto del juego. Es un combate de jefe con otro estilo: se juega con el teclado y el ratón, esquivando ataques que siempre se avisan antes. Tiene varias fases y tres dificultades, y se puede jugar solo o hasta cuatro personas en cooperativo. No explicar cómo se desbloquea ni lo que pasa al final: que se descubra.');
+
+  // ---- Los menús (foto de cada uno; después se enseñan en directo en la página)
+  s = content('Los menús del juego', 'HUNTED');
+  const menus = [
+    ['menu-principal.jpg', 'Menú principal'], ['menu-sala.jpg', 'Sala de espera'], ['menu-ayuda.jpg', 'Cómo jugar'],
+    ['menu-historia.jpg', 'Historia del monstruo'], ['menu-cronicas.jpg', 'Crónicas del superviviente'], ['menu-ajustes.jpg', 'Ajustes'],
+  ];
+  menus.forEach(([f, name], i) => {
+    const x = 0.6 + (i % 3) * 4.14, y = i < 3 ? 1.4 : 4.05;
+    s.addImage({ path: OTHER(f), x, y, w: 3.85, h: 2.166, altText: name });
+    txt(s, name, { x, y: y + 2.21, w: 3.85, h: 0.38, fontSize: 16, bold: true, align: 'center', color: AMBER });
+  });
+  s.addNotes('[0:15] Los seis menús del juego. Después de esta diapositiva abrimos la página del juego (hunted-game.onrender.com) y los enseñamos en directo, con sus animaciones. Conviene abrir la página unos minutos antes: si lleva 15 minutos sin visitas, el servidor tarda unos segundos en despertar.');
 
   // ---- Vídeo de jugabilidad
   s = pres.addSlide({ masterName: 'CONTENIDO', sectionTitle: 'HUNTED' });
@@ -332,27 +345,38 @@ const LAT = null;
   // ---- Cómo trabajamos con IA
   s = content('Cómo trabajamos con IA', 'Cómo se hizo');
   const flow = [
-    ['FaLightbulb', 'Idea nuestra', 'Decidimos qué queremos y cómo debe sentirse.', RED],
-    ['FaSearch', 'La IA analiza', 'Lee el código y propone antes de tocar nada.', TEAL],
-    ['FaCode', 'Implementa', 'Codex y Claude Code se turnan para programar.', RED],
-    ['FaVial', 'Probamos', 'Cien pruebas automáticas y revisión en el navegador.', TEAL],
-    ['FaFileAlt', 'Documentamos', 'AGENTS.md guarda reglas y estado para el siguiente.', RED],
+    ['FaLightbulb', 'Idea nuestra', 'Decidimos qué queremos.', RED],
+    ['FaSearch', 'La IA analiza', 'Propone antes de tocar nada.', TEAL],
+    ['FaCode', 'Implementa', 'Codex y Claude Code se turnan.', RED],
+    ['FaVial', 'Probamos', 'Cien pruebas automáticas.', TEAL],
+    ['FaFileAlt', 'Documentamos', 'AGENTS.md: la memoria común.', RED],
   ];
   for (let i = 0; i < flow.length; i++) {
     const [ic, h, d, bg] = flow[i];
     const x = 0.6 + i * 2.48;
-    card(s, x, 1.6, 2.2, 3.3, h);
-    await badge(s, ic, x + 0.75, 1.85, 0.7, bg);
-    txt(s, h, { x: x + 0.15, y: 2.75, w: 1.9, h: 0.5, fontSize: 18, bold: true, align: 'center', fontFace: 'Cambria' });
-    txt(s, d, { x: x + 0.15, y: 3.3, w: 1.9, h: 1.5, fontSize: 14, color: SAND, align: 'center' });
-    if (i < flow.length - 1) arrow(s, x + 2.22, 3.25, 0.24, 0);
+    card(s, x, 1.45, 2.2, 1.95, h);
+    await badge(s, ic, x + 0.8, 1.55, 0.6, bg);
+    txt(s, h, { x: x + 0.1, y: 2.2, w: 2.0, h: 0.4, fontSize: 16, bold: true, align: 'center', fontFace: 'Cambria' });
+    txt(s, d, { x: x + 0.15, y: 2.62, w: 1.9, h: 0.7, fontSize: 13, color: SAND, align: 'center' });
+    if (i < flow.length - 1) arrow(s, x + 2.22, 2.4, 0.24, 0);
   }
-  card(s, 0.6, 5.2, 12.13, 1.4, 'Reglas');
+  const roles = [
+    ['FaMagic', 'Codex', 'Animación y menús', ['Menús animados: portada, entrada a la sala y paneles', 'Escenas: capturas, transformación, podio y escapes', 'Historia del monstruo y refugio de las Crónicas', 'Música y sonido ambiente'], AMBER],
+    ['FaCogs', 'Claude Code', 'Reglas, mapas y servidor', ['Generador de mapas: instituto y ciudad', 'Reglas: Ritual, maderas, objetos y bots', 'El combate de Mergo y el sistema de Crónicas', 'Servidor, pruebas y documentación'], TEAL],
+  ];
+  for (let i = 0; i < roles.length; i++) {
+    const [ic, name, sub, items, bg] = roles[i];
+    const x = 0.6 + i * 6.2;
+    card(s, x, 3.65, 5.93, 2.35, name);
+    await badge(s, ic, x + 0.25, 3.8, 0.6, bg === AMBER ? RED : TEAL);
+    txt(s, [{ text: name, options: { bold: true, fontSize: 20, fontFace: 'Cambria', color: bg } }, { text: '  ' + sub, options: { fontSize: 15, color: SAND } }], { x: x + 1.05, y: 3.8, w: 4.7, h: 0.6, valign: 'middle' });
+    txt(s, items.map((t, k) => ({ text: t, options: { bullet: true, breakLine: k < items.length - 1 } })), { x: x + 0.3, y: 4.5, w: 5.4, h: 1.45, fontSize: 14, color: CREAM, paraSpaceAfter: 3 });
+  }
   txt(s, [
     { text: 'Reglas que pusimos: ', options: { bold: true, color: AMBER } },
-    { text: 'analizar antes de modificar · no romper lo que ya funciona · consultar los cambios grandes · el servidor siempre manda.' },
-  ], { x: 0.9, y: 5.2, w: 11.5, h: 1.4, fontSize: 18, valign: 'middle', align: 'center' });
-  s.addNotes('[0:20] Las IAs implementan, pero las decisiones son nuestras. AGENTS.md es la memoria compartida: si una IA se queda sin contexto, la otra continúa donde se quedó. Las pruebas automáticas evitan que un cambio rompa algo antiguo.');
+    { text: 'analizar antes de modificar · no romper lo que ya funciona · consultar los cambios grandes.' },
+  ], { x: 0.6, y: 6.15, w: 12.13, h: 0.55, fontSize: 15, valign: 'middle', align: 'center' });
+  s.addNotes('[0:15] Las IAs implementan, pero las decisiones son nuestras. Según el registro de trabajo de AGENTS.md: Codex se ha centrado en lo visual y las animaciones (menús animados, escenas de captura y transformación, podio, historia del monstruo, refugio de las Crónicas, música y ambiente) y Claude Code, en las reglas y el código (generador de mapas, Ritual, maderas, objetos, bots, servidor, combate de Mergo, sistema de Crónicas, pruebas y documentación). AGENTS.md es la memoria compartida: si una IA se queda sin contexto, la otra continúa donde se quedó.');
 
   // ---- Cierre
   s = content('Lo que nos llevamos', 'Cómo se hizo');
@@ -371,17 +395,9 @@ const LAT = null;
     txt(s, d, { x: x + 0.25, y: 3.95, w: 2.45, h: 1.4, fontSize: 15, color: SAND });
   }
   txt(s, 'github.com/madebydani/multiplayer-game-project   ·   github.com/manelmolimanso-bit/Llista-de-la-compra', { x: 0.6, y: 5.95, w: 12.13, h: 0.5, fontSize: 14, color: MUTED, align: 'center' });
-  s.addNotes('[0:15] Cuatro ideas para llevarse. Pasar a enseñar los menús del juego en directo. Tiempo del PowerPoint: unos 5 min 45 s.');
+  s.addNotes('[0:10] Cuatro ideas para llevarse. Fin de la presentación. Tiempo del PowerPoint: unos 5 min 50 s.');
 
   // ---- Menús en directo
-  pres.addSection({ title: 'Demo' });
-  await demo('Ahora, los menús en directo', [
-    ['FaGamepad', 'Menú y sala', 'Crear una partida y elegir mapa y bots.', RED],
-    ['FaBook', 'Cómo jugar', 'Las reglas y los controles, ilustrados.', TEAL],
-    ['FaBookOpen', 'Historia del monstruo', 'El libro con el origen de Mergo.', RED],
-    ['FaTrophy', 'Crónicas', 'Los logros del superviviente.', TEAL],
-  ], '[Fuera de los 6 minutos] Enseñar los menús directamente desde el juego. Orden sugerido: menú principal → crear sala → Cómo jugar → Historia del monstruo → Crónicas del superviviente → Ajustes.', 'Demo', false);
-
   await pres.writeFile({ fileName: OUT });
   const { applyTheme } = require(process.env.APPLY_THEME);
   await applyTheme(OUT, THEME);
