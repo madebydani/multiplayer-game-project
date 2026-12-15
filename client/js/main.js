@@ -11,6 +11,7 @@ import { Sound } from './audio/Sound.js';
 import { Screens } from './ui/Screens.js';
 import { mountMergoMenu } from './secret/MergoMenu.js';
 import { mountMergoDebug } from './secret/MergoDebug.js';
+import { mountChronicleToasts } from './chronicles/Toast.js';
 import { Hud } from './ui/Hud.js';
 import { BootScene } from './scenes/BootScene.js';
 import { GameScene } from './scenes/GameScene.js';
@@ -22,6 +23,7 @@ drawTitle(document.getElementById('lobby-art'), 'lobby');
 
 const screens = new Screens();
 mountMergoMenu();
+mountChronicleToasts();
 mountMergoDebug();
 const hud = new Hud();
 store.screens = screens;
@@ -106,6 +108,7 @@ screens.onDisconnected = () => {
 // Inicio de partida: el servidor envía la semilla, roles y posiciones.
 Net.on('game:started', (data) => {
   store.inGame = true;
+  store.chronDuring = new Set(); // logros que ocurren durante la partida (cuentan al terminar)
   screens.hideAll();
   screens.loading(true);
   // dejamos que el navegador pinte el aviso de carga antes de generar el mapa

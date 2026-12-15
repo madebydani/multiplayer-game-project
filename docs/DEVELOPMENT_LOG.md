@@ -276,3 +276,42 @@ El golpe contra las tablas pivota el sprite hacia la puerta y usa el mismo ritmo
 - BloodMoon.js tiñe la luna, presenta al monstruo del modo correspondiente y abre tres cortes con Sound.victoryClaws. Hay un margen inicial de 920 ms para quien ve la última captura. El podio conserva su espera de 2200 ms.
 - Validación en Brave con dos clientes locales en ambos modos. Anfitrión voluntario, movimiento y embestida reales, teletransporte del segundo cliente con la utilidad del servidor de pruebas para forzar la última captura y comprobar la transición al podio.
 - npm test antes y después 85/85. En la última ejecución se verificaron cuatro siluetas durante cada embestida, ningún residuo al llegar al podio y ninguna excepción del cliente.
+
+### 2026-12-15 — Secreto de Mergo, modo Difícil y cooperativo
+- Combate secreto contra Mergo desbloqueado al escapar en los tres mapas (contador 0/3 en el menú, guardado en el navegador), con presagio y despertar, abismo, tres fases, la Manada y música sintetizada. Al vencer se desbloquea el Modo Difícil.
+- Modo Difícil cooperativo de 2 a 4 jugadores: sala con código, servidor que retransmite y anfitrión que simula el combate. Escalado de vida y ataques por jugador y tres ataques cooperativos (mano que atrapa, almas encadenadas, sellos del Aullido). Quien cae queda de espectador.
+- Panel de depuración con `?debug`. Aislado del modo 67.
+- Pruebas: `npm test` 94/94. En el navegador integrado con dos clientes se verificaron sala, fases, ataques cooperativos, espectador, derrota, victoria y reinicio. Pendiente probarlo con personas en red real, el equilibrio, el móvil y el audio.
+
+### 2026-12-15 — Historia del monstruo
+- Menú normal, sin cambios de partida ni del 67. Acercamiento al libro de Vega en un claro nocturno, hoguera, sombras, viento, brasas, portada de Mergo y cuatro láminas. Solo texto provisional en client/js/story/Manuscript.js.
+- Clic en las hojas, flechas, deslizamiento o teclado para avanzar y retroceder. Escape o Volver para salir. Las tapas pequeñas se cierran con la portada. El brazo y la mano se ocultan detrás del cuero cuando el personaje gira la hoja. Se comprobó el centro de las tapas en 101 posiciones por dirección.
+- Audio de papel sintetizado. Se reemplazó el pulso repetitivo de viento cada 650 ms por dos fondos independientes de 23,1 y 31,7 s con crepitaciones aleatorias. En Brave se comprobó la reproducción y el cierre de ambas fuentes, sin valoración auditiva en el equipo del jugador.
+- Brave en escritorio, 390 × 844 y 844 × 390, controles, vuelta, movimiento reducido y ocultación en modo 67. npm test inicial falló en la recogida de objeto duplicado (integration.test.js, línea 530), repetición y comprobación final 94/94 sin tocar esa lógica.
+
+### 2026-12-15 — Los ocho capítulos de Historia del monstruo
+- Incorporado el original del autor y sus énfasis, del epígrafe al cierre. Paginación por altura de los párrafos y grabados para cada capítulo. El capítulo V conserva solo cinco fragmentos en papel perforado con bordes carbonizados y cenizas. El lector levanta el libro, se detiene y ladea la cabeza. Sonido de fibras secas y giro más lento.
+- Viento reducido a una sexta parte de la amplitud anterior sin alterar el fuego. El fundido se aplica a una cortina sobre la escena, para mantener el mapa oculto.
+- Brave en 1440 × 810, 1280 × 720, 844 × 390, 390 × 844 y 320 × 568. Cotejo de texto y desbordamiento, paso animado IV–V–VI, vuelta y comprobación de opacidad de salida. npm test 94/94 antes y después.
+
+### 2026-12-15 — Encuadernación del capítulo V
+- La hoja carbonizada del libro grande conserva debajo el lomo y el bloque de papel al avanzar, leer y retroceder. Se eliminó la máscara sobre el folio completo. Los cinco fragmentos siguen independientes del dibujo.
+- Comprobado en Brave con animación y en reposo, además del cotejo del texto en cinco tamaños. npm test 94/94 antes y después.
+
+### 2026-12-15 — Hojas visibles bajo las quemaduras
+- Sustituida la base vacía por los folios contiguos de IV y VI. Las perforaciones dejan ver la tinta y el pergamino reales, según la paginación. Ajustado el ancho para el último fragmento de V en escritorio.
+- Verificado el giro en ambos sentidos, la lectura en reposo y el texto en cinco tamaños. npm test 94/94 antes y después.
+
+### 2026-12-15 — Mergo difícil bajo el eclipse
+- Selección y sala comparten ilustración animada con máscara hendida, eclipse, sello, garra articulada, ceniza y sonidos sintetizados. La entrada al combate abre la imagen en diagonal sobre la introducción original. Ajustada la presentación de pausa y resultados solo en difícil.
+- Pruebas en Brave con servidor local, selección a 1440 × 810, 390 × 844 y 844 × 390, creación y salida de sala, combate en solitario, pausa y retorno. Dos pestañas con anfitrión e invitado a 1280 × 720 con movimiento reducido en la segunda. Ambas entraron en combate sin errores. npm test 94/94.
+
+### 2026-12-15 — Música de la sala de Mergo
+- Versión estéreo a 5/6 de velocidad con dos pasajes invertidos, oscilación y ecos. Comprobados en Brave la transición entre pistas sin reiniciar el compás, la sala, el combate y la salida. Bucle de 28,8 segundos sin saturación, original intacto. npm test 94/94 antes y después.
+
+### 2026-12-15 — Vuelta de Mergo difícil
+- Cierre de ojos, retirada de la mano, inclinación de cabeza y retroceso hacia el eclipse con sonido descendente. El fundido oculta la máscara antes de mostrar la portada. Verificados Volver en escritorio y Escape en formato vertical en Brave. npm test 94/94 antes y después.
+
+### 2026-12-15 — Unirse a partida
+- Escena exclusiva del modo normal con el Mergo de portada, hombro elevado, brazo articulado, letrero de madera suspendido, ambiente de bosque y efectos sintetizados. Se mantienen los controles HTML. Sin cambios en Mergo Hard ni en 67.
+- Brave en siete tamaños de ventana, entrada, escritura y regreso. Invitación por URL entre dos clientes locales con movimiento reducido y acceso con Enter. npm test 94/94.

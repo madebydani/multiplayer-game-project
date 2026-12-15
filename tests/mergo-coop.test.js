@@ -103,3 +103,52 @@ test('volver a la sala tras el combate', async () => {
   assert.equal(upd.state, 'lobby');
   assert.equal((await ack(h, 'mergo:start', {})).ok, true);
 });
+
+test('Hardcore: el anfitrión decide y puede invitar a quien no haya vencido a Mergo', async () => {
+  // sin Hardcore desbloqueado no se crea una sala Hardcore
+  const x = await client();
+  assert.equal((await ack(x, 'mergo:create', { name: 'X', hard: true, core: false, mode: 'core' })).ok, false);
+
+  const h = await client();
+  const c = await ack(h, 'mergo:create', { name: 'H', hard: true, core: true, mode: 'core' });
+  assert.equal(c.ok, true, c.error);
+  assert.equal(c.room.mode, 'core');
+  const code = c.room.code;
+  // «Unirse a partida» del menú normal reconoce el código
+  const peek = await ack(x, 'mergo:peek', { code });
+  assert.deepEqual([peek.ok, peek.mode], [true, 'core']);
+  assert.equal((await ack(x, 'mergo:peek', { code: 'ZZZZZ' })).ok, false);
+
+  // entra alguien que ni siquiera tiene el Difícil
+  const g = await client();
+  const j = await ack(g, 'mergo:join', { name: 'Novato', code, hard: false, core: false });
+  assert.equal(j.ok, true, j.error);
+  // con él dentro no se puede bajar a Difícil, y un invitado no cambia nada
+  assert.equal((await ack(g, 'mergo:mode', { mode: 'hard' })).ok, false);
+  const down = await ack(h, 'mergo:mode', { mode: 'hard' });
+  assert.equal(down.ok, false);
+  assert.match(down.error, /Novato/);
+  const started = waitFor(g, 'mergo:started');
+  assert.equal((await ack(h, 'mergo:start', {})).ok, true);
+  assert.equal((await started).mode, 'core');
+});
+
+test('Hardcore: cambiar de dificultad en la sala y heredar el anfitrión', async () => {
+  const h = await client();
+  const c = await ack(h, 'mergo:create', { name: 'H', hard: true, core: true, mode: 'hard' });
+  const code = c.room.code;
+  const a = await client();
+  await ack(a, 'mergo:join', { name: 'A', code, hard: true, core: false });
+  assert.equal((await ack(h, 'mergo:mode', { mode: 'core' })).ok, true);
+  const upd = await waitFor(a, 'mergo:update', (d) => d.mode === 'core', 2000, true);
+  assert.equal(upd.mode, 'core');
+  // en Difícil no entra quien no lo tenga
+  const b = await client();
+  assert.equal((await ack(h, 'mergo:mode', { mode: 'hard' })).ok, true);
+  assert.equal((await ack(b, 'mergo:join', { name: 'B', code, hard: false, core: false })).ok, false);
+  // si se va el anfitrión de una sala Hardcore y nadie más lo tiene, la sala pasa a Difícil
+  assert.equal((await ack(h, 'mergo:mode', { mode: 'core' })).ok, true);
+  h.disconnect();
+  const after = await waitFor(a, 'mergo:update', (d) => d.hostId === a.playerId, 2000, true);
+  assert.equal(after.mode, 'hard');
+});

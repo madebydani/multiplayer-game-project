@@ -2,7 +2,7 @@
  * Sonido sintetizado con Web Audio API.
  * La voz de la transición 67 se reproduce desde un WAV local.
  */
-import { createMenuLoop, createOddLoop } from './MenuMusic.js';
+import { createMenuLoop, createMergoLoop, createOddLoop } from './MenuMusic.js';
 import { createForestLoop } from './MapAmbience.js';
 import { Settings } from '../settings.js';
 
@@ -11,6 +11,7 @@ let master = null;
 let dynamics = null;
 let menuMusic = null;
 let menuLoop = null;
+let mergoLoop = null, mergoMenu = false;
 let menuVisible = true;
 let mapTheme = null, indoors = false;
 let forestLoop, forestSound, shelterGain;
@@ -32,7 +33,7 @@ function honk(dest, pitch = 1) {
   }
 }
 
-function syncLoop(track, buffer, level, fade, destination = master) {
+function syncLoop(track, buffer, level, fade, destination = master, offset = 0) {
   if (track?.source.buffer === buffer) return track;
   if (track) {
     const { source, gain, startedAt } = track;
@@ -55,15 +56,23 @@ function syncLoop(track, buffer, level, fade, destination = master) {
     source.disconnect();
     gain.disconnect();
   };
-  source.start();
-  return { source, gain, startedAt };
+  source.start(0, offset);
+  return { source, gain, startedAt, offset };
 }
 
 function syncMenuMusic() {
   const active = unlocked && !introTimer && menuVisible;
   const music = active && Settings.get('menuMusic');
-  const song = music && (remix ? (oddLoop ||= createOddLoop(ctx)) : (menuLoop ||= createMenuLoop(ctx)));
-  menuMusic = syncLoop(menuMusic, song, .32, .24);
+  let song = music && (remix ? (oddLoop ||= createOddLoop(ctx)) : (menuLoop ||= createMenuLoop(ctx)));
+  if (song && mergoMenu && !remix) song = mergoLoop ||= createMergoLoop(ctx, menuLoop);
+  // Conservar el compás al cruzar el umbral en ambos sentidos.
+  const previous = menuMusic?.source.buffer;
+  let offset = 0;
+  if (song && previous && song !== previous && !remix && previous !== oddLoop) {
+    const elapsed = ctx.currentTime - menuMusic.startedAt + menuMusic.offset;
+    offset = (elapsed % previous.duration) / previous.duration * song.duration;
+  }
+  menuMusic = syncLoop(menuMusic, song, .32, .24, master, offset);
 }
 
 // Solo se activa en una partida. El mapa de fondo de los menús es silencioso.
@@ -525,6 +534,11 @@ export const Sound = {
     mapTheme = theme;
     indoors = inside;
     syncMapAmbience();
+  },
+
+  setMergoMenu(active) {
+    mergoMenu = active;
+    syncMenuMusic();
   },
 
   setMenuVisible(visible) {

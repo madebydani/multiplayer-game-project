@@ -13,7 +13,10 @@
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/night.css" />
   <link rel="stylesheet" href="css/lobby.css" />
+  <link rel="stylesheet" href="css/join.css" />
   <link rel="stylesheet" href="css/mergo.css" />
+  <link rel="stylesheet" href="css/story.css" />
+  <link rel="stylesheet" href="css/chronicles.css" />
 </head>
 <body>
   <!-- Lienzo del juego (Phaser) -->
@@ -67,6 +70,8 @@
           <button class="btn btn-primary" data-action="quick">PARTIDA RÁPIDA</button>
           <button class="btn" data-action="create">CREAR PARTIDA</button>
           <button class="btn" data-action="show-join">UNIRSE A PARTIDA</button>
+          <button type="button" class="btn" data-only="normal" data-action="show-story"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M16 6Q10 1 2 3v16q8-2 14 3 6-5 14-3V3Q22 1 16 6v16M6 7l6 1m-6 4 6 1m8-5 6-1m-6 6 6-1"/></svg>HISTORIA DEL MONSTRUO</button>
+          <button type="button" class="btn btn-chronicles" data-only="normal" data-action="show-chronicles"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M5 3h22v18H5z M9 9a3 3 0 1 0 0.1 0 M19 8a3 3 0 1 0 0.1 0 M14 15a3 3 0 1 0 0.1 0 M16 3v2 M8 3l1 2 M24 3l-1 2"/></svg>CRÓNICAS DEL SUPERVIVIENTE</button>
           <div class="btn-row">
             <button class="btn btn-ghost" data-action="show-help" data-t67="¿QUÉ ES ESTO?">CÓMO JUGAR</button>
             <button class="btn btn-ghost" data-action="show-settings">AJUSTES</button>
@@ -81,6 +86,34 @@
         <svg viewBox="0 0 40 30" aria-hidden="true"><path d="M20 29L14 17 6 14 2 3 9 11 12 6 13 12 17 15 20 10 23 15 27 12 28 6 31 11 38 3 34 14 26 17Z"/></svg>
         <i data-map="forest"></i><i data-map="school"></i><i data-map="city"></i><b>0/3</b>
       </button>
+    </section>
+
+    <section id="screen-chronicles" class="screen" hidden aria-label="Crónicas del superviviente">
+      <canvas id="cabin" aria-hidden="true"></canvas>
+      <button type="button" class="chron-exit" data-action="back">← &nbsp; Volver</button>
+      <div id="chron-board">
+        <header>
+          <h2>CRÓNICAS DEL SUPERVIVIENTE</h2>
+          <p class="chron-count" aria-live="polite"></p>
+          <div class="chron-rope" aria-hidden="true"><i></i></div>
+        </header>
+        <ul class="chron-grid" aria-label="Insignias"></ul>
+        <aside class="chron-note" aria-live="polite"></aside>
+        <label class="chron-scarf" hidden><input type="checkbox" /> <span>Llevar la bufanda de Aldren <small>(solo estética)</small></span></label>
+      </div>
+    </section>
+
+    <section id="screen-story" class="screen" hidden aria-label="Historia del monstruo">
+      <canvas id="camp" aria-hidden="true"></canvas>
+      <button type="button" class="story-exit" data-action="back">← &nbsp; Volver</button>
+      <div id="reading">
+        <div id="codex"></div>
+        <nav aria-label="Páginas del libro">
+          <button id="story-prev" type="button" aria-label="Página anterior">←</button>
+          <span id="story-number" aria-live="polite"></span>
+          <button id="story-next" type="button" aria-label="Página siguiente">→</button>
+        </nav>
+      </div>
     </section>
 
     <!-- UNIRSE -->

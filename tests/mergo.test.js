@@ -41,3 +41,29 @@ test('progreso del secreto de Mergo: huidas, derrota, abandono y Difícil', asyn
   assert.equal(M.get().bestHard, 150);
   delete globalThis.localStorage;
 });
+
+test('Hardcore: solo se desbloquea venciendo en Difícil; el atajo de los pájaros solo abre el Difícil', async () => {
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
+  const { MergoProgress: M } = await import('../client/js/secret/MergoProgress.js');
+  // atajo: Difícil sí, sin victorias ni Hardcore ni mejores tiempos
+  assert.equal(M.unlockHard(), true);
+  assert.equal(M.unlockHard(), false, 'ya estaba desbloqueado');
+  let d = M.get();
+  assert.deepEqual([d.hard, d.core, d.bestHard, d.bestCore, d.maps.length], [true, false, null, null, 0]);
+  // vencer en normal no da el Hardcore; vencer en Difícil sí
+  M.win(false, 120);
+  assert.equal(M.get().core, false);
+  M.win(true, 200);
+  d = M.get();
+  assert.deepEqual([d.core, d.bestHard], [true, 200]);
+  // las victorias en Hardcore guardan su propio mejor tiempo y no tocan el del Difícil
+  M.win(true, 260, true);
+  M.win(true, 240, true);
+  d = M.get();
+  assert.deepEqual([d.bestCore, d.bestHard], [240, 200]);
+  // perder en Hardcore no quita nada
+  M.lose(true);
+  assert.equal(M.get().core, true);
+  delete globalThis.localStorage;
+});

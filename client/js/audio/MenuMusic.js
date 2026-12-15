@@ -57,6 +57,41 @@ export function createMenuLoop(ctx) {
   return buffer;
 }
 
+// La misma toma del menú, reproducida a 5/6 de velocidad. Las dos inversiones
+// rodean notas pulsadas y se funden con la cinta que sigue avanzando.
+export function createMergoLoop(ctx, original) {
+  const src = original.getChannelData(0), n = src.length;
+  const out = ctx.createBuffer(2, n, SAMPLE_RATE * 5 / 6);
+  const left = out.getChannelData(0), right = out.getChannelData(1);
+  const beat = SAMPLE_RATE * BEAT;
+  const sections = [[6.5, 9.5], [23, 26.75]];
+  const tape = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let v = src[i];
+    for (const [a, b] of sections) {
+      if (i < a * beat || i >= b * beat) continue;
+      const edge = Math.min(i - a * beat, b * beat - i);
+      const mix = Math.min(1, edge / (.68 * beat));
+      const reverse = src[(a + b) * beat - 1 - i];
+      v += (reverse - v) * mix * mix * (3 - 2 * mix);
+    }
+    tape[i] = v;
+  }
+  // Ecos desiguales y una oscilación lenta que cierra en el mismo punto.
+  for (let i = 0; i < n; i++) {
+    const phase = i * 2 * Math.PI / n;
+    const drift = 65 * Math.sin(phase * 5) + 17 * Math.sin(phase * 13);
+    const pos = i + drift, j = Math.floor(pos);
+    const dry = tape[j] + (tape[(j + 1) % n] - tape[j]) * (pos - j);
+    const early = tape[(i + n - 7350) % n];
+    const late = tape[(i + n - 14280) % n];
+    const tail = tape[(i + n - 25370) % n];
+    left[i] = .89 * dry + .19 * early + .06 * late + .08 * tail;
+    right[i] = .89 * dry + .06 * early + .19 * late + .08 * tail;
+  }
+  return out;
+}
+
 // Disco de bolsillo a 134 BPM, ocho compases. El final del eco vuelve al inicio.
 export function createOddLoop(ctx) {
   const beat = 60/134, size = Math.round(32*beat*SAMPLE_RATE);

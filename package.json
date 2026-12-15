@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server/server.js",
     "dev": "node --watch server/server.js",
-    "test": "node --test --test-concurrency=1 tests/bots.test.js tests/sprint.test.js tests/pack.test.js tests/v6.test.js tests/v7.test.js tests/v8.test.js tests/integration.test.js tests/mergo.test.js tests/mergo-coop.test.js",
+    "test": "node --test --test-concurrency=1 tests/bots.test.js tests/sprint.test.js tests/pack.test.js tests/v6.test.js tests/v7.test.js tests/v8.test.js tests/integration.test.js tests/mergo.test.js tests/mergo-coop.test.js tests/chronicles.test.js",
     "desktop": "node node_modules/electron/cli.js .",
     "build": "electron-builder --win"
   },

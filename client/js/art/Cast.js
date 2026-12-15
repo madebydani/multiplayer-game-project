@@ -31,7 +31,7 @@ export function actorLook(theme, index, monster) {
   return { coat: theme === 'city' ? cityCoats[index] : coats[index], trim: accent, skin: skin[index], ink };
 }
 
-export function paintActor(ctx, theme, index, monster, angle, phase, stride, headOnly = false, wood = null, hideArms = false) {
+export function paintActor(ctx, theme, index, monster, angle, phase, stride, headOnly = false, wood = null, hideArms = false, extra = null) {
   const accent = window.HuntedShared.C.COLORS[index];
   const hat = theme === '67' ? SKINS[index].style : cast[theme][index][1];
   const forward = Math.cos(angle), south = Math.sin(angle);
@@ -221,6 +221,18 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
   if (!classic) {
     line(ink,13,[-15,15],[0,18],[15,15]);
     line(trim,8,[-15,15],[0,18],[15,15]);
+  }
+  // Recompensa de las Crónicas (solo estética): la bufanda carmesí de Aldren al cuello,
+  // con una punta que cuelga por el lado contrario a la cara y ondea al andar.
+  if (extra?.scarf && !monster && !classic) {
+    line(ink,15,[-16,13],[0,19],[16,13]);
+    line('#b3202e',10,[-16,13],[0,19],[16,13]);
+    line('#e3493f',2.4,[-13,12],[0,17],[9,14]);
+    const side = forward > .2 ? -1 : forward < -.2 ? 1 : (south < 0 ? -1 : 1);
+    const tail = side * 10, wave = sway * 3;
+    line(ink,10,[tail,17],[tail + side * 3 + wave,28],[tail + side * 2 + wave * 1.6,38]);
+    line('#b3202e',6,[tail,17],[tail + side * 3 + wave,28],[tail + side * 2 + wave * 1.6,38]);
+    line('#8a1822',2,[tail + side * 2 + wave * 1.6 - 3,38],[tail + side * 2 + wave * 1.6 + 3,38]);
   }
   const face = forward * (south < 0 ? 18 : 12);
   const rear = south < -.32;

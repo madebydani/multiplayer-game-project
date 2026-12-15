@@ -16,7 +16,7 @@ import { Settings } from '../settings.js';
 const C = window.HuntedShared.C;
 
 export class PlayerView {
-  constructor(scene, { id, name, monsterName = name, color, role, isMe = false, isDecoy = false }) {
+  constructor(scene, { id, name, monsterName = name, color, role, isMe = false, isDecoy = false, scarf = false }) {
     this.scene = scene;
     this.id = id;
     this.name = name;
@@ -25,6 +25,8 @@ export class PlayerView {
     this.colorIdx = Math.max(0, C.COLORS.indexOf(color));
     this.isMe = isMe;
     this.isDecoy = isDecoy;
+    // recompensa de las Crónicas (solo estética y solo como superviviente)
+    this.scarf = !!scarf;
     this.role = null;
     this.moving = false;
     this.angle = this.targetAngle = Math.PI / 2;
@@ -175,7 +177,8 @@ export class PlayerView {
       paintUsher(ctx,this.angle,this.phase,this.stride,this.woodPose);
     } else if (!this.scene.secret67 || !paintRetro(ctx,this.colorIdx,this.angle,this.phase,this.stride)) {
       this.lanternAt = paintActor(ctx,monster ? this.scene.map.theme : this.scene.actorTheme,this.colorIdx,
-        monster,this.angle,this.phase,this.stride,false,this.scene.secret67 ? null : this.woodPose);
+        monster,this.angle,this.phase,this.stride,false,this.scene.secret67 ? null : this.woodPose,false,
+        this.scarf && !monster && !this.scene.secret67 ? { scarf: true } : null);
     }
     this.canvas.refresh();
     this.placeLamp();

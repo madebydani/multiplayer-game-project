@@ -1,11 +1,13 @@
 /**
  * Enganche del secreto de Mergo en el menú principal (solo modo normal):
  *  - marca discreta con las huidas (0/3); al completarla se puede pulsar y empieza el combate;
- *  - botón MODO DIFÍCIL, visible para siempre tras vencer a Mergo.
+ *  - botón MODO DIFÍCIL, visible para siempre tras vencer a Mergo (o tras el secreto de los
+ *    pájaros de la portada, MergoBirds.js).
  */
 import { MergoProgress } from './MergoProgress.js';
 import { startMergoFight, mergoFightActive } from './MergoFight.js';
 import { openMergoLobby } from './MergoCoop.js';
+import { mountMergoBirds } from './MergoBirds.js';
 import { Sound } from '../audio/Sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -49,5 +51,7 @@ export function mountMergoMenu() {
     mark.classList.add('nudge');
   });
   $('btn-mergo-hard')?.addEventListener('click', () => start(true));
+  mountMergoBirds();
+  window.addEventListener('mergo-progress', refreshMergoMenu);
   refreshMergoMenu();
 }

@@ -181,7 +181,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     st.players.forEach((p) => {
-      const v = new PlayerView(this, { id: p.id, name: p.name, monsterName: p.monsterName, color: p.color, role: p.role, isMe: p.id === this.meId });
+      const v = new PlayerView(this, { id: p.id, name: p.name, monsterName: p.monsterName, color: p.color, role: p.role, isMe: p.id === this.meId, scarf: !!p.scarf });
       v.setPosition(p.x, p.y);
       this.views.set(p.id, v);
     });
@@ -400,6 +400,7 @@ export class GameScene extends Phaser.Scene {
       if (d.id === this.meId && !d.on && d.reason === 'time') store.screens.toast('Llevas demasiado tiempo escondido: has salido');
     });
     on('game:saved', (d) => {
+      if (d.victimId === this.meId) store.chronDuring?.add('segunda');
       const victim = this.roster.get(d.victimId);
       this.burst(d.x, d.y, [0xffffff, 0x9affe0, 0xe04a5a], 30);
       this.ringPulse(d.x, d.y, 0x9affe0);
@@ -413,6 +414,7 @@ export class GameScene extends Phaser.Scene {
     });
     // --- Destello (superviviente): congela 3 s a los monstruos cercanos
     on('game:flash', (d) => {
+      if (d.id === this.meId && d.hit > 0) store.chronDuring?.add('cegadora');
       const ring = this.add.image(d.x, d.y, 'ring').setDepth(DEPTH.FX + 2).setBlendMode(Phaser.BlendModes.ADD).setScale(0.2).setTint(0xfff6c9);
       this.tweens.add({ targets: ring, scale: (d.r * 2) / 128, alpha: 0, duration: 450, onComplete: () => ring.destroy() });
       this.burst(d.x, d.y, [0xffffff, 0xfff6c9], 26);
@@ -467,6 +469,7 @@ export class GameScene extends Phaser.Scene {
       this.burst(d.x, d.y, [0x6a3a8a, 0x2a173a], 14);
     });
     on('game:bell', (d) => {
+      if (d.byId === this.meId) store.chronDuring?.add('campana');
       Sound.bell(...distPan(d.x, d.y));
       this.ringPulse(d.x, d.y, 0xf2c45a);
       if (this.myRole === 'monster') store.hud.showBanner('¡CAMPANARIO!<small>Vas más lento 4 s</small>', 'mon', 2000);
@@ -615,7 +618,8 @@ export class GameScene extends Phaser.Scene {
     if (!meta) return;
     // Los monstruos ven el señuelo como un superviviente normal
     const forSurvivor = this.myRole === 'survivor';
-    const v = new PlayerView(this, { id, name: meta.name, color: meta.color, role: 'survivor', isDecoy: forSurvivor });
+    // el señuelo copia también la bufanda: si no, delataría que es falso
+    const v = new PlayerView(this, { id, name: meta.name, color: meta.color, role: 'survivor', isDecoy: forSurvivor, scarf: !!this.views.get(meta.ownerId)?.scarf });
     v.setPosition(meta.x, meta.y);
     this.decoyViews.set(id, v);
   }

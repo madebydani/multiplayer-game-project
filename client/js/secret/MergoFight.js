@@ -12,7 +12,12 @@
  * Modo Difícil: menos corazones, más vida, todo más rápido y ataques exclusivos
  * (Corona de astas, Ecos y oscuridad en la última fase).
  *
- * Cooperativo (solo Difícil, 2–4 jugadores): el cliente del anfitrión simula el combate y envía
+ * Hardcore (se desbloquea venciendo en Difícil; en solitario o cooperativo): cuatro fases,
+ * música que se desboca fase a fase, ataques exclusivos (Llanto de sangre, Las fauces, El eclipse,
+ * Astas cruzadas, combinaciones de dos ataques y espasmos en la fase final) y una máscara que
+ * se desfigura según pierde vida. Todo ataque sigue avisándose antes.
+ *
+ * Cooperativo (Difícil o Hardcore, 2–4 jugadores): el cliente del anfitrión simula el combate y envía
  * instantáneas; los invitados mueven y disparan en local y mandan su posición y disparos al
  * anfitrión. Las salas viven en server/rooms/MergoCoop.js (solo relevo). Con un jugador el
  * combate funciona exactamente igual que siempre.
@@ -23,7 +28,9 @@ import { paintActor, actorLook } from '../art/Cast.js';
 import { Sound, synth } from '../audio/Sound.js';
 import { Settings } from '../settings.js';
 import { MergoProgress } from './MergoProgress.js';
+import { Chronicles } from '../chronicles/Chronicles.js';
 import { Net } from '../net.js';
+import { requiemStart, requiemUpdate, requiemSkip, requiemCamera, requiemDrawWorld, requiemDrawLight, requiemOverlay, ghostAlpha } from './MergoRequiem.js';
 
 const W = 960, H = 720, TAU = Math.PI * 2;
 const INK = '#101615', RED = '#e35839', BONE = '#dbcfac';
@@ -35,10 +42,12 @@ const MODES = {
   // summons: mini Mergos de cada ronda de la Manada (al empezar las fases 2 y 3)
   normal: { hearts: 4, bossHp: 270, handHp: 16, speed: 1, gap: 1.05, heal: true, chase: 165, stun: 6.5, summons: { 2: 14, 3: 18 }, minionHp: 3, minionSpeed: 92 },
   hard: { hearts: 3, bossHp: 380, handHp: 24, speed: 1.22, gap: .6, heal: false, chase: 205, stun: 4.5, summons: { 2: 20, 3: 26 }, minionHp: 4, minionSpeed: 118 },
+  // Hardcore: cuatro fases (75 %, 50 %, 25 %) y ataques propios; la vida extra paga la fase IV
+  core: { hearts: 3, bossHp: 560, handHp: 30, speed: 1.3, gap: .44, heal: false, chase: 228, stun: 3.8, summons: { 2: 22, 3: 28 }, minionHp: 4, minionSpeed: 132, phases: 4 },
 };
 /** Dificultad del cooperativo: más vida y más ronda de la Manada cuanto más jugadores. */
-function coopCfg(n) {
-  const k = n - 1, h = MODES.hard;
+function coopCfg(n, core = false) {
+  const k = n - 1, h = core ? MODES.core : MODES.hard;
   return {
     ...h,
     bossHp: Math.round(h.bossHp * (1 + .78 * k)),
@@ -51,6 +60,15 @@ const PHASES = {
   2: ['II · LA LUNA ROJA', 'Mergo deja de contenerse'],
   3: ['III · LA MÁSCARA SE QUIEBRA', 'Aguanta un poco más'],
 };
+const PHASES_CORE = {
+  2: ['II · LA LUNA ROJA', 'La maldición despierta'],
+  3: ['III · LA MÁSCARA SE QUIEBRA', 'Ya no es Mergo quien ataca'],
+  4: ['IV · CONSUMIDO', 'No queda nada que contener'],
+};
+// Parejas de ataques que el Hardcore lanza a la vez (las manos solo si están libres).
+const COMBOS = [['ring', 'slam'], ['spiral', 'grab'], ['fan', 'sweep'], ['crown', 'rain'], ['stream', 'slam'], ['weep', 'grab'], ['maw', 'echo'], ['eclipse', 'fan']];
+const HAND_PATTERNS = ['slam', 'sweep', 'grab', 'snatch'];
+const BULLET_KINDS = ['ember', 'bone', 'curse'];
 
 // Melodía de la última fase: [semicorchea, nota MIDI, duración en semicorcheas] por compás.
 const MELODY = [
@@ -128,12 +146,14 @@ let active = null;
  * intro: 'awaken' (cinemática completa del despertar, por defecto en normal) o 'short'
  * (Mergo sale del abismo sin más; por defecto en Difícil, que se reintenta a menudo).
  */
-export function startMergoFight({ hard = false, onExit, debug = null, intro = null, coop = null } = {}) {
+export function startMergoFight({ hard = false, core = false, onExit, debug = null, intro = null, coop = null } = {}) {
   if (active) return;
-  // coop: { host, meId, roster: [{id, name, slot}] } (solo Difícil y con 2 o más jugadores)
+  // coop: { host, meId, roster: [{id, name, slot}] } (solo Difícil/Hardcore y con 2 o más jugadores)
   const mp = coop && hard && coop.roster.length > 1 ? coop : null;
-  active = new Fight(hard, onExit, intro || (hard ? 'short' : 'awaken'), mp);
+  active = new Fight(hard, onExit, intro || (hard ? 'short' : 'awaken'), mp, hard && core);
   active.debug = debug;
+  // Crónicas: haber llegado hasta él (los avisos esperan a que termine el combate)
+  if (!debug) Chronicles.unlock('despertar');
 }
 
 export function mergoFightActive() {
@@ -149,6 +169,20 @@ export function currentMergoFight() {
 // Dos capas: el abismo del fondo (donde está Mergo) y el claro, que acaba en un borde
 // irregular. El claro se pinta encima de Mergo, así que su cuerpo se pierde tras el borde.
 const EDGE = 300;
+// Tamaño del superviviente en pantalla (el sprite es de 128 px). Antes 88: se redujo un 9 % para
+// que el dibujo y la zona de impacto coincidan mejor.
+const ACTOR = 80, ACT_SC = ACTOR / 128, ACT_K = ACTOR / 88;
+// Zona de impacto del superviviente: una cápsula vertical (de la cabeza a la cadera) relativa a los
+// pies. Las balas cuentan con el 70 % de su radio: el margen de tolerancia de los bullet hell,
+// para que un roce con el borde del dibujo no duela pero una bala que cruza el cuerpo sí.
+const BODY = { top: -24, bot: 5, r: 10 };
+const GRACE = .7;
+/** Distancia de un punto a la cápsula del cuerpo (0 si está dentro del eje). */
+function bodyDist(P, x, y) {
+  return Math.hypot(x - P.x, y - clamp(y, P.y + BODY.top, P.y + BODY.bot));
+}
+// distancia mínima entre dos mini Mergos (su cuerpo mide unos 36 px)
+const MINION_GAP = 48;
 function paintArena() {
   const abyss = document.createElement('canvas');
   abyss.width = W;
@@ -331,13 +365,15 @@ function paintArena() {
 
 // ------------------------------------------------------------------------ combate
 class Fight {
-  constructor(hard, onExit, introKind, mp = null) {
+  constructor(hard, onExit, introKind, mp = null, core = false) {
     this.hard = hard;
+    this.core = hard && core;
     this.introKind = introKind;
     this.mp = mp;
     this.coop = !!mp;
     this.isHost = !mp || !!mp.host;
-    this.cfg = mp ? coopCfg(mp.roster.length) : MODES[hard ? 'hard' : 'normal'];
+    this.cfg = mp ? coopCfg(mp.roster.length, this.core) : MODES[this.core ? 'core' : hard ? 'hard' : 'normal'];
+    this.phases = this.cfg.phases || 3;
     // en cooperativo el anfitrión anota los sonidos y efectos para reenviarlos a los invitados
     this.evs = [];
     this.sfx = mp && this.isHost
@@ -457,6 +493,11 @@ class Fight {
     const down = e.type === 'keydown';
     if (this.menuOpen && e.code !== 'Escape' && e.code !== 'KeyP') return;
     if (down && !e.repeat) {
+      if (this.state === 'requiem') {
+        // el desenlace no se pausa; Enter lo salta solo si ya se ha visto antes
+        if (e.code === 'Enter') requiemSkip(this);
+        return;
+      }
       if (e.code === 'Escape' || e.code === 'KeyP') return this.setPaused(!this.paused);
       if (e.code === 'Enter') return this.skipIntro();
       if (e.code === 'Space' || e.code.startsWith('Shift')) this.tryDash();
@@ -564,7 +605,13 @@ class Fight {
     });
     this.meIdx = this.mp ? Math.max(0, roster.findIndex((r) => r.id === this.mp.meId)) : 0;
     this.player = this.players[this.meIdx];
-    this.boss = { hp: c.bossHp, max: c.bossHp, phase: 1, flash: 0, eyes: 0, antler: 1, rise: 0, crack: 0, invuln: true, charge: 0, gone: false, sink: 0, roared: false, tired: 0 };
+    this.boss = { hp: c.bossHp, max: c.bossHp, phase: 1, flash: 0, eyes: 0, antler: 1, rise: 0, crack: 0, invuln: true, charge: 0, gone: false, sink: 0, roared: false, tired: 0, decay: 0, spasm: 0, maw: 0 };
+    this.mawOpen = false;
+    this.spasmWait = 5;
+    this.rq = null;
+    this.rqSkip = false;
+    this.tookDamage = false;
+    this.newCore = false;
     this.minions = [];
     this.summoned = new Set();
     this.summon = null;
@@ -645,6 +692,8 @@ class Fight {
   }
 
   update(dt, raw) {
+    // para «Sin margen de error»: cualquier golpe recibido (también como invitado, por la red)
+    if (this.player.hp < this.player.max || this.player.dead) this.tookDamage = true;
     if (!this.isHost) return this.guestUpdate(dt, raw);
     this.t += dt;
     this.stateT += raw;
@@ -670,6 +719,7 @@ class Fight {
       case 'summon': this.updateSummon(dt); break;
       case 'dying': this.updateDying(); break;
       case 'dead': this.updateDead(); break;
+      case 'requiem': requiemUpdate(this, dt, false); break;
     }
     this.easeBoss(dt, false);
     B.flash = Math.max(0, B.flash - dt);
@@ -679,7 +729,7 @@ class Fight {
     this.hurt = Math.max(0, this.hurt - raw * 2);
     if (this.banner) this.banner.t += raw;
     if (this.hint > 0) this.hint -= raw;
-    this.updateHands(dt);
+    if (this.state !== 'requiem') this.updateHands(dt);
     this.updateBullets(dt);
     this.updateMinions(dt);
     this.updateShots(dt);
@@ -691,10 +741,17 @@ class Fight {
   /** La cornamenta crece y la luna sube con cada fase (igual en el anfitrión y en los invitados). */
   easeBoss(dt, guest) {
     const B = this.boss;
-    B.antler = lerp(B.antler, B.phase === 1 ? 1 : B.phase === 2 ? 1.14 : 1.28, 1 - Math.exp(-2 * dt));
-    if (this.state !== 'dying' && !guest) B.crack = lerp(B.crack, B.phase >= 3 ? .55 : 0, 1 - Math.exp(-2 * dt));
+    B.antler = lerp(B.antler, [1, 1, 1.14, 1.28, 1.42][B.phase] || 1.28, 1 - Math.exp(-2 * dt));
+    const crack = this.core ? [0, 0, .25, .75, 1][B.phase] : B.phase >= 3 ? .55 : 0;
+    if (this.state !== 'dying' && !guest) B.crack = lerp(B.crack, crack, 1 - Math.exp(-2 * dt));
     this.moon = lerp(this.moon, B.phase >= 2 ? 1 : 0, 1 - Math.exp(-1.2 * dt));
-    this.dark = lerp(this.dark, this.hard && B.phase >= 3 && this.state !== 'dying' ? 1 : 0, 1 - Math.exp(-1.5 * dt));
+    // Hardcore: la oscuridad de la fase III se rasga en la IV con la luz roja de la maldición
+    const dark = this.state === 'requiem' ? .62 : !this.hard || B.phase < 3 || this.state === 'dying' ? 0 : !this.core ? 1 : B.phase >= 4 ? .42 : .7;
+    this.dark = lerp(this.dark, dark, 1 - Math.exp(-1.5 * dt));
+    // la máscara se desfigura según pierde vida (se calcula igual en anfitrión e invitados)
+    B.decay = lerp(B.decay, this.core && !B.gone ? clamp(1.08 * (1 - B.hp / B.max), 0, 1) : 0, 1 - Math.exp(-1.6 * dt));
+    B.spasm = Math.max(0, B.spasm - dt);
+    if (!guest) B.maw = lerp(B.maw, this.mawOpen ? 1 : 0, 1 - Math.exp(-7 * dt));
     B.tired = lerp(B.tired, this.state === 'summon' ? 1 : 0, 1 - Math.exp(-2.5 * dt));
   }
 
@@ -706,7 +763,9 @@ class Fight {
       this.sfx.roar();
       this.shake = this.reduced ? 0 : 16;
       this.flash = .5;
-      this.banner = { title: 'MERGO', sub: this.coop ? 'Ya no espera: caza. Y esta vez sois varios' : this.hard ? 'Ya no espera: caza' : 'Lo que aguarda tras la última hoguera', t: 0, big: true };
+      this.banner = this.core
+        ? { title: 'MERGO', sub: this.coop ? 'La maldición lo ha devorado. No os separéis' : 'La maldición lo ha devorado', t: 0, big: true, glitch: true, dur: 2.6 }
+        : { title: 'MERGO', sub: this.coop ? 'Ya no espera: caza. Y esta vez sois varios' : this.hard ? 'Ya no espera: caza' : 'Lo que aguarda tras la última hoguera', t: 0, big: true };
     }
     B.eyes = ease((s - 2.5) / .3);
     for (const h of this.hands) {
@@ -827,16 +886,16 @@ class Fight {
   heldPos(P) {
     const f = Math.cos(P.face), sn = Math.sin(P.face), kick = (P.kick || 0) * 5;
     const bob = Math.sin(P.phase * 2) * P.stride * 1.2;
-    return { x: P.x + f * (11 - kick), y: P.y + 1 + sn * (8 - kick * .8) + bob, ang: P.face };
+    return { x: P.x + f * (11 * ACT_K - kick), y: P.y + 1 + sn * (8 * ACT_K - kick * .8) + bob, ang: P.face };
   }
 
-  /** Brazos del superviviente sobre el sprite (128×128, centro 64,64; 0,6875 px de pantalla por px de sprite). */
+  /** Brazos del superviviente sobre el sprite (128×128, centro 64,64; ACT_SC px de pantalla por px de sprite). */
   paintArms(P, hp, up) {
-    const g = this.actx, look = P.look ||= actorLook('forest', P.slot, false), SC = .6875;
+    const g = this.actx, look = P.look ||= actorLook('forest', P.slot, false), SC = ACT_SC;
     const f = Math.cos(P.face), sn = Math.sin(P.face);
     const bob = Math.cos(P.phase * 2) * P.stride * 1.7 + Math.sin(P.phase) * (1 - P.stride) * 1.3;
     const ox = 64 + f * P.stride * 4, oy = 64 + bob;
-    const toSprite = (x, y) => [(x - P.x) / SC + 64, (y - (P.y - 8)) / SC + 64];
+    const toSprite = (x, y) => [(x - P.x) / SC + 64, (y - (P.y - 8 * ACT_K)) / SC + 64];
     const stroke = (color, w, ...pts) => {
       g.beginPath();
       pts.forEach(([x, y]) => g.lineTo(x, y));
@@ -1053,7 +1112,8 @@ class Fight {
   checkPhase() {
     const B = this.boss;
     if (B.hp <= 0) return this.bossDown();
-    const n = B.hp > B.max * 2 / 3 ? 1 : B.hp > B.max / 3 ? 2 : 3;
+    let n = 1;
+    for (const cut of this.phases === 4 ? [.75, .5, .25] : [2 / 3, 1 / 3]) if (B.hp <= B.max * cut) n++;
     if (n <= B.phase) return;
     B.phase = n;
     this.state = 'transition';
@@ -1065,9 +1125,19 @@ class Fight {
     this.sfx.roar();
     this.flash = .7;
     this.shake = this.reduced ? 0 : 18;
-    const [title, sub] = PHASES[n];
-    this.banner = { title, sub, t: 0 };
+    const [title, sub] = (this.core ? PHASES_CORE : PHASES)[n];
+    this.banner = this.core && n === 4 ? { title, sub, t: 0, big: true, glitch: true, dur: 2.8 } : { title, sub, t: 0 };
     this.burst(480, this.headY() + 40, 40, RED, 320);
+    this.mawOpen = false;
+    if (this.core) {
+      this.burst(480, this.headY() + 40, this.reduced ? 10 : 30, '#ff2d4d', 380);
+      B.spasm = .9;
+      // fase IV: un corazón por superviviente antes del tramo final (duro, pero justo)
+      if (n === 4) {
+        const alive = this.players.filter((p) => !p.dead);
+        alive.forEach((p, i) => this.pickups.push({ x: 480 + (i - (alive.length - 1) / 2) * 90, y: 560, t: -6 }));
+      }
+    }
   }
 
   clearHazards() {
@@ -1091,7 +1161,18 @@ class Fight {
     this.track = null;
     this.clearHazards();
     this.clearMinions();
-    this.won = MergoProgress.win(this.hard, Math.round(this.fightTime));
+    const before = MergoProgress.get();
+    this.won = MergoProgress.win(this.hard, Math.round(this.fightTime), this.core);
+    this.newCore = this.hard && !before.core;
+    if (this.core) {
+      // Hardcore: el desenlace de Aldren (se puede saltar si ya se había vencido antes en Hardcore)
+      this.rqSkip = before.bestCore != null;
+      this.state = 'requiem';
+      this.stateT = 0;
+      this.timeScale = 1;
+      requiemStart(this);
+      return;
+    }
     this.sfx.roar();
   }
 
@@ -1134,10 +1215,32 @@ class Fight {
     if (s > 2.8) this.showCard(false);
   }
 
+  /** Crónicas al vencer (no cuentan los combates lanzados desde el panel de depuración). */
+  chronicle() {
+    const P = this.player, get = [];
+    get.push('cazador');
+    if (this.core) get.push('descanso');
+    else if (this.hard) get.push('desafio');
+    if (this.coop) get.push('unidos');
+    if (!this.tookDamage && !P.dead) get.push('sinmargen');
+    if (!P.dead && P.hp === 1) get.push('aliento');
+    for (const id of get) Chronicles.unlock(id);
+  }
+
+  kickerText(normal) {
+    const name = this.core ? 'Hardcore' : 'Modo Difícil';
+    return this.coop ? `${name} · Cooperativo` : this.hard ? name : normal;
+  }
+
   showCard(won) {
     if (!this.cardEl.hidden) return;
     this.state = won ? 'won' : 'lost';
-    if (this.coop && this.isHost) this.ev(['end', won ? 1 : 0, Math.round(this.fightTime), this.boss.hp, this.boss.max]);
+    if (won && !this.debug) this.chronicle();
+    if (this.coop && this.isHost) {
+      this.ev(['end', won ? 1 : 0, Math.round(this.fightTime), this.boss.hp, this.boss.max]);
+      // con la tarjeta en pantalla ya no hay más envíos: se repite el estado final por si se perdió
+      for (const ms of [500, 1500]) setTimeout(() => this.alive && !this.cardEl.hidden && Net.send('mergo:down', this.snapshot()), ms);
+    }
     const time = Math.round(this.fightTime);
     const fmt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
     const kicker = this.cardEl.querySelector('.mf-kicker');
@@ -1146,14 +1249,14 @@ class Fight {
     const buttons = this.cardEl.querySelector('.mf-buttons');
     this.cardEl.className = `mf-card ${won ? 'won' : 'lost'}`;
     if (won) {
-      kicker.textContent = this.coop ? 'Modo Difícil · Cooperativo' : this.hard ? 'Modo Difícil' : 'La hoguera vuelve a arder';
-      title.textContent = 'MERGO HA CAÍDO';
-      const best = this.won?.bestHard;
+      kicker.textContent = this.kickerText('La hoguera vuelve a arder');
+      title.textContent = this.core ? 'EL GUARDIÁN DESCANSA' : 'MERGO HA CAÍDO';
+      const best = this.core ? this.won?.bestCore : this.won?.bestHard;
       text.textContent = this.hard
-        ? `Tiempo: ${fmt(time)}${best != null ? ` · Mejor: ${fmt(best)}` : ''}`
+        ? `Tiempo: ${fmt(time)}${best != null ? ` · Mejor: ${fmt(best)}` : ''}${this.newCore ? '. Has desbloqueado el HARDCORE.' : ''}`
         : `Tiempo: ${fmt(time)}. Has desbloqueado el MODO DIFÍCIL en el menú principal.`;
     } else {
-      kicker.textContent = this.coop ? 'Modo Difícil · Cooperativo' : this.hard ? 'Modo Difícil' : 'Mergo sigue esperando';
+      kicker.textContent = this.kickerText('Mergo sigue esperando');
       title.textContent = this.coop ? 'LOS FAROLES SE APAGAN' : 'EL FAROL SE APAGA';
       const left = Math.max(1, Math.round((this.boss.hp / this.boss.max) * 100));
       text.textContent = this.hard
@@ -1176,7 +1279,7 @@ class Fight {
     P.dashCd = Math.max(0, P.dashCd - dt);
     P.dash = Math.max(0, P.dash - dt);
     P.kick = Math.max(0, (P.kick || 0) - dt * 9);
-    const canAct = this.state !== 'dead' && this.state !== 'won' && this.state !== 'lost' && !(this.state === 'intro' && this.introKind === 'awaken') && !P.dead && !P.held;
+    const canAct = this.state !== 'dead' && this.state !== 'won' && this.state !== 'lost' && this.state !== 'requiem' && !(this.state === 'intro' && this.introKind === 'awaken') && !P.dead && !P.held;
     let mx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
     let my = (k.KeyS ? 1 : 0) - (k.KeyW ? 1 : 0);
     const ms = this.sticks.move;
@@ -1351,7 +1454,8 @@ class Fight {
         const r = this.track.next();
         if (r.done) {
           this.track = null;
-          const k = this.boss.phase === 1 ? 1 : this.boss.phase === 2 ? .85 : .72;
+          this.mawOpen = false;
+          const k = [1, 1, .85, .72, .6][this.boss.phase] || .72;
           this.wait = this.cfg.gap * k;
         } else this.trackWait += r.value || 0;
       }
@@ -1360,17 +1464,55 @@ class Fight {
     if (this.boss.phase >= 3) {
       this.sideWait -= dt;
       if (this.sideWait <= 0) {
-        this.sideWait = this.hard ? 2.4 : 3.8;
         const o = this.mouth(), a = this.aim(o, this.pickT());
-        for (const d of [-.14, 0, .14]) this.shoot(o.x, o.y, a + d, 185, 'bone');
+        if (this.core) {
+          // Hardcore: abanico de maldición; en la fase IV, también desde los ojos
+          this.sideWait = this.boss.phase >= 4 ? 1.7 : 2.1;
+          for (const d of [-.3, -.15, 0, .15, .3]) this.shoot(o.x, o.y, a + d, 170, 'curse', 8);
+          if (this.boss.phase >= 4) for (const e of this.eyes()) this.shoot(e.x, e.y, this.aim(e, this.pickT()), 210, 'ember', 6);
+        } else {
+          this.sideWait = this.hard ? 2.4 : 3.8;
+          for (const d of [-.14, 0, .14]) this.shoot(o.x, o.y, a + d, 185, 'bone');
+        }
         this.sfx.spit();
+      }
+    }
+    // Hardcore, fase IV: espasmos. La máscara se sacude y escupe un anillo con huecos
+    if (this.core && this.boss.phase >= 4) {
+      this.spasmWait -= dt;
+      if (this.spasmWait <= 0) {
+        this.spasmWait = rnd(6, 7.5);
+        this.track ||= this.spasm();
       }
     }
   }
 
+  * spasm() {
+    const B = this.boss;
+    B.spasm = 1;
+    this.charge(.7);
+    this.sfx.growl();
+    yield .7;
+    const o = this.mouth(), n = 26, off = rnd(0, TAU);
+    const gaps = this.players.filter((p) => !p.dead).map((p) => this.aim(o, p) + rnd(-.25, .25));
+    for (let i = 0; i < n; i++) {
+      const ang = off + (i / n) * TAU;
+      if (gaps.some((g) => Math.abs(angDiff(ang, g)) < .3)) continue;
+      this.shoot(o.x, o.y, ang, 150, 'curse', 9);
+    }
+    this.sfx.roar();
+    this.shake = this.reduced ? 0 : Math.max(this.shake, 10);
+    yield .5;
+  }
+
   pick() {
     const phase = this.boss.phase;
-    let pool = { 1: ['fan', 'slam', 'ring'], 2: ['spiral', 'sweep', 'grab', 'slam', 'fan'], 3: ['rain', 'stream', 'spiral', 'slam', 'grab', 'sweep'] }[phase].slice();
+    let pool = (this.core ? {
+      1: ['fan', 'slam', 'ring', 'weep'],
+      2: ['spiral', 'sweep', 'grab', 'slam', 'fan', 'weep', 'maw', 'combo'],
+      3: ['rain', 'stream', 'spiral', 'slam', 'grab', 'sweep', 'eclipse', 'crossfire', 'maw', 'combo', 'combo'],
+      4: ['combo', 'combo', 'combo', 'eclipse', 'crossfire', 'maw', 'weep', 'stream', 'rain'],
+    } : { 1: ['fan', 'slam', 'ring'], 2: ['spiral', 'sweep', 'grab', 'slam', 'fan'], 3: ['rain', 'stream', 'spiral', 'slam', 'grab', 'sweep'] })[phase].slice();
     if (this.hard && phase >= 2) pool.push('crown');
     if (this.hard && phase >= 3) pool.push('echo', 'crown');
     // ataques exclusivos del cooperativo: obligan a coordinarse
@@ -1379,10 +1521,125 @@ class Fight {
       if (phase >= 3) pool.push('howl');
     }
     if (!this.freeHand()) pool = pool.filter((p) => !['slam', 'sweep', 'grab'].includes(p));
-    if (pool.length > 1) pool = pool.filter((p) => p !== this.lastPattern);
+    if (pool.length > 1) pool = pool.filter((p) => p !== this.lastPattern || p === 'combo');
     const name = pool[Math.floor(Math.random() * pool.length)];
     this.lastPattern = name;
     return this[name]();
+  }
+
+  // ------------------------------------------------------- ataques del Hardcore
+  /** Ejecuta varios ataques a la vez, cada uno con su propio ritmo. */
+  * parallel(...gens) {
+    const run = gens.map((g) => ({ g, w: 0, done: false }));
+    for (;;) {
+      for (const r of run) {
+        let guard = 0;
+        while (!r.done && r.w <= 0 && guard++ < 20) {
+          const x = r.g.next();
+          if (x.done) r.done = true;
+          else r.w += x.value || 0;
+        }
+      }
+      const live = run.filter((r) => !r.done);
+      if (!live.length) return;
+      const step = Math.max(.02, Math.min(...live.map((r) => r.w)));
+      for (const r of live) r.w -= step;
+      yield step;
+    }
+  }
+
+  /** Dos ataques a la vez (en la fase IV casi siempre). */
+  * combo() {
+    const free = !!this.freeHand();
+    const list = COMBOS.filter((pair) => free || !pair.some((p) => HAND_PATTERNS.includes(p)));
+    const [a, b] = list[Math.floor(Math.random() * list.length)];
+    this.boss.spasm = Math.max(this.boss.spasm, .35);
+    this.lastCombo = `${a}+${b}`;
+    yield* this.parallel(this[a](), this[b]());
+  }
+
+  /** Llanto de sangre: los ojos lloran chorros de maldición que se curvan y gotas que revientan. */
+  * weep() {
+    this.charge(.55);
+    yield .55;
+    const dur = this.boss.phase >= 3 ? 3 : 2.4;
+    let i = 0;
+    for (let t = 0; t < dur; t += .13, i++) {
+      this.eyes().forEach((e, j) => {
+        const side = j ? 1 : -1;
+        const ang = Math.PI / 2 + side * (.25 + .75 * (.5 + .5 * Math.sin(t * 2.6 + j * Math.PI)));
+        this.shoot(e.x, e.y + 8, ang, 150, 'curse', 7, -side * .55);
+      });
+      if (i % 6 === 0) {
+        const P = this.pickT();
+        this.drop(clamp(P.x + rnd(-30, 30), BOUNDS.x0, BOUNDS.x1), clamp(P.y + rnd(-20, 20), BOUNDS.y0, BOUNDS.y1), 44, .95, 'blood');
+      }
+      if (i % 3 === 0) this.sfx.spit();
+      yield .13;
+    }
+  }
+
+  /** Las fauces: la mandíbula se abre y vomita muros de maldición con un hueco que serpentea. */
+  * maw() {
+    this.mawOpen = true;
+    this.sfx.charge();
+    const rows = this.boss.phase >= 4 ? 13 : 11;
+    const width = 150 + (this.coop ? 18 * (this.alive_n() - 1) : 0), half = width / 2;
+    let gx = clamp(this.pickT().x, BOUNDS.x0 + half + 40, BOUNDS.x1 - half - 40);
+    const dir = gx < 480 ? 1 : -1, g0 = gx;
+    this.tel({ kind: 'gap', x: gx, r: half, dur: 1.1 });
+    yield 1.1;
+    this.sfx.roar();
+    for (let row = 0; row < rows; row++) {
+      gx = clamp(g0 + dir * Math.sin(row * .34) * 160, BOUNDS.x0 + half, BOUNDS.x1 - half);
+      for (let x = 30; x < W - 20; x += 46) {
+        if (Math.abs(x - gx) < half) continue;
+        this.bullets.push({ x, y: BOUNDS.y0 - 16, vx: 0, vy: 160 * this.cfg.speed, r: 10, kind: 'curse', life: 6, t: 0 });
+      }
+      if (row % 2 === 0) this.sfx.spit();
+      yield .32;
+    }
+    this.mawOpen = false;
+    yield .4;
+  }
+
+  /** El eclipse: runas en el borde del claro que disparan hacia el centro, con huecos. */
+  * eclipse() {
+    this.charge(.4);
+    for (let k = 0; k < 2; k++) {
+      const n = 24, off = rnd(0, TAU) + k * (Math.PI / n);
+      const cx = 480, cy = 520;
+      const gaps = this.players.filter((p) => !p.dead).map((p) => Math.atan2(p.y - cy, (p.x - cx) * (215 / 470)) + rnd(-.25, .25)); // hueco del lado de cada jugador
+      for (let i = 0; i < n; i++) {
+        const a = off + (i / n) * TAU;
+        if (gaps.some((g) => Math.abs(angDiff(a, g)) < .32)) continue;
+        this.drop(clamp(cx + Math.cos(a) * 470, 24, W - 24), clamp(cy + Math.sin(a) * 215, BOUNDS.y0 - 10, H - 20), 20, 1, 'rune');
+      }
+      this.sfx.howl();
+      yield 1.5;
+    }
+    yield .6;
+  }
+
+  /** Astas cruzadas: dos rayos barren hacia el centro y luego se abren mientras escupe por el pasillo. */
+  * crossfire() {
+    const inward = .44, t1 = 2.1, start = 1.05;
+    this.beams.push({ ang: Math.PI / 2 - start, rot: inward, t: 0, warn: .9, dur: t1 });
+    this.beams.push({ ang: Math.PI / 2 + start, rot: -inward, t: 0, warn: .9, dur: t1 });
+    this.sfx.charge();
+    yield .9;
+    this.sfx.beam();
+    yield t1;
+    const end = start - inward * t1;
+    this.beams.push({ ang: Math.PI / 2 - end, rot: -inward * .9, t: 0, warn: .25, dur: 1.9 });
+    this.beams.push({ ang: Math.PI / 2 + end, rot: inward * .9, t: 0, warn: .25, dur: 1.9 });
+    yield .25;
+    for (let k = 0; k < 4; k++) {
+      const o = this.mouth();
+      for (const d of [-.08, .08]) this.shoot(o.x, o.y, Math.PI / 2 + d + rnd(-.04, .04), 210, 'curse', 8);
+      this.sfx.spit();
+      yield .42;
+    }
   }
 
   * fan() {
@@ -1638,9 +1895,9 @@ class Fight {
       n: ++this.snapSeq,
       st: this.state, sT: q(this.stateT, 2), ts: this.timeScale, ft: q(this.fightTime, 1),
       sh: q(this.shake, 1), fl: q(this.flash, 2),
-      B: [B.hp, B.max, B.phase, q(B.flash, 2), q(B.eyes, 2), q(B.rise, 3), q(B.crack, 2), B.invuln ? 1 : 0, B.gone ? 1 : 0, q(B.sink, 3), q(B.tired, 2), q(B.charge, 2), B.roared ? 1 : 0],
+      B: [B.hp, B.max, B.phase, q(B.flash, 2), q(B.eyes, 2), q(B.rise, 3), q(B.crack, 2), B.invuln ? 1 : 0, B.gone ? 1 : 0, q(B.sink, 3), q(B.tired, 2), q(B.charge, 2), B.roared ? 1 : 0, q(B.spasm, 2), q(B.maw, 2)],
       H: this.hands.map((h) => [q(h.x), q(h.y), q(h.lift), q(h.scale, 2), q(h.open, 2), q(h.alpha, 2), h.mode, h.hp, q(h.stun, 1), q(h.flash, 2), q(h.enter, 2), h.hold ? this.players.indexOf(h.hold) : -1]),
-      bl: this.bullets.map((b) => [q(b.x), q(b.y), q(b.vx), q(b.vy), b.r, b.kind === 'bone' ? 1 : 0, q(b.t, 2)]),
+      bl: this.bullets.map((b) => [q(b.x), q(b.y), q(b.vx), q(b.vy), b.r, Math.max(0, BULLET_KINDS.indexOf(b.kind)), q(b.t, 2), q(b.curve || 0, 2)]),
       sd: this.shots.map((a) => [a.id, q(a.x), q(a.y), q(a.vx), q(a.vy), a.o, a.sid || 0]),
       mi: this.minions.map((m) => [m.id, q(m.x), q(m.y), q(m.face, 2), q(m.phase, 1), q(m.flash, 2), q(m.climb, 2)]),
       te: this.tels.map((t) => [t.kind, q(t.x || 0), q(t.y || 0), t.r || 0, t.h || 0, q(t.t, 2), t.dur]),
@@ -1683,7 +1940,10 @@ class Fight {
     B.gone = !!b[8];
     [B.sink, B.tired, B.charge] = [b[9], b[10], b[11]];
     B.roared = !!b[12];
-    if (B.gone && !wasGone) this.shatterFx();
+    B.spasm = Math.max(B.spasm, b[13] || 0);
+    B.maw = b[14] || 0;
+    if (B.gone && !wasGone && this.state !== 'requiem') this.shatterFx();
+    if (this.state === 'requiem' && !this.rq) requiemStart(this, true);
     d.H.forEach((a, i) => {
       const h = this.hands[i];
       if (!h) return;
@@ -1693,7 +1953,7 @@ class Fight {
       [, , h.lift, h.scale, h.open, h.alpha, h.mode, h.hp, h.stun, h.flash, h.enter] = a;
       h.hold = a[11] >= 0 ? this.players[a[11]] : null;
     });
-    this.bullets = d.bl.map((a) => ({ x: a[0], y: a[1], vx: a[2], vy: a[3], r: a[4], kind: a[5] ? 'bone' : 'ember', t: a[6] }));
+    this.bullets = d.bl.map((a) => ({ x: a[0], y: a[1], vx: a[2], vy: a[3], r: a[4], kind: BULLET_KINDS[a[5]] || 'ember', t: a[6], curve: a[7] || 0 }));
     // disparos: suenan los de los demás; los propios se ven ya en local (predicción)
     const me = this.player.slot;
     const keep = new Set();
@@ -1779,8 +2039,11 @@ class Fight {
         this.fightTime = e[2];
         this.boss.hp = e[3];
         this.boss.max = e[4];
-        if (e[1]) this.won = MergoProgress.win(true, e[2]);
-        else MergoProgress.lose(true);
+        if (e[1]) {
+          const had = MergoProgress.get().core;
+          this.won = MergoProgress.win(true, e[2], this.core);
+          this.newCore = !had;
+        } else MergoProgress.lose(true);
         this.showCard(!!e[1]);
         break;
       }
@@ -1822,7 +2085,7 @@ class Fight {
       m.flash = Math.max(0, m.flash - dt);
     }
     // lo que se mueve en línea recta se extrapola entre instantáneas
-    for (const b of this.bullets) { b.x += b.vx * dt; b.y += b.vy * dt; b.t += dt; }
+    for (const b of this.bullets) { this.bend(b, dt); b.x += b.vx * dt; b.y += b.vy * dt; b.t += dt; }
     for (const s of this.shots) { s.x += s.vx * dt; s.y += s.vy * dt; }
     for (const s of this.myShots) {
       s.x += s.vx * dt;
@@ -1839,6 +2102,7 @@ class Fight {
     for (const e of this.seals) e.t += dt;
     for (const L of this.links) L.t += dt;
     this.easeBoss(dt, true);
+    if (this.state === 'requiem' && this.rq) requiemUpdate(this, dt, true);
     B.flash = Math.max(0, B.flash - dt);
     this.shake = Math.max(0, this.shake - dt * 30);
     this.flash = Math.max(0, this.flash - raw * 1.6);
@@ -1998,9 +2262,15 @@ class Fight {
     this.boss.charge = d;
     this.sfx.charge();
   }
-  shoot(x, y, a, speed, kind = 'ember', r = 9) {
+  shoot(x, y, a, speed, kind = 'ember', r = 9, curve = 0) {
     const v = speed * this.cfg.speed;
-    this.bullets.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r, kind, life: 9, t: 0 });
+    this.bullets.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r, kind, life: 9, t: 0, curve });
+  }
+  /** Giro de las balas curvas (Llanto de sangre); igual en anfitrión e invitados. */
+  bend(b, dt) {
+    if (!b.curve) return;
+    const c = Math.cos(b.curve * dt), s = Math.sin(b.curve * dt);
+    [b.vx, b.vy] = [b.vx * c - b.vy * s, b.vx * s + b.vy * c];
   }
   tel(o) { this.tels.push({ t: 0, ...o }); }
   drop(x, y, r, dur, kind) { this.drops.push({ x, y, r, dur, kind, t: 0 }); }
@@ -2113,6 +2383,7 @@ class Fight {
   updateBullets(dt) {
     let w = 0;
     for (const b of this.bullets) {
+      this.bend(b, dt);
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.t += dt;
@@ -2120,7 +2391,7 @@ class Fight {
       if (b.life <= 0 || b.x < -60 || b.x > W + 60 || b.y < -80 || b.y > H + 60) continue;
       let hitP = null;
       if (this.state === 'fight') for (const P of this.players) {
-        if (!P.dead && P.inv <= 0 && P.ghost <= 0 && Math.hypot(b.x - P.x, b.y - (P.y - 6)) < b.r + 6) { hitP = P; break; }
+        if (!P.dead && P.inv <= 0 && P.ghost <= 0 && bodyDist(P, b.x, b.y) < BODY.r + b.r * GRACE) { hitP = P; break; }
       }
       if (hitP) {
         this.hit(1, hitP);
@@ -2249,12 +2520,23 @@ class Fight {
   }
 
   spawnMinion(side, i) {
-    const off = (i - 1) * 46 + rnd(-12, 12);
-    let x, y, climb = 0;
-    if (side === 'left') { x = -30; y = clamp(rnd(400, 660) + off, 360, 690); }
-    else if (side === 'right') { x = W + 30; y = clamp(rnd(400, 660) + off, 360, 690); }
-    else if (side === 'bottom') { x = clamp(rnd(120, 840) + off, 60, 900); y = H + 30; }
-    else { x = clamp(rnd(160, 800) + off * 1.4, 80, 880); y = EDGE + 26; climb = .7; }
+    // se elige el sitio más despejado entre varios, para que no salgan unos encima de otros
+    const pick = () => {
+      const off = (i - 1) * 56 + rnd(-14, 14);
+      if (side === 'left') return [-30, clamp(rnd(400, 660) + off, 360, 690), 0];
+      if (side === 'right') return [W + 30, clamp(rnd(400, 660) + off, 360, 690), 0];
+      if (side === 'bottom') return [clamp(rnd(120, 840) + off, 60, 900), H + 30, 0];
+      return [clamp(rnd(160, 800) + off * 1.4, 80, 880), EDGE + 26, .7];
+    };
+    let best = null, room = -1;
+    for (let tries = 0; tries < 10; tries++) {
+      const cand = pick();
+      let near = Infinity;
+      for (const o of this.minions) near = Math.min(near, Math.hypot(o.x - cand[0], o.y - cand[1]));
+      if (near > room) [best, room] = [cand, near];
+      if (near >= MINION_GAP * 1.4) break;
+    }
+    const [x, y, climb] = best;
     this.minions.push({ id: ++this.minionId, x, y, hp: this.cfg.minionHp, flash: 0, phase: rnd(0, TAU), speed: this.cfg.minionSpeed * rnd(.85, 1.12), climb, kx: 0, ky: 0, face: Math.PI / 2 });
   }
 
@@ -2271,17 +2553,24 @@ class Fight {
       const d = Math.hypot(dx, dy) || 1;
       dx /= d;
       dy /= d;
-      // se separan un poco entre ellos para rodearte en vez de amontonarse
+      // se separan entre ellos para rodearte en vez de amontonarse (más fuerte cuanto más cerca)
       let sx = 0, sy = 0;
       for (const o of list) {
-        if (o === m) continue;
+        if (o === m || o.climb > 0) continue;
         const ox = m.x - o.x, oy = m.y - o.y, od = Math.hypot(ox, oy);
-        if (od > 0 && od < 34) {
-          sx += ox / od;
-          sy += oy / od;
+        if (od < MINION_GAP * 1.5) {
+          const push = 1 - od / (MINION_GAP * 1.5);
+          if (od > .01) {
+            sx += (ox / od) * push;
+            sy += (oy / od) * push;
+          } else {
+            sx += Math.cos(m.id);
+            sy += Math.sin(m.id);
+          }
         }
       }
-      const vx = dx * m.speed + sx * 50 + m.kx, vy = dy * m.speed + sy * 50 + m.ky;
+      // cerca del jugador no se empujan contra él: rodean
+      const vx = dx * m.speed * (d < 60 ? .55 : 1) + sx * 210 + m.kx, vy = dy * m.speed * (d < 60 ? .55 : 1) + sy * 210 + m.ky;
       m.kx *= 1 - Math.min(1, 6 * dt);
       m.ky *= 1 - Math.min(1, 6 * dt);
       m.x += vx * dt;
@@ -2298,6 +2587,35 @@ class Fight {
         m.kx = -dx * 320;
         m.ky = -dy * 320;
       }
+    }
+    // y, por si acaso, ninguno ocupa el sitio de otro: se reparten el solape
+    for (let pass = 0; pass < 2; pass++) {
+      for (let a = 0; a < list.length; a++) {
+        const m = list[a];
+        for (let b = a + 1; b < list.length; b++) {
+          const o = list[b];
+          if ((m.climb > 0) !== (o.climb > 0)) continue;
+          let ox = o.x - m.x, oy = o.y - m.y, od = Math.hypot(ox, oy);
+          if (od >= MINION_GAP) continue;
+          if (od < .01) {
+            ox = Math.cos(m.id + o.id);
+            oy = Math.sin(m.id + o.id);
+            od = 1;
+          } else {
+            ox /= od;
+            oy /= od;
+          }
+          const push = (MINION_GAP - od) / 2;
+          m.x -= ox * push;
+          m.y -= oy * push;
+          o.x += ox * push;
+          o.y += oy * push;
+        }
+      }
+    }
+    for (const m of list) if (m.inside) {
+      m.x = clamp(m.x, 20, W - 20);
+      m.y = clamp(m.y, EDGE + 20, H - 12);
     }
   }
 
@@ -2337,7 +2655,8 @@ class Fight {
   }
 
   drawMinions(c) {
-    for (const m of this.minions) {
+    // de atrás adelante: el de más abajo tapa al de detrás, nunca al revés
+    for (const m of [...this.minions].sort((a, b) => a.y - b.y)) {
       const rise = m.climb > 0 ? clamp(m.climb / .7, 0, 1) : 0;
       c.save();
       c.globalAlpha = 1 - rise * .8;
@@ -2380,7 +2699,16 @@ class Fight {
       d.t += dt;
       if (d.t >= d.dur) {
         this.drops.splice(i, 1);
-        if (d.kind === 'shard') {
+        if (d.kind === 'rune') {
+          this.shoot(d.x, d.y, Math.atan2(520 - d.y, 480 - d.x), 118, 'curse', 9);
+          this.spark(d.x, d.y, 5, '#ff2d4d', 90);
+          continue;
+        }
+        if (d.kind === 'blood') {
+          this.sfx.shard();
+          this.burst(d.x, d.y, 12, '#8a0f22', 170);
+          for (let k = 0; k < 6; k++) this.shoot(d.x, d.y, (k / 6) * TAU + rnd(0, .4), 95, 'curse', 7);
+        } else if (d.kind === 'shard') {
           this.sfx.shard();
           this.burst(d.x, d.y, 12, BONE, 180);
         } else {
@@ -2399,10 +2727,16 @@ class Fight {
         b.ang += b.rot * dt;
         for (const P of this.players) {
           if (P.dead) continue;
-          const dx = P.x - o.x, dy = P.y - 6 - o.y;
-          const along = dx * Math.cos(b.ang) + dy * Math.sin(b.ang);
-          const across = Math.abs(-dx * Math.sin(b.ang) + dy * Math.cos(b.ang));
-          if (along > 0 && across < 20) this.hit(2, P);
+          // se mide contra la cabeza, el pecho y la cadera: el núcleo blanco mide 12 px
+          for (const oy of [BODY.top, (BODY.top + BODY.bot) / 2, BODY.bot]) {
+            const dx = P.x - o.x, dy = P.y + oy - o.y;
+            const along = dx * Math.cos(b.ang) + dy * Math.sin(b.ang);
+            const across = Math.abs(-dx * Math.sin(b.ang) + dy * Math.cos(b.ang));
+            if (along > 0 && across < 6 + BODY.r * .8) {
+              this.hit(2, P);
+              break;
+            }
+          }
         }
       }
       if (b.t > b.warn + b.dur) this.beams.splice(i, 1);
@@ -2412,7 +2746,7 @@ class Fight {
 
   updateParticles(dt) {
     // brasas que suben del claro
-    const rate = (this.reduced ? .4 : 1) * (this.boss.phase === 1 ? 7 : this.boss.phase === 2 ? 11 : 18);
+    const rate = (this.reduced ? .4 : 1) * (this.state === 'requiem' ? .2 : 1) * (this.boss.phase === 1 ? 7 : this.boss.phase === 2 ? 11 : 18);
     if (Math.random() < rate * dt) this.parts.push({ x: rnd(0, W), y: H + 8, vx: rnd(-10, 10), vy: -rnd(25, 70), life: rnd(4, 8), max: 8, size: rnd(1.4, 3), color: '#ffb35c', glow: true, wob: rnd(0, TAU) });
     let w = 0;
     for (const p of this.parts) {
@@ -2454,7 +2788,9 @@ class Fight {
       return;
     }
     const now = synth.time();
-    const bpm = (st === 'summon' ? 152 : [0, 128, 138, 148][this.boss.phase]) + (this.hard ? 6 : 0);
+    const bpm = this.core
+      ? (st === 'summon' ? 162 : [0, 140, 150, 160, 174][this.boss.phase])
+      : (st === 'summon' ? 152 : [0, 128, 138, 148][this.boss.phase]) + (this.hard ? 6 : 0);
     const sd = 60 / bpm / 4;
     if (this.mNext == null || this.mNext < now) this.mNext = now + .06;
     while (this.mNext < now + .14) {
@@ -2464,6 +2800,7 @@ class Fight {
   }
 
   playStep(i, d, sd) {
+    if (this.core) return this.playCoreStep(i, d, sd);
     const s = i % 16, bar = Math.floor(i / 16) % 4, ph = this.boss.phase, summon = this.state === 'summon';
     const nf = (m) => 440 * 2 ** ((m - 69) / 12);
     const root = [50, 46, 43, 45][bar];
@@ -2498,6 +2835,54 @@ class Fight {
     if (summon && (s === 0 || s === 7 || s === 10)) synth.note({ type: 'square', freq: nf(root + 13), dur: sd * 1.3, vol: .03, delay: d, cutoff: 2200 });
   }
 
+  /**
+   * Música del Hardcore: el mismo tema en re menor, pero ya empieza donde el Difícil acaba
+   * (melodía, arpegio completo, hi-hat en semicorcheas) y cada fase añade capas hasta
+   * desbocarse en la IV: bombo a negras y semicorcheas, bajo distorsionado, tritonos, platos
+   * y un subidón de ruido cada cuatro compases.
+   */
+  playCoreStep(i, d, sd) {
+    const s = i % 16, bar = Math.floor(i / 16) % 4, ph = this.boss.phase, summon = this.state === 'summon';
+    const L = summon ? 3 : ph; // intensidad: 1..4
+    const nf = (m) => 440 * 2 ** ((m - 69) / 12);
+    const root = [50, 46, 43, 45][bar];
+    const chord = [[62, 65, 69, 74], [58, 62, 65, 70], [55, 58, 62, 67], [57, 61, 64, 69]][bar];
+    // batería
+    const kicks = L >= 4 ? [0, 2, 4, 6, 8, 10, 12, 14, 15] : L === 3 ? [0, 3, 6, 8, 10, 11, 14] : [0, 6, 8, 11, 14];
+    if (kicks.includes(s)) synth.tone({ freq: 160, to: 38, dur: .18, vol: L >= 4 ? .26 : .3, delay: d });
+    if (s === 4 || s === 12 || (L >= 3 && bar === 3 && s >= 13)) {
+      synth.noise({ filter: 'bandpass', freq: 2000, dur: .13, vol: s > 12 ? .1 : .16, delay: d, q: .7 });
+      synth.tone({ type: 'triangle', freq: 200, to: 130, dur: .09, vol: .07, delay: d });
+    }
+    synth.noise({ filter: 'highpass', freq: 7200, dur: .03, vol: s % 4 === 2 ? .04 : .02, delay: d });
+    if (L >= 4 && s % 4 === 2) synth.noise({ filter: 'highpass', freq: 5200, dur: .12, vol: .03, delay: d });
+    if (L >= 2 && s === 0 && bar === 0) synth.noise({ filter: 'highpass', freq: 3500, to: 1800, dur: 1.1, vol: L >= 4 ? .09 : .06, delay: d });
+    // bajo: corcheas, semicorcheas desde la III, y en la IV una octava distorsionada encima
+    if (L >= 3 || s % 2 === 0) {
+      const up = s % 8 === 4;
+      synth.note({ type: 'sawtooth', freq: nf(root - 12 + (up ? 12 : 0)), dur: sd * 1.7, vol: .11, delay: d, cutoff: 700 + 260 * L, q: 4, sweep: true });
+      if (L >= 4 && s % 2 === 0) synth.note({ type: 'square', freq: nf(root), dur: sd * 1.4, vol: .035, delay: d, cutoff: 1800, detune: 18 });
+    }
+    // colchón; en la IV con la novena menor encima, que chirría
+    if (s === 0) {
+      for (const m of chord.slice(0, 3)) synth.note({ type: 'triangle', freq: nf(m - 12), dur: sd * 16, vol: .02, attack: .2, delay: d, cutoff: 1300 });
+      if (L >= 4) synth.note({ type: 'sawtooth', freq: nf(root + 13), dur: sd * 12, vol: .016, attack: .4, delay: d, cutoff: 1600, detune: 22 });
+    }
+    // arpegio en semicorcheas; una octava arriba desde la III y doblado a la quinta en la IV
+    const k = [0, 1, 2, 3, 2, 1, 2, 1][s % 8];
+    synth.note({ type: 'square', freq: nf(chord[k] + (L >= 3 ? 12 : 0)), dur: sd * .85, vol: .024, delay: d, cutoff: 2400 + 300 * L, sweep: true });
+    if (L >= 4) synth.note({ type: 'square', freq: nf(chord[k] + 19), dur: sd * .7, vol: .012, delay: d, cutoff: 3600, detune: 12 });
+    // melodía desde el principio; doblada una octava abajo en la III y arriba, más áspera, en la IV
+    const n = MELODY[bar].find((x) => x[0] === s);
+    if (n && !summon) {
+      synth.note({ type: 'sawtooth', freq: nf(n[1] + (L >= 4 ? 12 : 0)), dur: sd * n[2], vol: L >= 4 ? .036 : .04, attack: .01, delay: d, cutoff: 3000 + 500 * L, detune: L >= 4 ? 24 : 9 });
+      if (L >= 3) synth.note({ type: 'triangle', freq: nf(n[1] - 12), dur: sd * n[2], vol: .03, delay: d, cutoff: 2200 });
+    }
+    // tritono que se clava (fase IV) y golpes disonantes de la Manada
+    if (L >= 4 && (s === 0 || s === 10)) synth.note({ type: 'square', freq: nf(root + 6), dur: sd * 1.6, vol: .03, delay: d, cutoff: 2600 });
+    if (summon && (s === 0 || s === 7 || s === 10)) synth.note({ type: 'square', freq: nf(root + 13), dur: sd * 1.3, vol: .03, delay: d, cutoff: 2200 });
+  }
+
   // ---------------------------------------------------------------------- dibujo
   render() {
     const c = this.ctx;
@@ -2510,6 +2895,12 @@ class Fight {
     c.beginPath();
     c.rect(0, 0, W, H);
     c.clip();
+    const cam = this.state === 'requiem' ? requiemCamera(this) : null;
+    if (cam) {
+      c.translate(W / 2, H / 2);
+      c.scale(cam.z, cam.z);
+      c.translate(-cam.x, -cam.y);
+    }
     c.drawImage(this.bg.abyss, 0, 0);
     this.drawSky(c);
     this.drawHead(c);
@@ -2522,9 +2913,11 @@ class Fight {
     for (const h of this.hands) this.drawShadow(c, h);
     this.drawShots(c);
     this.drawMinions(c);
+    if (this.state === 'requiem') requiemDrawWorld(c, this);
     this.drawPlayers(c);
     this.drawSpirit(c);
     this.drawDarkness(c);
+    if (this.state === 'requiem') requiemDrawLight(c, this);
     if (!handsBehind) for (const h of this.hands) this.drawHand(c, h);
     this.drawTags(c);
     this.drawTelegraphs(c);
@@ -2563,9 +2956,22 @@ class Fight {
     c.save();
     c.lineWidth = 2;
     c.strokeStyle = '#00ff88';
-    c.beginPath();
-    c.arc(this.player.x, this.player.y - 6, 6, 0, TAU);
-    c.stroke();
+    for (const P of this.players) {
+      if (P.dead) continue;
+      c.beginPath();
+      c.arc(P.x, P.y + BODY.top, BODY.r, Math.PI, 0);
+      c.arc(P.x, P.y + BODY.bot, BODY.r, 0, Math.PI);
+      c.closePath();
+      c.stroke();
+    }
+    // y las balas con el radio que cuenta
+    c.strokeStyle = '#ffee00';
+    for (const b of this.bullets) {
+      c.beginPath();
+      c.arc(b.x, b.y, b.r * GRACE, 0, TAU);
+      c.stroke();
+    }
+    c.strokeStyle = '#00ff88';
     c.beginPath();
     c.ellipse(480, this.headY() + 28 * HEAD.s, 62, 76, 0, 0, TAU);
     c.stroke();
@@ -2576,7 +2982,7 @@ class Fight {
     }
     c.fillStyle = '#00ff88';
     c.font = '13px monospace';
-    c.fillText(`${this.state} · fase ${this.boss.phase} · vida ${Math.max(0, Math.ceil(this.boss.hp))}/${this.boss.max} · ${this.lastPattern || '-'} · balas ${this.bullets.length}`, 12, H - 40);
+    c.fillText(`${this.core ? 'HC · ' : ''}${this.state} · fase ${this.boss.phase} · vida ${Math.max(0, Math.ceil(this.boss.hp))}/${this.boss.max} · ${this.lastPattern === 'combo' ? this.lastCombo : this.lastPattern || '-'} · balas ${this.bullets.length} · ruina ${this.boss.decay.toFixed(2)}`, 12, H - 40);
     c.restore();
   }
 
@@ -2600,8 +3006,9 @@ class Fight {
       this.stateT = 99;
       this.updateIntro();
     }
-    if (this.state !== 'fight' || n <= this.boss.phase) return;
-    this.boss.hp = Math.floor(this.boss.max * (n === 2 ? 2 / 3 : 1 / 3)) - 1;
+    if (this.state !== 'fight' || n <= this.boss.phase || n > this.phases) return;
+    const cuts = this.phases === 4 ? [.75, .5, .25] : [2 / 3, 1 / 3];
+    this.boss.hp = Math.floor(this.boss.max * cuts[n - 2]) - 1;
   }
   debugSkipIntro() {
     if (this.state !== 'intro') return;
@@ -2658,11 +3065,12 @@ class Fight {
       c.save();
       c.globalAlpha = this.moon;
       const g = c.createRadialGradient(480, y, 40, 480, y, 260);
-      g.addColorStop(0, 'rgba(227,88,57,.45)');
+      const pale = this.rq?.pale || 0, mix = (a, b) => Math.round(lerp(a, b, pale));
+      g.addColorStop(0, `rgba(${mix(227, 196)},${mix(88, 210)},${mix(57, 232)},${.45 - .2 * pale})`);
       g.addColorStop(1, 'rgba(227,88,57,0)');
       c.fillStyle = g;
       c.fillRect(160, y - 260, 640, 520);
-      c.fillStyle = '#b8402c';
+      c.fillStyle = `rgb(${mix(184, 214)},${mix(64, 220)},${mix(44, 228)})`;
       c.beginPath();
       c.arc(480, y, 96, 0, TAU);
       c.fill();
@@ -2673,9 +3081,28 @@ class Fight {
       c.fill();
       c.restore();
     }
-    // en la fase 3 el aire se tiñe
+    // Hardcore, fase IV: el eclipse. Un disco negro se come la luna y deja una corona roja
+    if (this.core && this.moon > .01) {
+      const y = lerp(260, 92, this.moon), k = clamp(this.boss.decay * 1.6 - .6, 0, 1);
+      if (k > 0) {
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = `rgba(255,40,60,${.55 * k})`;
+        c.lineWidth = 6 + 3 * Math.sin(this.t * 5);
+        c.beginPath();
+        c.arc(480, y, 100, 0, TAU);
+        c.stroke();
+        c.restore();
+        c.fillStyle = '#050304';
+        c.beginPath();
+        c.arc(480 + (1 - k) * 150, y - (1 - k) * 30, 94, 0, TAU);
+        c.fill();
+      }
+    }
+    // en la fase 3 el aire se tiñe (en el Hardcore, más cuanto más se pudre la máscara)
     if (this.boss.phase >= 3) {
-      c.fillStyle = 'rgba(120,20,10,.10)';
+      const lift = 1 - (this.rq?.pale || 0); // en el desenlace el aire se limpia
+      c.fillStyle = this.core ? `rgba(110,6,18,${(.1 + .12 * this.boss.decay) * lift})` : 'rgba(120,20,10,.10)';
       c.fillRect(0, 0, W, H);
     }
   }
@@ -2700,7 +3127,14 @@ class Fight {
     c.clearRect(0, 0, W, 380);
     c.save();
     c.translate(480, hy);
-    c.rotate(Math.sin(this.t * .7) * .025 + B.tired * (.07 + Math.sin(this.t * 4.4) * .015));
+    let tilt = Math.sin(this.t * .7) * .025 + B.tired * (.07 + Math.sin(this.t * 4.4) * .015);
+    // Hardcore: tics cada vez más bruscos y sacudidas en los espasmos
+    if (this.core && !this.reduced) {
+      const tic = B.decay > .45 && Math.sin(this.t * 2.3) > .93 ? Math.sin(this.t * 60) * .05 * B.decay : 0;
+      tilt += tic + B.spasm * Math.sin(this.t * 47) * .09;
+      c.translate(B.spasm * Math.sin(this.t * 61) * 7, 0);
+    }
+    c.rotate(tilt);
     c.scale(HEAD.s, HEAD.s);
     const poly = (color, pts) => {
       c.beginPath();
@@ -2714,8 +3148,9 @@ class Fight {
     if (!B.gone) {
       // cansado: jadea (respiración rápida y honda) y entorna los ojos
       const pant = (t) => breath(t * (1 + B.tired * 2.2)) * (1 + B.tired * .8);
-      paintTitleHunter(c, poly, pant, this.t, Math.max(.02, B.eyes * (1 - B.tired * .6)), black, eyeRed, B.antler);
+      paintTitleHunter(c, poly, pant, this.t, Math.max(.02, B.eyes * (1 - B.tired * .6)), black, this.core && B.decay > .5 ? '#ff2d4d' : eyeRed, B.antler);
       if (B.crack > .02) this.drawCracks(c, B.crack);
+      if (this.core) this.drawCurse(c, B.decay, pant(this.t) * 3.8);
     }
     c.restore();
     const fade = c.createLinearGradient(0, 300, 0, 370);
@@ -2727,7 +3162,134 @@ class Fight {
     outer.save();
     if (B.gone) outer.globalAlpha = Math.max(0, 1 - B.sink);
     outer.drawImage(hc, 0, 0);
+    // la maldición deja una imagen fantasma que se separa a tirones
+    if (this.core && !this.reduced && !B.gone && B.decay > .55 && (Math.sin(this.t * 9.3) > .6 || B.spasm > .1)) {
+      outer.globalCompositeOperation = 'lighter';
+      outer.globalAlpha = .16 + .2 * B.decay;
+      outer.filter = 'sepia(1) saturate(6) hue-rotate(-40deg)';
+      outer.drawImage(hc, rnd(-9, 9) * B.decay, rnd(-3, 3));
+      outer.filter = 'none';
+    }
     outer.restore();
+  }
+
+  /**
+   * Hardcore: la máscara se pudre por capas según `k` (0–1, la vida perdida).
+   * Coordenadas de la máscara (sin escalar): ojos en (±21, 13), boca en y≈56. `lift` sigue la respiración.
+   */
+  drawCurse(c, k, lift) {
+    if (k < .04) return;
+    const t = this.t, B = this.boss;
+    c.save();
+    c.translate(0, -lift);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    // grietas también en la mitad izquierda
+    const k2 = clamp((k - .25) / .5, 0, 1);
+    if (k2 > 0) {
+      c.save();
+      c.scale(-1, 1);
+      this.drawCracks(c, k2);
+      c.restore();
+    }
+    // lágrimas de brea que gotean de los ojos y se alargan
+    const tear = clamp(k / .3, 0, 1);
+    for (const side of [-1, 1]) {
+      const x0 = side * 21, len = (14 + 62 * k) * tear;
+      const wob = Math.sin(t * 1.3 + side) * 2;
+      c.strokeStyle = '#120507';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.moveTo(x0, 20);
+      c.quadraticCurveTo(x0 + wob + side * 3, 20 + len * .5, x0 - side * 2 + wob, 20 + len);
+      c.stroke();
+      c.strokeStyle = `rgba(255,45,77,${.35 + .25 * Math.sin(t * 4 + side)})`;
+      c.lineWidth = 1.5;
+      c.stroke();
+      const drip = (t * .7 + (side > 0 ? .5 : 0)) % 1;
+      c.fillStyle = '#120507';
+      c.beginPath();
+      c.arc(x0 - side * 2 + wob, 20 + len + drip * 26, 3.2 * (1 - drip * .5), 0, TAU);
+      c.fill();
+    }
+    // un trozo de la mejilla se desprende y deja ver carne que late
+    const hole = clamp((k - .32) / .3, 0, 1);
+    if (hole > 0) {
+      const pulse = .6 + .4 * Math.sin(t * 6.5);
+      c.save();
+      c.translate(25, 40);
+      c.scale(.35 + .5 * hole, .35 + .5 * hole);
+      c.beginPath();
+      [[-8, -14], [9, -19], [16, -3], [10, 15], [-4, 20], [-13, 6]].forEach(([x, y], j) => (j ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.closePath();
+      c.fillStyle = '#1c0306';
+      c.fill();
+      const g = c.createRadialGradient(1, 0, 1, 1, 0, 18);
+      g.addColorStop(0, `rgba(255,70,80,${.85 * pulse})`);
+      g.addColorStop(1, 'rgba(120,0,20,0)');
+      c.fillStyle = g;
+      c.fill();
+      c.strokeStyle = INK;
+      c.lineWidth = 2.5;
+      c.stroke();
+      c.restore();
+    }
+    // venas rojas que se extienden por el hueso desde la herida
+    const vein = clamp((k - .5) / .3, 0, 1);
+    if (vein > 0) {
+      c.strokeStyle = `rgba(255,40,64,${(.45 + .35 * Math.sin(t * 6.5)) * vein})`;
+      c.lineWidth = 1.6;
+      for (const pts of [[[24, 30], [12, 20], [4, 22], [-6, 12]], [[30, 50], [22, 62], [10, 66], [2, 76]], [[38, 26], [42, 8], [36, -10]], [[18, 44], [4, 44], [-10, 52], [-24, 48]]]) {
+        c.beginPath();
+        const n = Math.max(2, Math.ceil(pts.length * vein));
+        pts.slice(0, n).forEach(([x, y], j) => (j ? c.lineTo(x, y) : c.moveTo(x, y)));
+        c.stroke();
+      }
+    }
+    // la mandíbula se raja: de grieta a fauces (y se abre del todo en «Las fauces»)
+    const jaw = Math.max(clamp((k - .62) / .3, 0, 1) * .45, B.maw);
+    if (jaw > .02) {
+      const wd = 10 + 16 * jaw, ht = 4 + 24 * jaw;
+      c.fillStyle = '#0b0204';
+      c.beginPath();
+      c.moveTo(-wd, 58);
+      c.lineTo(-wd * .4, 58 + ht * .35);
+      c.lineTo(0, 58 + ht);
+      c.lineTo(wd * .4, 58 + ht * .35);
+      c.lineTo(wd, 58);
+      c.lineTo(0, 54);
+      c.closePath();
+      c.fill();
+      const g = c.createRadialGradient(0, 58 + ht * .4, 1, 0, 58 + ht * .4, wd);
+      g.addColorStop(0, `rgba(255,50,70,${.75 * jaw})`);
+      g.addColorStop(1, 'rgba(255,50,70,0)');
+      c.fillStyle = g;
+      c.fill();
+      c.fillStyle = '#dbcfac';
+      for (let i = -2; i <= 2; i++) {
+        const x = i * wd * .34;
+        c.beginPath();
+        c.moveTo(x - 2.4, 57);
+        c.lineTo(x + 2.4, 57);
+        c.lineTo(x, 57 + 5 + 5 * jaw);
+        c.closePath();
+        c.fill();
+      }
+    }
+    // al final se abre un tercer ojo en la frente
+    const third = clamp((k - .82) / .15, 0, 1);
+    if (third > 0) {
+      const ap = third * (.7 + .3 * Math.sin(t * 3)) * (B.eyes || 1);
+      c.fillStyle = INK;
+      c.beginPath();
+      c.ellipse(0, -10, 4.5, 11 * third, 0, 0, TAU);
+      c.fill();
+      c.fillStyle = '#ff2d4d';
+      c.beginPath();
+      c.ellipse(0, -10, 2, 9 * ap, 0, 0, TAU);
+      c.fill();
+    }
+    c.restore();
   }
 
   drawCracks(c, k) {
@@ -2761,7 +3323,7 @@ class Fight {
     if (B.gone || B.eyes < .1) return;
     c.save();
     c.globalCompositeOperation = 'lighter';
-    const r = 18 + B.charge * 30 + (B.phase >= 3 ? 8 : 0);
+    const r = 18 + B.charge * 30 + (B.phase >= 3 ? 8 : 0) + (this.core ? 14 * B.decay + B.spasm * 20 : 0);
     for (const e of this.eyes()) {
       const g = c.createRadialGradient(e.x, e.y, 1, e.x, e.y, r);
       g.addColorStop(0, `rgba(255,140,90,${.55 * B.eyes})`);
@@ -2803,9 +3365,22 @@ class Fight {
   }
 
   drawPlayer(c, P = this.player) {
-    if ((this.state === 'dead' && this.stateT > 2.4) || this.state === 'lost') return;
-    if (this.coop && P.dead) return;
-    // luz del farolillo
+    // en el desenlace los caídos vuelven un momento, pálidos, y se van con Aldren
+    if (this.state === 'requiem' && P.dead) {
+      const a = ghostAlpha(this.stateT);
+      if (a < .01) return;
+      c.save();
+      c.globalAlpha = a * .5;
+      c.filter = 'grayscale(1) brightness(1.8) sepia(.35) hue-rotate(170deg)';
+      this.drawPlayerBody(c, P, true);
+      c.restore();
+      return;
+    }
+    this.drawPlayerBody(c, P, false);
+  }
+
+  /** Luz del farolillo y sombra en el suelo. */
+  drawLantern(c, P) {
     const lr = 150 * P.light + 20;
     const g = c.createRadialGradient(P.x, P.y, 4, P.x, P.y, lr);
     g.addColorStop(0, `rgba(255,190,110,${.28 * P.light * (this.coop && P !== this.player ? .7 : 1)})`);
@@ -2816,24 +3391,32 @@ class Fight {
     c.beginPath();
     c.ellipse(P.x, P.y + 14, 18, 8, 0, 0, TAU);
     c.fill();
+  }
+
+  drawPlayerBody(c, P, ghost) {
+    if ((this.state === 'dead' && this.stateT > 2.4) || this.state === 'lost') return;
+    if (this.coop && P.dead && !ghost) return;
+    if (!ghost) this.drawLantern(c, P);
     const blink = P.inv > 0 && Math.floor(P.inv * 14) % 2 === 0;
-    const hold = this.hasWeapon && !P.showoff && P.down < .05;
+    const hold = this.hasWeapon && !P.showoff && P.down < .05 && this.state !== 'requiem';
     const up = Math.sin(P.face) < -.2;
     const hp = this.heldPos(P);
     if (!blink) {
       // los brazos los dibujo yo: sujetando el arma al apuntar y alzados al recibirla
       const arms = hold || P.showoff > 0;
-      paintActor(this.actx, 'forest', P.slot, false, P.face, P.phase, P.stride, false, null, arms);
+      // la bufanda de Aldren (Crónicas), solo en el propio superviviente
+      this.scarfLook ??= Chronicles.wearingScarf() ? { scarf: true } : null;
+      paintActor(this.actx, 'forest', P.slot, false, P.face, P.phase, P.stride, false, null, arms, P === this.player ? this.scarfLook : null);
       if (arms) this.paintArms(P, hp, up);
-      if (hold && up) this.drawWeapon(c, hp.x, hp.y, hp.ang, .72);
+      if (hold && up) this.drawWeapon(c, hp.x, hp.y, hp.ang, .72 * ACT_K);
       c.save();
       if (P.ghost > 0) c.globalAlpha = .55;
       // tumbado al despertar: el sprite gira y se apoya en el suelo
-      c.translate(P.x, P.y - 8 + P.down * 12);
+      c.translate(P.x, P.y - 8 * ACT_K + P.down * 12);
       c.rotate(P.down * Math.PI / 2 * .92);
-      c.drawImage(this.actor, -44, -44, 88, 88);
+      c.drawImage(this.actor, -ACTOR / 2, -ACTOR / 2, ACTOR, ACTOR);
       c.restore();
-      if (hold && !up) this.drawWeapon(c, hp.x, hp.y, hp.ang, .72);
+      if (hold && !up) this.drawWeapon(c, hp.x, hp.y, hp.ang, .72 * ACT_K);
     }
     // lo alza sobre la cabeza al recogerlo, como un objeto obtenido
     if (P.showoff > 0) {
@@ -2853,19 +3436,36 @@ class Fight {
       c.restore();
       this.drawWeapon(c, P.x, y, 0, 1.5);
     }
-    // punto de impacto: solo cuenta este centro pequeño
+    // centro del cuerpo; con balas cerca asoma el contorno de la zona que de verdad recibe daño
+    const col = SLOT_COLORS[P.slot] || '#4fc3f7';
+    let near = 1e9;
+    for (const b of this.bullets) near = Math.min(near, bodyDist(P, b.x, b.y) - b.r);
+    const warn = clamp(1 - (near - 10) / 70, 0, 1);
+    if (warn > 0 && !this.state === 'requiem') {
+      c.save();
+      c.globalAlpha = .55 * warn;
+      c.strokeStyle = col;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.arc(P.x, P.y + BODY.top, BODY.r, Math.PI, 0);
+      c.arc(P.x, P.y + BODY.bot, BODY.r, 0, Math.PI);
+      c.closePath();
+      c.stroke();
+      c.restore();
+    }
+    if (this.state === 'requiem') return;
     c.fillStyle = '#ffffff';
-    c.strokeStyle = SLOT_COLORS[P.slot] || '#4fc3f7';
+    c.strokeStyle = col;
     c.lineWidth = 2;
     c.beginPath();
-    c.arc(P.x, P.y - 6, 4, 0, TAU);
+    c.arc(P.x, P.y + (BODY.top + BODY.bot) / 2, 4, 0, TAU);
     c.fill();
     c.stroke();
   }
 
   /** Cooperativo: nombres sobre los jugadores y aviso de quien está atrapado. */
   drawTags(c) {
-    if (!this.coop || this.state === 'lost' || (this.state === 'dead' && this.stateT > 2.4)) return;
+    if (!this.coop || this.state === 'lost' || this.state === 'requiem' || (this.state === 'dead' && this.stateT > 2.4)) return;
     c.save();
     c.textAlign = 'center';
     c.lineJoin = 'round';
@@ -3010,6 +3610,24 @@ class Fight {
         c.arc(t.x, t.y, t.r, 0, TAU);
         c.stroke();
         c.setLineDash([]);
+      } else if (t.kind === 'gap') {
+        // el pasillo seguro por el que bajará el hueco de Las fauces
+        c.fillStyle = `rgba(255,220,190,${.05 + .07 * p})`;
+        c.fillRect(t.x - t.r, BOUNDS.y0 - 20, t.r * 2, H - BOUNDS.y0 + 20);
+        c.fillStyle = `rgba(200,20,50,${.07 + .12 * p})`;
+        c.fillRect(0, BOUNDS.y0 - 20, t.x - t.r, H);
+        c.fillRect(t.x + t.r, BOUNDS.y0 - 20, W, H);
+        c.strokeStyle = `rgba(255,60,80,${.45 + .45 * pulse * p})`;
+        c.lineWidth = 2.5;
+        c.setLineDash([14, 10]);
+        c.lineDashOffset = this.t * 70;
+        for (const x of [t.x - t.r, t.x + t.r]) {
+          c.beginPath();
+          c.moveTo(x, BOUNDS.y0 - 20);
+          c.lineTo(x, H);
+          c.stroke();
+        }
+        c.setLineDash([]);
       } else if (t.kind === 'band') {
         c.fillStyle = `rgba(227,88,57,${.08 + .14 * p})`;
         c.fillRect(0, t.y - t.h / 2, W, t.h);
@@ -3099,7 +3717,28 @@ class Fight {
   drawDrops(c) {
     for (const d of this.drops) {
       const p = clamp(d.t / d.dur, 0, 1);
-      const col = d.kind === 'echo' ? '120,200,230' : '227,88,57';
+      if (d.kind === 'rune') {
+        // runa del eclipse: un rombo que gira y se enciende antes de disparar
+        c.save();
+        c.translate(d.x, d.y);
+        c.rotate(this.t * 3 + d.x);
+        c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = `rgba(255,45,77,${.3 + .6 * p})`;
+        c.lineWidth = 2;
+        const r = 8 + 8 * p;
+        c.beginPath();
+        c.moveTo(0, -r);
+        c.lineTo(r * .7, 0);
+        c.lineTo(0, r);
+        c.lineTo(-r * .7, 0);
+        c.closePath();
+        c.stroke();
+        c.fillStyle = `rgba(255,90,110,${.15 + .5 * p * p})`;
+        c.fill();
+        c.restore();
+        continue;
+      }
+      const col = d.kind === 'echo' ? '120,200,230' : d.kind === 'blood' ? '200,20,48' : '227,88,57';
       c.fillStyle = `rgba(${col},${.08 + .16 * p})`;
       c.beginPath();
       c.arc(d.x, d.y, d.r, 0, TAU);
@@ -3117,7 +3756,18 @@ class Fight {
         const y = d.y - (1 - fall) * 320;
         c.save();
         c.translate(d.x, y);
-        if (d.kind === 'shard') {
+        if (d.kind === 'blood') {
+          // gota de sangre negra que cae
+          c.fillStyle = '#2a0610';
+          c.beginPath();
+          c.moveTo(0, -24);
+          c.quadraticCurveTo(12, 4, 0, 12);
+          c.quadraticCurveTo(-12, 4, 0, -24);
+          c.fill();
+          c.strokeStyle = 'rgba(255,45,77,.8)';
+          c.lineWidth = 2;
+          c.stroke();
+        } else if (d.kind === 'shard') {
           // punta de asta que cae
           c.rotate(.3);
           c.fillStyle = INK;
@@ -3160,13 +3810,13 @@ class Fight {
       } else {
         const fade = clamp((b.warn + b.dur - b.t) / .25, 0, 1);
         c.globalCompositeOperation = 'lighter';
-        c.strokeStyle = `rgba(227,88,57,${.35 * fade})`;
-        c.lineWidth = 40;
+        c.strokeStyle = this.core ? `rgba(210,20,55,${.4 * fade})` : `rgba(227,88,57,${.35 * fade})`;
+        c.lineWidth = this.core ? 44 + 6 * Math.sin(this.t * 30) : 40;
         c.beginPath();
         c.moveTo(o.x, o.y);
         c.lineTo(x2, y2);
         c.stroke();
-        c.strokeStyle = `rgba(255,220,190,${.9 * fade})`;
+        c.strokeStyle = this.core ? `rgba(255,200,210,${.9 * fade})` : `rgba(255,220,190,${.9 * fade})`;
         c.lineWidth = 12;
         c.stroke();
       }
@@ -3176,6 +3826,26 @@ class Fight {
 
   drawBullets(c) {
     for (const b of this.bullets) {
+      if (b.kind === 'curse') {
+        // maldición: núcleo negro con anillo carmesí (se distingue de las brasas y del hueso)
+        c.fillStyle = 'rgba(200,16,52,.26)';
+        c.beginPath();
+        c.arc(b.x, b.y, b.r * 2, 0, TAU);
+        c.fill();
+        c.fillStyle = '#ff2d4d';
+        c.beginPath();
+        c.arc(b.x, b.y, b.r + 2.5, 0, TAU);
+        c.fill();
+        c.fillStyle = '#1a0309';
+        c.beginPath();
+        c.arc(b.x, b.y, b.r - .5, 0, TAU);
+        c.fill();
+        c.fillStyle = '#ff9aaa';
+        c.beginPath();
+        c.arc(b.x, b.y, b.r * .3, 0, TAU);
+        c.fill();
+        continue;
+      }
       const bone = b.kind === 'bone';
       c.fillStyle = bone ? 'rgba(219,207,172,.22)' : 'rgba(255,110,60,.28)';
       c.beginPath();
@@ -3259,6 +3929,7 @@ class Fight {
   }
 
   drawHud(c) {
+    if (this.state === 'requiem' && this.rq) return requiemOverlay(c, this);
     const P = this.player, B = this.boss;
     // corazones (medios corazones); en el despertar aparecen con el rugido
     c.save();
@@ -3314,15 +3985,16 @@ class Fight {
       c.font = `22px ${FONT}`;
       c.textAlign = 'center';
       c.fillStyle = BONE;
-      c.fillText(this.coop ? `MERGO · DIFÍCIL · ${this.players.length} JUGADORES` : this.hard ? 'MERGO · DIFÍCIL' : 'MERGO', 480, y - 2);
+      const lvl = this.core ? 'HARDCORE' : 'DIFÍCIL';
+      c.fillText(this.coop ? `MERGO · ${lvl} · ${this.players.length} JUGADORES` : this.hard ? `MERGO · ${lvl}` : 'MERGO', 480, y - 2);
       c.fillStyle = INK;
       c.fillRect(x - 3, y + 4, w + 6, h + 6);
       c.fillStyle = '#3a1a16';
       c.fillRect(x, y + 7, w, h);
-      c.fillStyle = B.flash > 0 ? '#ffb39a' : RED;
+      c.fillStyle = B.flash > 0 ? '#ffb39a' : this.core ? '#c81e3a' : RED;
       c.fillRect(x, y + 7, (w * Math.max(0, B.hp)) / B.max, h);
       c.fillStyle = INK;
-      for (const f of [1 / 3, 2 / 3]) c.fillRect(x + w * f - 1.5, y + 5, 3, h + 4);
+      for (const f of this.phases === 4 ? [.25, .5, .75] : [1 / 3, 2 / 3]) c.fillRect(x + w * f - 1.5, y + 5, 3, h + 4);
       c.restore();
     }
     // la Manada: cuántos mini Mergos quedan
@@ -3393,8 +4065,8 @@ class Fight {
 let lobbyArena = null;
 
 /** Vida y Manada de Mergo según el número de jugadores (para mostrarlo en la lobby). */
-export function coopStats(n) {
-  const c = n > 1 ? coopCfg(n) : MODES.hard;
+export function coopStats(n, core = false) {
+  const c = n > 1 ? coopCfg(n, core) : MODES[core ? 'core' : 'hard'];
   return { hp: c.bossHp, hand: c.handHp, summons: c.summons[2] + c.summons[3] };
 }
 

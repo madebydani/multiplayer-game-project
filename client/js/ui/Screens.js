@@ -1,4 +1,6 @@
 import { reactToRoster } from '../art/LobbyReactions.js';
+import { enterStory } from '../story/Reader.js';
+import { enterJoin } from '../art/JoinScene.js';
 import { syncSecret } from './Secret67.js';
 import { playPodium } from '../art/Podium.js';
 import { captureCover, playLobbyExit, startLobbyEntrance, stopLobbyEntrance } from '../art/LobbyEntrance.js';
@@ -9,6 +11,9 @@ import { Mode67 } from './Mode67.js';
 import { MergoProgress } from '../secret/MergoProgress.js';
 import { refreshMergoMenu } from '../secret/MergoMenu.js';
 import { playMergoOmen } from '../secret/MergoOmen.js';
+import { openMergoLobby } from '../secret/MergoCoop.js';
+import { enterChronicles } from '../chronicles/Board.js';
+import { Chronicles } from '../chronicles/Chronicles.js';
 import { cast, portrait } from '../art/Cast.js';
 /**
  * Pantallas HTML: menú principal, unirse, sala de espera, ajustes, ayuda,
@@ -222,6 +227,12 @@ export class Screens {
 
   // -------------------------------------------------------------- navegación
   show(id, push = true) {
+    this.joinScene?.stop();
+    this.joinScene=null;
+    this.story?.stop();
+    this.story=null;
+    this.chron?.stop();
+    this.chron = null;
     if (id !== 'screen-end') this.clearPodium();
     if (id !== 'screen-lobby') stopLobbyEntrance();
     document.querySelectorAll('.screen').forEach((s) => {
@@ -232,9 +243,12 @@ export class Screens {
     showPanelPoster(id ? $(id) : null, this.pendingCover);
     showHelpScene(id ? $(id) : null, this.pendingCover);
     showOddScene(id ? $(id) : null);
+    if(id==='screen-join' && !Mode67.on)this.joinScene=enterJoin($(id),this.pendingCover);
     this.pendingCover = null;
     if (!store.room) syncSecret(null, false);
-    Sound.setMenuVisible(id !== null && id !== 'screen-end');
+    Sound.setMenuVisible(id !== null && id !== 'screen-end' && id !== 'screen-story' && id !== 'screen-chronicles');
+    if (id === 'screen-story') this.story=enterStory(()=>this.action('back'));
+    if (id === 'screen-chronicles') this.chron = enterChronicles($(id), () => this.action('back'));
     if (id === 'screen-lobby') this.renderLobby();
     if (id === 'screen-menu') refreshMergoMenu();
     if (id === 'screen-credits') this.loadStats();
@@ -254,6 +268,12 @@ export class Screens {
   }
 
   hideAll() {
+    this.joinScene?.stop();
+    this.joinScene=null;
+    this.story?.stop();
+    this.story=null;
+    this.chron?.stop();
+    this.chron = null;
     this.clearPodium();
     stopLobbyEntrance();
     showPanelPoster(null);
@@ -297,19 +317,66 @@ export class Screens {
       case 'create':
         return this.enterRoom('room:create', { name: this.getName(), mode: Mode67.on ? '67' : 'normal' });
       case 'show-join':
-        return this.show('screen-join');
+        return Mode67.on ? this.show('screen-join') : this.showFromCover('screen-join');
       case 'join': {
         const code = $('input-code').value.trim().toUpperCase();
         if (code.length !== C.CODE_LENGTH) return this.toast('El código tiene 5 caracteres.', 'err');
+        // un código de sala de Mergo (Hardcore) abre su propia sala: así entra quien aún no la tiene
+        if (!Mode67.on) {
+          const peek = await Net.request('mergo:peek', { code }, 2500);
+          if (peek.ok) {
+            this.getName();
+            Sound.unlock();
+            return openMergoLobby({ joinCode: code, debug: null, onClose: refreshMergoMenu });
+          }
+        }
         return this.enterRoom('room:join', { name: this.getName(), code });
       }
       case 'show-settings':
         return this.showFromCover('screen-settings');
       case 'show-help':
         return this.showFromCover('screen-help');
+      case 'show-story':
+        if (!Mode67.on && this.current==='screen-menu') this.show('screen-story');
+        return;
+      case 'show-chronicles':
+        if (!Mode67.on && this.current === 'screen-menu') this.show('screen-chronicles');
+        return;
       case 'show-credits':
         return this.showFromCover('screen-credits');
       case 'back': {
+        if(this.joinScene && this.history.at(-1)==='screen-menu'){
+          const current=this.joinScene;
+          this.busy=true;
+          await current.exit(captureCover($('cover'),true));
+          this.busy=false;
+          if(current===this.joinScene){
+            this.back();
+            if(!Settings.get('reducedMotion') && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+              $('screen-menu').querySelector('.menu-panel').animate(
+                [{opacity:0,translate:'-9px 0'},{opacity:1,translate:'0 0'}],{duration:190,easing:'ease-out'});
+            }
+          }
+          return;
+        }
+        if (this.chron) {
+          const current = this.chron;
+          await current.exit();
+          if (current === this.chron) {
+            this.back();
+            document.querySelector('[data-action="show-chronicles"]').focus({ preventScroll: true });
+          }
+          return;
+        }
+        if (this.story) {
+          const current=this.story;
+          await current.exit();
+          if (current===this.story) {
+            this.back();
+            document.querySelector('[data-action="show-story"]').focus({preventScroll:true});
+          }
+          return;
+        }
         // Desde Ajustes o Créditos (si se vino del menú): la entrada a la inversa.
         const posterExit = ['screen-settings', 'screen-credits', 'screen-help'].includes(this.current) &&
           (this.history[this.history.length - 1] || 'screen-menu') === 'screen-menu';
@@ -389,6 +456,8 @@ export class Screens {
 
   async enterRoom(event, data) {
     if (!Net.socket.connected) return this.toast('No hay conexión con el servidor.', 'err');
+    // recompensa de las Crónicas: la bufanda de Aldren (solo estética, la ven todos)
+    if (!Mode67.on && Chronicles.wearingScarf()) data = { ...data, scarf: true };
     this.busy = true;
     const r = await Net.request(event, data);
     this.busy = false;
@@ -527,6 +596,9 @@ export class Screens {
 
   showEnd(summary) {
     const me = summary.players.find((p) => p.id === Net.playerId);
+    // Crónicas: los logros de la partida (solo modo normal y sin comandos de depuración)
+    if (store.room?.settings.mode !== '67') Chronicles.gameEnded({ ...summary, mode: summary.mode || store.room?.settings.mode }, Net.playerId, [...(store.chronDuring || [])]);
+    store.chronDuring = new Set();
     // Se gana según el papel inicial: un superviviente capturado pierde aunque
     // termine en el equipo de los monstruos.
     const captured = !!me && me.initialRole === 'survivor' && me.role === 'monster';

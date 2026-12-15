@@ -51,7 +51,7 @@ class Room {
   }
 
   /** Añade un jugador. Devuelve {player} o {error}. */
-  addPlayer(socket, playerId, name) {
+  addPlayer(socket, playerId, name, cosmetic = {}) {
     if (this.state !== 'lobby') return { error: 'La partida ya ha comenzado. Espera a que termine.' };
     // si la sala está llena por culpa de los bots, un bot deja su sitio a la persona
     if (this.isFull && this.bots.length) {
@@ -66,7 +66,7 @@ class Room {
     const names = new Set(Array.from(this.players.values()).map((p) => p.name.toLowerCase()));
     for (let n = 2; names.has(finalName.toLowerCase()); n++) finalName = `${name.slice(0, C.NAME_MAX - 2)}${n}`;
 
-    const player = { id: playerId, socketId: socket.id, name: finalName, color: this.freeColor() };
+    const player = { id: playerId, socketId: socket.id, name: finalName, color: this.freeColor(), scarf: !!cosmetic.scarf };
     this.players.set(playerId, player);
     if (!this.hostId) this.hostId = playerId;
     socket.join(this.channel);

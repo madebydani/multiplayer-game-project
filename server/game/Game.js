@@ -97,6 +97,8 @@ class Game {
       role: p.role,
       x: Math.round(p.x),
       y: Math.round(p.y),
+      // bufanda de Aldren (recompensa estética de las Crónicas); el 67 no la usa
+      scarf: this.room.settings?.mode !== '67' && !!this.room.players?.get?.(p.id)?.scarf,
     }));
     for (const p of this.players.values()) {
       this.io.to(p.socketId).emit('game:started', {
@@ -772,7 +774,7 @@ class Game {
       if ((p.x - b.x) ** 2 + (p.y - b.y) ** 2 > C.BELL.RANGE * C.BELL.RANGE) continue;
       this.bellReadyAt = now + C.BELL.COOLDOWN_MS;
       for (const m of this.players.values()) if (m.role === 'monster') m.fx.slow = now + C.BELL.SLOW_MS;
-      this.emitAll('game:bell', { x: b.x, y: b.y, by: p.name, ms: C.BELL.SLOW_MS, readyAt: this.bellReadyAt - now });
+      this.emitAll('game:bell', { x: b.x, y: b.y, by: p.name, byId: p.id, ms: C.BELL.SLOW_MS, readyAt: this.bellReadyAt - now });
       return;
     }
   }
@@ -1196,6 +1198,8 @@ class Game {
       podium: podium.slice(0,3).map((p) => p.id),
       lastSurvivorId,
       captures: this.events,
+      // si se usó un comando de depuración (servidor de pruebas), la partida no cuenta para las Crónicas
+      debugged: !!this.debugged,
       ritual: this.ritual.active ? { kind: this.ritual.kind, done: this.ritual.done, total: this.ritual.total } : null,
     };
     this.emitAll('game:ended', summary);
@@ -1218,6 +1222,7 @@ class Game {
   debug(playerId, cmd, data) {
     const p = this.players.get(playerId);
     if (!p) return { ok: false };
+    if (cmd !== 'info') this.debugged = true;
     const now = Date.now();
     if (cmd === 'teleport') {
       p.x = Number(data.x);

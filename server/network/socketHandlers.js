@@ -55,8 +55,9 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       socket.data.roomCode = null;
     }
 
-    function enter(room, name, ack) {
-      const res = room.addPlayer(socket, socket.data.playerId, name);
+    function enter(room, name, ack, data) {
+      // bufanda de Aldren: recompensa estética de las Crónicas que declara el cliente
+      const res = room.addPlayer(socket, socket.data.playerId, name, { scarf: !!(data && data.scarf === true) });
       if (res.error) return reply(ack, { ok: false, error: res.error });
       socket.data.roomCode = room.code;
       return reply(ack, { ok: true, playerId: socket.data.playerId, name: res.player.name, room: room.publicInfo() });
@@ -69,7 +70,7 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       if (!name) return reply(ack, { ok: false, error: 'Escribe un nombre válido.' });
       leaveCurrent();
       // El menú de HUNTED 67 crea las salas ya en ese modo.
-      return enter(rooms.create(false, data && data.mode === '67' ? '67' : 'normal'), name, ack);
+      return enter(rooms.create(false, data && data.mode === '67' ? '67' : 'normal'), name, ack, data);
     });
 
     socket.on('room:join', (data, ack) => {
@@ -81,7 +82,7 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       if (!room) return reply(ack, { ok: false, error: 'No existe ninguna sala con ese código.' });
       if (room.code === socket.data.roomCode) return reply(ack, { ok: true, playerId: socket.data.playerId, room: room.publicInfo() });
       leaveCurrent();
-      return enter(room, name, ack);
+      return enter(room, name, ack, data);
     });
 
     socket.on('room:quick', (data, ack) => {
@@ -90,7 +91,7 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       if (!name) return reply(ack, { ok: false, error: 'Escribe un nombre válido.' });
       leaveCurrent();
       const mode = data && data.mode === '67' ? '67' : 'normal';
-      return enter(rooms.findPublic(mode) || rooms.create(true, mode), name, ack);
+      return enter(rooms.findPublic(mode) || rooms.create(true, mode), name, ack, data);
     });
 
     socket.on('room:leave', (_data, ack) => {
@@ -158,7 +159,7 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       const name = cleanName(data && data.name);
       if (!name) return reply(ack, { ok: false, error: 'Escribe un nombre válido.' });
       mergo.leave(socket, socket.data.playerId);
-      return mergoEnter(mergo.create(socket, socket.data.playerId, name, !!(data && data.hard)), ack);
+      return mergoEnter(mergo.create(socket, socket.data.playerId, name, !!data.hard, !!data.core, data.mode === 'core' ? 'core' : 'hard'), ack);
     });
     socket.on('mergo:join', (data, ack) => {
       if (!allow('room')) return reply(ack, { ok: false, error: 'Demasiadas peticiones, espera un momento.' });
@@ -167,11 +168,22 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       const code = cleanCode(data && data.code);
       if (!code) return reply(ack, { ok: false, error: 'El código no es válido.' });
       if (socket.data.mergoCode !== code) mergo.leave(socket, socket.data.playerId);
-      return mergoEnter(mergo.join(socket, socket.data.playerId, name, code, !!(data && data.hard)), ack);
+      return mergoEnter(mergo.join(socket, socket.data.playerId, name, code, !!data.hard, !!data.core), ack);
     });
     socket.on('mergo:leave', (_d, ack) => {
       mergo.leave(socket, socket.data.playerId);
       reply(ack, { ok: true });
+    });
+    // «Unirse a partida» del menú pregunta si el código es de una sala de Mergo
+    socket.on('mergo:peek', (data, ack) => {
+      if (!allow('room')) return reply(ack, { ok: false });
+      const lobby = mergo.get(cleanCode(data && data.code));
+      return reply(ack, lobby ? { ok: true, mode: lobby.mode } : { ok: false });
+    });
+    socket.on('mergo:mode', (data, ack) => {
+      if (!allow('room')) return reply(ack, { ok: false, error: 'Demasiadas peticiones.' });
+      const res = mergo.setMode(socket.data.playerId, data && data.mode);
+      return reply(ack, res.error ? { ok: false, error: res.error } : { ok: true });
     });
     socket.on('mergo:start', (_d, ack) => {
       if (!allow('room')) return reply(ack, { ok: false, error: 'Demasiadas peticiones.' });

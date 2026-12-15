@@ -20,6 +20,8 @@ const PATTERNS = [
   ['sweep', 'Barrido'], ['grab', 'Agarre'], ['rain', 'Lluvia de astas'], ['stream', 'Mirada'],
   ['crown', 'Corona de astas (Difícil)'], ['echo', 'Ecos (Difícil)'],
   ['snatch', 'Mano que atrapa (coop)'], ['chain', 'Almas encadenadas (coop)'], ['howl', 'El Aullido y los sellos (coop)'],
+  ['weep', 'Llanto de sangre (Hardcore)'], ['maw', 'Las fauces (Hardcore)'], ['eclipse', 'El eclipse (Hardcore)'],
+  ['crossfire', 'Astas cruzadas (Hardcore)'], ['combo', 'Combinación de dos (Hardcore)'], ['spasm', 'Espasmo (Hardcore, fase IV)'],
 ];
 const NAMES = { forest: 'Bosque', school: 'Instituto', city: 'Ciudad' };
 
@@ -38,6 +40,7 @@ export function mountMergoDebug() {
       <fieldset><legend>Progreso guardado</legend>
         ${MergoProgress.MAPS.map((m) => `<label><input type="checkbox" data-map="${m}"> Huida: ${NAMES[m]}</label>`).join('')}
         <label><input type="checkbox" data-d="hard"> Modo Difícil desbloqueado</label>
+        <label><input type="checkbox" data-d="core"> Hardcore desbloqueado</label>
         <div class="md-row"><button type="button" data-d="none">0/3</button><button type="button" data-d="all">3/3</button><button type="button" data-d="wipe">Borrar todo</button></div>
       </fieldset>
       <fieldset><legend>Escapar del 3.er mapa (transición)</legend>
@@ -48,14 +51,14 @@ export function mountMergoDebug() {
         <small>«Simular» enseña la pantalla de victoria real sin jugar. «Ganar la partida en curso» completa el Ritual de verdad: juega en el mapa que falta y necesita el servidor de pruebas (HUNTED_TEST=1).</small>
       </fieldset>
       <fieldset><legend>Empezar</legend>
-        <div class="md-row"><button type="button" data-d="normal">Combate normal</button><button type="button" data-d="hardfight">Combate difícil</button></div>
+        <div class="md-row"><button type="button" data-d="normal">Combate normal</button><button type="button" data-d="hardfight">Combate difícil</button><button type="button" data-d="corefight">Hardcore</button></div>
         <small>El combate normal de prueba también reinicia el contador si pierdes.</small>
       </fieldset>
       <fieldset><legend>Durante el combate</legend>
         <label><input type="checkbox" data-o="god"> Invencible</label>
         <label><input type="checkbox" data-o="boxes"> Ver zonas de impacto y estado</label>
         <label>Velocidad <select data-o="speed"><option value="1">×1</option><option value="2">×2</option><option value="4">×4</option></select></label>
-        <div class="md-row"><button type="button" data-d="intro">Saltar intro</button><button type="button" data-d="p2">Fase 2</button><button type="button" data-d="p3">Fase 3</button></div>
+        <div class="md-row"><button type="button" data-d="intro">Saltar intro</button><button type="button" data-d="p2">Fase 2</button><button type="button" data-d="p3">Fase 3</button><button type="button" data-d="p4">Fase 4</button></div>
         <div class="md-row"><button type="button" data-d="summon">Invocar Manada</button></div>
         <div class="md-row"><button type="button" data-d="stun">Romper manos</button><button type="button" data-d="heal">Curarme</button></div>
         <div class="md-row"><button type="button" data-d="kill">Matar a Mergo</button><button type="button" data-d="die">Morir</button></div>
@@ -77,9 +80,10 @@ export function mountMergoDebug() {
     const d = MergoProgress.get();
     box.querySelectorAll('[data-map]').forEach((c) => { c.checked = d.maps.includes(c.dataset.map); });
     box.querySelector('[data-d=hard]').checked = d.hard;
+    box.querySelector('[data-d=core]').checked = d.core;
     const f = currentMergoFight();
-    if (f) say(`${f.hard ? 'Difícil' : 'Normal'} · ${f.state} · fase ${f.boss.phase} · vida ${Math.max(0, Math.ceil(f.boss.hp))}/${f.boss.max} · corazones ${f.player.hp / 2}`);
-    else say(`Huidas ${d.maps.length}/3 · Difícil ${d.hard ? 'sí' : 'no'}${d.bestHard != null ? ` · mejor ${d.bestHard} s` : ''}`);
+    if (f) say(`${f.core ? 'Hardcore' : f.hard ? 'Difícil' : 'Normal'} · ${f.state} · fase ${f.boss.phase} · vida ${Math.max(0, Math.ceil(f.boss.hp))}/${f.boss.max} · corazones ${f.player.hp / 2}`);
+    else say(`Huidas ${d.maps.length}/3 · Difícil ${d.hard ? 'sí' : 'no'}${d.bestHard != null ? ` · mejor ${d.bestHard} s` : ''} · Hardcore ${d.core ? 'sí' : 'no'}${d.bestCore != null ? ` · mejor ${d.bestCore} s` : ''}`);
   };
   setInterval(sync, 400);
   sync();
@@ -91,6 +95,9 @@ export function mountMergoDebug() {
       save(d);
     } else if (t.dataset.d === 'hard') {
       d.hard = t.checked;
+      save(d);
+    } else if (t.dataset.d === 'core') {
+      d.core = t.checked;
       save(d);
     } else if (t.dataset.o === 'god' || t.dataset.o === 'boxes') opts[t.dataset.o] = t.checked;
     else if (t.dataset.o === 'speed') opts.speed = Number(t.value);
@@ -140,13 +147,15 @@ export function mountMergoDebug() {
       case 'wipe': localStorage.removeItem(KEY); refreshMergoMenu(); break;
       case 'normal':
       case 'hardfight':
+      case 'corefight':
         if (f) return say('Ya hay un combate en marcha.', true);
         Sound.unlock();
-        startMergoFight({ hard: a === 'hardfight', onExit: refreshMergoMenu, debug: opts });
+        startMergoFight({ hard: a !== 'normal', core: a === 'corefight', onExit: refreshMergoMenu, debug: opts });
         break;
       case 'intro': need() && f.debugSkipIntro(); break;
       case 'p2': need() && f.debugPhase(2); break;
       case 'p3': need() && f.debugPhase(3); break;
+      case 'p4': if (need() && f.phases < 4) say('La fase 4 solo existe en Hardcore.', true); else f?.debugPhase(4); break;
       case 'stun': need() && f.debugStunHands(); break;
       case 'summon': need() && f.debugSummon(); break;
       case 'heal': if (need()) f.player.hp = f.player.max; break;

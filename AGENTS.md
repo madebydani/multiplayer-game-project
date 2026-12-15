@@ -159,7 +159,8 @@ hunted/
 │     ├─ art/      Title, Lobby (portada/sala), Capture, Capture67, Forest, ForestCast, Cast, School, School67, Structure, Terrain,
 │     │            Materials, NightArt (utilidades), textures (legado), Classic/Retro/Usher/OddPoster (67)
 │     ├─ ui/       Screens, Hud, Secret67
-│     ├─ secret/   MergoProgress, MergoMenu, MergoFight (combate secreto, aislado)
+│     ├─ chronicles/ Catalog, Chronicles, Badges, Toast, Cabin, Board (Crónicas del superviviente: logros)
+│     ├─ secret/   MergoProgress, MergoMenu, MergoFight, MergoOmen, MergoDebug, MergoCoop, MergoBirds, MergoRequiem (combate secreto, sala cooperativa, atajo de los pájaros y final del Hardcore, aislado)
 │     └─ audio/    Sound, MenuMusic, MapAmbience
 ├─ tests/            bots, sprint, pack, v6, v7, v8, integration (+ helpers)
 ├─ docs/             ASSET_LIST, DECISIONS, DEVELOPMENT_LOG, PROJECT_STATUS, PROMPT_EVIDENCE
@@ -299,6 +300,78 @@ Sin tareas en curso. El último cambio terminado figura en la sección 12.
 ## 12. Registro de trabajo compartido
 
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
+
+### 2026-12-15 — Claude Code — Crónicas del superviviente (logros) y bufanda de Aldren
+- **Petición**: sistema completo de logros en una sección nueva del menú, «Crónicas del superviviente»: escena propia (el superviviente azul en una cabaña frente a un tablón de insignias), 20–30 logros con icono ilustrado propio (sin emojis), rarezas, contador, secretos ocultos del todo, sin revelar al jefe secreto, notificación animada con sonido que no estorbe, guardado persistente, válido en solitario y multijugador, sin contar acciones de depuración, y al 100 % la bufanda de Aldren (solo estética) con animación. Modular. Sin tocar el 67.
+- **Módulos** (`client/js/chronicles/`):
+  - `Catalog.js`: los 26 logros. Cada uno con id, nombre, descripción, categoría, rareza y `secret`; los que dependen del resultado de una partida llevan `end(ctx)`.
+  - `Chronicles.js`: guardado (`hunted.chronicles.v1`: `got`, `maps`, `scarf`, `wear`, `seen`), `unlock`, `gameEnded`, eventos y bufanda. `DEBUG` = `?debug`.
+  - `Badges.js`: una ilustración por logro y medallón según la rareza (bronce, plata, oro viejo, carmesí). Las bloqueadas se ven en ceniza; las secretas, como sobre lacrado con las astas.
+  - `Toast.js`: notas clavadas abajo a la izquierda, sin clics, con campanilla según la rareza. Esperan si hay un combate de Mergo en curso y se acortan si se acumulan. Al 100 %, la escena de la bufanda: cae ondeando y se anuda al superviviente, con el motivo del réquiem.
+  - `Cabin.js` (escena) y `Board.js` (pantalla): puerta que se abre y se cierra con crujido, lluvia, relámpagos, farol, vela, polvo, nota de detalle, interruptor de la bufanda y el superviviente girando la cabeza hacia la insignia señalada.
+  - Estilos en `client/css/chronicles.css`.
+- **Logros**: supervivencia (Primera noche, Primera luz, Contra todo pronóstico, Nadie se queda atrás, Tres caminos, Segunda oportunidad, Luz cegadora, Lo que la campana recuerda, Ni un paso más), el Ritual (La primera ofrenda, Portador de reliquias, Muchas manos), infección (Primera presa, Cambio de bando, La manada crece, El bosque es mío), historia (Ecos del pasado; secreto: Lo que el fuego ocultó), secretos (Curiosidad peligrosa) y, todos secretos, lo de Mergo (Más allá de la hoguera, El cazador cazado, Desafiando a la muerte, Descanso eterno, Unidos contra la oscuridad, Sin margen de error, Hasta el último aliento).
+- **Cómo se consiguen**:
+  - Partida normal: `Screens.showEnd` → `Chronicles.gameEnded(summary, id, durante)`. Destello, Botiquín y Campanario se apuntan en `store.chronDuring` (`GameScene`) y cuentan al terminar. «Escapar» exige ganar como superviviente inicial sin que la partida acabe porque se van los demás.
+  - Libro (`Reader.js`): página quemada y última página.
+  - Pájaros (`MergoBirds.js`).
+  - Mergo (`MergoFight.chronicle()` al mostrar la tarjeta, y `despertar` al empezar). No cuentan los combates lanzados con `debug`. «Sin margen» se rompe con cualquier golpe recibido, también como invitado.
+- **Antitrampas**: con `?debug` no se concede nada. El servidor marca `this.debugged` en cuanto se usa un comando de `debug` (salvo `info`) y lo manda como `summary.debugged`. HUNTED 67 no cuenta. El desbloqueo es del navegador: el servidor se fía (es un secreto estético).
+- **Bufanda** (solo superviviente, nunca en el 67): `paintActor(…, extra)` admite `{ scarf: true }` (`Cast.js`). Va al cuello, con una punta que cuelga del lado contrario a la cara.
+  - En red: `room:create/join/quick {scarf}` → `Room.addPlayer(…, {scarf})` → `scarf` en el reparto de `game:started` → `PlayerView`. El Señuelo copia la del dueño para no delatarse.
+  - En el combate de Mergo la lleva tu superviviente.
+  - `game:bell` añade `byId`.
+- **Pruebas**: `tests/chronicles.test.js` (reglas, depuración, 67, abandono, Tres caminos, recompensa única, catálogo con ilustración por logro y sin nombrar al jefe fuera de los secretos, bufanda en el reparto y `debugged`) → `npm test` 100/100. En el navegador integrado: pantalla, tablón, sellados, nota, avisos, recompensa al 100 %, bufanda en la partida real (y no como monstruo), partida terminada con `ritualWin` sin ningún logro y combate de Mergo con avisos al final. **Pendiente**: escuchar la lluvia y las campanillas, móvil en vertical, la bufanda en el podio (no se ha tocado) y equilibrio de algunos requisitos con personas.
+
+### 2026-12-15 — Claude Code — Colisiones del superviviente y réquiem de Aldren (final del Hardcore)
+- **Petición**: (1) algunas balas atravesaban parte del cuerpo sin dañar: revisar zonas de impacto y su correspondencia visual, con margen de bullet hell, en solitario y cooperativo; (2) cinemática final exclusiva del Hardcore, amarga y emotiva, conectada con el libro: Mergo se derrumba, la máscara se rompe, la maldición sale y se ve un momento la silueta humana de **Aldren**, que desaparece en paz y deja su **bufanda carmesí**. Música melancólica, adaptada a 1–4 supervivientes y a quién sigue en pie. Sin revelar la página quemada (cap. V). Sin tocar menús, otras dificultades ni el 67.
+- **Colisiones** (`MergoFight.js`): antes solo contaba un punto de 6 px en el pecho y el sprite mide ≈46×68 px, así que las balas por la cabeza o los costados no hacían nada. Ahora la zona es una **cápsula** de la cabeza a la cadera (`BODY`: de −24 a +5 px de los pies, radio 10) y las balas cuentan con el 70 % de su radio (`GRACE`): rozar el borde del dibujo no duele, cruzar el cuerpo sí. Los rayos se miden contra cabeza, pecho y cadera. Las áreas en el suelo (golpes, gotas, sellos) siguen midiéndose en los pies, como su círculo. El superviviente se dibuja un 9 % más pequeño (`ACTOR` 80 px en vez de 88); brazos y trabuco escalan con él (`ACT_SC`, `ACT_K`). El punto blanco marca ahora el centro del cuerpo y, con balas cerca, asoma el contorno tenue de la cápsula. En depuración («Ver zonas de impacto») se dibujan la cápsula de cada jugador y el radio útil de cada bala. Igual para todos los jugadores del cooperativo (lo decide el anfitrión).
+- **Réquiem** (`client/js/secret/MergoRequiem.js`, estado `requiem`, ≈27 s; enganches en `bossDown`, `update`, `guestUpdate`/`onDown`, `render`, `drawHud`, `drawPlayer`, `key`, `drawSky`): el Hardcore no pasa por `dying`.
+  - 0–4,5 s: Mergo se desploma; las manos se aferran al borde, arañan y resbalan; grietas, sacudidas y la cámara se acerca.
+  - 4,5 s: la máscara estalla; los ojos se apagan como brasas; silencio y viento.
+  - De la nube sale la silueta de Aldren (capucha, capa, bufanda), baja hasta el borde y se arrodilla con las manos en el suelo; la maldición se va en hebras.
+  - 8,2 s: suena la campana del pueblo (en el libro es lo único que le devolvía algo de sí mismo); la luna roja palidece y un haz baja hasta él. Los supervivientes vivos guardan el arma y se acercan en arco.
+  - El primero en pie dice «…Aldren.», como la mujer del capítulo VI. Él alza la cabeza, se levanta y tiende la mano al más cercano (su farolillo se aviva): esta vez no se extiende la oscuridad.
+  - Se deshace en luz de abajo arriba; los caídos del cooperativo aparecen como siluetas pálidas y se van con él en motas azules.
+  - La bufanda cae y queda en el suelo; la cámara se acerca a ella. Título sobrio: «ALDREN · El guardián descansa · «No siempre fue un monstruo.»» (frase del cap. VIII). Fundido y tarjeta «EL GUARDIÁN DESCANSA».
+  - **Bufanda** (ajuste posterior de Dreex): rodea el cuello justo bajo la capucha, curvada y sin pasar de los hombros, con la vuelta de atrás asomando, nudo a un lado, una punta larga que ondea y otra corta; al caer sale de esa altura.
+  - **Música** propia: re menor lenta (celesta, colchón y chelo) que resuelve en re mayor cuando la bufanda toca el suelo; la del combate se corta en seco.
+  - **Red**: todo depende de `stateT`. El anfitrión mueve a todos y cada invitado al suyo; sonidos, música y partículas son locales, y un momento que llega más de 0,8 s tarde (pestaña dormida) se omite. El anfitrión reenvía el estado final a los 0,5 y 1,5 s, por si se pierde el último mensaje.
+  - **Saltar**: Enter, solo si ya se había vencido antes en Hardcore y, en cooperativo, solo el anfitrión. No se puede pausar. Con movimiento reducido no hay cámara ni temblores y hay menos partículas.
+- **Pruebas**: `npm test` 97/97. Hay una prueba intermitente previa, ajena a este cambio: «objetos: recoger…» depende de cómo caen los objetos en el mapa aleatorio. En el navegador integrado: balas en distintas posiciones (cabeza y pecho dañan, rozar el borde no), solitario con todos los planos revisados, saltar y reintentar, y cooperativo con el invitado caído. Regresión del combate normal, Difícil y Hardcore sin errores. **Pendiente**: escuchar la música y la mezcla de la escena (no se ha podido oír), y probarlo jugando con personas.
+
+### 2026-12-15 — Claude Code — Hardcore de Mergo, Manada sin solapes y secreto de los pájaros
+- **Petición**: dificultad **Hardcore** en solitario y cooperativo, desbloqueada al vencer en Difícil; el rótulo «MODO DIFÍCIL» de la sala pasa a ser un selector; en Hardcore el anfitrión puede invitar a quien no lo haya superado; evolución del combate (no solo números), música que se intensifica fase a fase, rostro que se desfigura. Corregir mini Mergos superpuestos en la Manada. Easter egg en la portada: tres pájaros distintos graznan y, al tercero, Mergo reacciona, le arden los ojos y se desbloquea el Difícil (atajo de pruebas; sin Hardcore ni victorias ficticias, sin pistas). Respetar lo de Codex; nada de 67.
+- **Progreso** (`MergoProgress.js`): campos `core` y `bestCore`. `win(hard, s, core)`: vencer en Difícil o Hardcore da `core`; el mejor tiempo del Hardcore va aparte. `unlockHard()` solo pone `hard` (lo usa el atajo).
+- **Sala** (`secret/MergoCoop.js`, estilos al final de `mergo.css`): con el Hardcore desbloqueado (y siendo quien decide) el rótulo es un `radiogroup` de dos palabras con el mismo aspecto: la activa arde (el Hardcore late en carmesí) y la otra queda en ceniza; flechas ←/→ también cambian. La elección se recuerda (`hunted.mergo.mode`). **Servidor** (`server/rooms/MergoCoop.js`): cada sala tiene `mode` (`hard`/`core`); `mergo:create {hard, core, mode}`, `mergo:join {hard, core}` (en `core` entra cualquiera), `mergo:mode` (solo anfitrión; no baja a Difícil si hay alguien sin él) y `mergo:peek` (lo usa `Screens.js` en «Unirse a partida»: si el código es de una sala de Mergo, abre esa sala; así entra quien no tiene ni el botón). Si un anfitrión Hardcore se va, manda otro que lo tenga o la sala pasa a Difícil. `mergo:started` lleva `mode`.
+- **Combate** (`MergoFight.js`, `core` = Hardcore, siempre con `hard`): `MODES.core` (560 de vida, 3 corazones, velocidad ×1,3, pausas 0,44, 4 fases al 75/50/25 %, Manada 22/28) y `coopCfg(n, core)` con el mismo escalado. Fase IV «CONSUMIDO» con rótulo glitch y un corazón por superviviente al entrar. Ataques: **Llanto de sangre** (`weep`, balas curvas `curve` y gotas que revientan), **Las fauces** (`maw`, la mandíbula se abre y bajan muros con un hueco que serpentea, aviso `gap`), **El eclipse** (`eclipse`, runas en el borde que disparan al centro con hueco del lado de cada jugador), **Astas cruzadas** (`crossfire`, rayos que se cierran y se abren con escupitajos por el pasillo), **combinaciones** (`combo` + `parallel`, dos ataques a la vez; parejas en `COMBOS`, como mucho una con manos) y **espasmos** en la fase IV. Balas `curse` (núcleo negro, anillo carmesí). El abanico de la fase III/IV es de maldición. Oscuridad 0,7 en la III y 0,42 en la IV. La música del Hardcore va en `playCoreStep` (140→174 ppm; capas por fase hasta bombo continuo, bajo distorsionado, tritonos y platos).
+- **Rostro** (`drawCurse`, según `B.decay` = vida perdida, calculado igual en anfitrión e invitados): lágrimas de brea, grietas en las dos mitades, herida en la mejilla con carne que late, venas, mandíbula rajada (abierta del todo en Las fauces), tercer ojo y, al final, tics, sacudidas e imagen fantasma; el eclipse se come la luna. Red: `B` añade `spasm` y `maw`; las balas, tipo por índice (`BULLET_KINDS`) y `curve`.
+- **Manada** (todas las dificultades): las crías aparecen en el hueco más despejado, se separan con más fuerza, frenan junto al jugador y un último pase reparte cualquier solape (`MINION_GAP` 48 px); se pintan de atrás adelante. Antes podían quedar a 0 px; ahora, ≥ 46.
+- **Pájaros** (`art/MenuBirds.js` para el dibujo, `secret/MergoBirds.js` para la lógica; enganche en `MergoMenu.js` y `Title.js`): los 9 pájaros de la portada se sobresaltan y graznan; con el tercero distinto (15 s de margen entre toques) Mergo se estremece y le arden los ojos 3 s, y se desbloquea el Difícil. Los controles del menú tienen prioridad; la caja vacía del panel no tapa a los pájaros. Sin pistas en pantalla.
+- **Depuración**: casilla de Hardcore, botón «Hardcore», «Fase 4» y los ataques nuevos en «Lanzar».
+- **Pruebas**: `npm test` 97/97 (nuevas: progreso del Hardcore y del atajo; salas Hardcore con invitado sin desbloqueos, `mergo:mode`, `mergo:peek` y herencia del anfitrión). En el navegador integrado: secreto de los pájaros con clics reales, selector, Hardcore en solitario por las cuatro fases y sus ataques, victoria y mensaje de desbloqueo en Difícil, Manada sin solapes, y cooperativo Hardcore con un invitado sin nada desbloqueado que entra por «Unirse a partida» (balas curvas, fauces y final sincronizados). **Pendiente**: equilibrio jugado por personas (el Hardcore se ha probado con invencibilidad), escuchar la música nueva, y móvil.
+
+### 2026-12-15 — Codex — El eclipse de Mergo en Modo Difícil
+- HardScene.js dibuja la selección y la sala de MergoCoop.js. El pulgar sigue el foco y la palma sigue el borde inferior de .ml-panel. El fondo se guarda al ajustar el tamaño. Los sonidos usan synth. La salida al combate se dibuja durante 930 ms sobre la introducción existente, sin esperar antes de iniciar la pelea. Con movimiento reducido se omite.
+- mergo.css limita los estilos de pausa y resultados a .mergo-fight.hard. Sin cambios en MergoFight.js, MergoProgress.js, el servidor ni 67. Verificada la entrada en solitario y con dos clientes locales, pausa, salida, pantalla vertical y horizontal. npm test 94/94.
+
+### 2026-12-15 — Codex — Libro grande del capítulo V
+- Ash.js recorta únicamente el pergamino ilustrado en canvas. Reader.js mantiene los folios reales de IV y VI bajo las dos caras quemadas de V, tanto al leer como al girar. Debe asomar su texto por las perforaciones según la paginación de cada pantalla. Mantener esas hojas inferiores inertes.
+
+### 2026-12-15 — Codex — Manuscrito del autor y capítulo V
+- El texto definitivo está en client/js/story/Manuscript.js en Markdown. Mantener el orden, la puntuación y los cinco fragmentos del capítulo V. No completar las lagunas. Este registro sustituye la información anterior sobre el texto provisional.
+- Reader.js mide las páginas al abrir y al redimensionar. Engravings.js contiene los ocho motivos. Ash.js recorta papel y tinta. Camp.js y StoryAudio.js sincronizan la inspección y el crujido de las hojas deterioradas. La transición usa una cortina opaca sobre la escena y el viento queda al fondo.
+- Brave en cinco tamaños. Texto íntegro, ninguna página desbordada, capítulo V comprobado al avanzar y retroceder. npm test 94/94 antes y después. Sin cambios en partida ni en 67.
+
+### 2026-12-15 — Codex — Historia del monstruo en el menú normal
+- Nueva sección independiente en client/index.html, client/css/story.css y client/js/ui/Screens.js. No requiere desbloquear el combate ni modifica sus progresos. El botón permanece oculto en 67.
+- client/js/story/Manuscript.js contiene cuatro capítulos provisionales. El autor aportará el texto definitivo. No inventar el lore ni completar las incógnitas reservadas para la precuela. Añadir dobles páginas en paginas, con texto como lista de párrafos, descripcion e ilustracion (clave de Engravings.js o ruta local).
+- Reader.js mantiene un único reloj para las tapas, hojas, sonido y gesto en Camp.js. Las manos se dibujan antes de las tapas, también al avanzar. StoryAudio.js separa el viento y el crepitar, sin pulso de 650 ms. Se cierra al salir.
+- Brave con ratón, teclado, movimiento reducido, varios tamaños y comprobación de ocultación de las manos. npm test 94/94. Queda incorporar el manuscrito del autor.
+
+### 2026-12-15 — Claude Code — Ajuste de brazos y arma del superviviente en el combate de Mergo
+- **Petición**: al sujetar el arma se veía rara la cara y los brazos iban muy altos.
+- **Hecho** (`MergoFight.js`): brazos más bajos (hombros y manos con menos desplazamiento, trazos de 13/8 px) y arma al 72 % de tamaño mientras se sujeta; la del alzado de «objeto obtenido» no cambia. Comprobado en una hoja de seis direcciones.
 
 ### 2026-12-15 — Claude Code — Mergo cooperativo (solo Modo Difícil, 2–4 jugadores)
 - **Petición**: «MERGO: MODO DIFÍCIL» abre una sala (solo, o privada con hasta 3 amigos; todos con el Difícil desbloqueado), con escalado de vida/ataques y ataques solo cooperativos. Muerto = espectador; derrota si caen todos. No tocar el combate inicial individual ni el 67.
@@ -653,3 +726,13 @@ Al cerrar por captura total, Game.end recibe lastSurvivorId y excluye a ese juga
 - ¿Con qué identidad de git se hacen los commits y cómo se sube V11 (commit nuevo sobre V1 o historial reescrito)? Manel también trabaja en el repositorio.
 - ¿Se mantienen las caricaturas de personas reales en HUNTED 67 para la entrega?
 - ¿Se pueden eliminar recursos legado (V7/V8 PNG, `nightfall.png`) y sus tests?
+
+### 2026-12-15 — Codex — Música de Mergo difícil
+- MergoCoop.js activa Sound.setMergoMenu durante la selección y la sala. MenuMusic.js deriva createMergoLoop del original sin mutarlo. Al volver, Sound conserva la posición musical relativa. Respetar menuMusic, volumen y la prioridad del tema de 67.
+
+### 2026-12-15 — Codex — Retirada de Mergo
+- En HardScene.js, close(false) cierra los ojos y retira la garra antes del fundido a la portada. El panel queda inerte y el fondo intercepta clics durante 1350 ms. Con movimiento reducido se retira de inmediato. close(true) conserva el corte al combate.
+
+### 2026-12-15 — Codex — Unirse a partida en modo normal
+- Screens.js monta JoinScene.js solo en la pantalla de código normal. Reutiliza paintTitleHunter y captureCover. La clase forest-join acota join.css y se elimina junto con el lienzo al salir. No cambiar el campo original ni sus eventos.
+- El hombro y la capa se elevan antes de que termine de subir la mano. El codo se pliega detrás del letrero y cambia de lado en vertical. Las cuerdas y el panel HTML comparten pivote. La vuelta usa el fotograma de reposo de la portada.

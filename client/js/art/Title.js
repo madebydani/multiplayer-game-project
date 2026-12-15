@@ -2,6 +2,7 @@ import { prepareLobby } from './Lobby.js';
 import { paintTitleHunter } from './TitleHunter.js';
 import { registerTitleFrame } from './LobbyEntrance.js';
 import { eyeOpenness } from './MenuEyes.js';
+import { registerBirds, birdShapes, mergoReaction } from './MenuBirds.js';
 
 // Cartel a dos tintas. La semilla fija conserva la composición al redimensionar.
 export function drawTitle(canvas, scene = "title") {
@@ -91,6 +92,7 @@ export function drawTitle(canvas, scene = "title") {
 
 
   const birds = Array.from({length:9}, () => [310+random()*200,260+random()*105]);
+  registerBirds(birds);
   const foreground = createLayer();
   ctx = foreground;
   for (const x of [65,210,350,438,930,1040,1150]) pine(x,1020,450+random()*520,black);
@@ -138,11 +140,29 @@ export function drawTitle(canvas, scene = "title") {
       sway(image, 630 + 110 * i, wind);
     });
     ctx = target;
+    // Si se ha completado el secreto de los pájaros, Mergo se estremece y sus ojos arden.
+    const awe = target === output ? mergoReaction() : 0;
     target.save();
     target.translate(680,410);
-    paintTitleHunter(target, polygon, breath, animate ? time : 0, side => Math.min(aperture, eyeOpenness(side)), black, red);
+    if (awe && animate) target.translate(Math.sin(time * 53) * 2.2 * awe, Math.sin(time * 41) * 1.2 * awe);
+    paintTitleHunter(target, polygon, breath, animate ? time : 0, side => awe ? 1 : Math.min(aperture, eyeOpenness(side)), black, awe > .3 ? '#ffd2a6' : red);
     target.restore();
-    for (const [x,y] of birds) polygon(black,[[x-17,y-5],[x,y],[x+11,y-10],[x,y+6]]);
+    if (awe) {
+      target.save();
+      target.globalCompositeOperation = 'lighter';
+      for (const side of [-1, 1]) {
+        const x = 680 + side * 21, y = 423, r = 26 + 70 * awe;
+        const g = target.createRadialGradient(x, y, 1, x, y, r);
+        g.addColorStop(0, `rgba(255,214,160,${.9 * awe})`);
+        g.addColorStop(.25, `rgba(255,96,58,${.55 * awe})`);
+        g.addColorStop(1, 'rgba(227,56,40,0)');
+        target.fillStyle = g;
+        target.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      target.restore();
+    }
+    if (target === output) for (const shape of birdShapes()) polygon(black, shape);
+    else for (const [x,y] of birds) polygon(black,[[x-17,y-5],[x,y],[x+11,y-10],[x,y+6]]);
     sway(foreground.canvas, 1020, animate ? .018 * Math.sin(time * 1.08 + 1.6) : 0);
     target.drawImage(ground.canvas, 0, 0);
     if (animate) dimHouse(target,time);

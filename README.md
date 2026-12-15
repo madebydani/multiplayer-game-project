@@ -372,6 +372,25 @@ Detalle técnico: el piso de arriba está dibujado fuera del bosque (debajo del 
 - Un error dentro del bucle de una partida termina esa partida, no el servidor.
 - Desconexiones: si se va el anfitrión, el siguiente jugador pasa a serlo; si en partida se va el último monstruo, un superviviente al azar ocupa su lugar; si queda un solo jugador, la partida termina (`players_left`).
 
+## 10b. Secreto de Mergo y modo cooperativo (solo modo normal)
+
+Easter egg aislado en `client/js/secret/` (no existe en HUNTED 67 y no toca las reglas de las partidas):
+
+- **Progreso**: escapar como superviviente en los tres mapas rellena un contador discreto 0/3 del menú (localStorage, `hunted.mergo.v1`). Al completarlo, tras la pantalla de victoria, empieza el combate individual contra Mergo (presagio y despertar en `MergoOmen.js`, combate en `MergoFight.js`).
+- **Combate**: 960×720 propio, vista cenital, esquiva y disparo de brasas, tres fases, la Manada de mini Mergos y un abismo. Perder devuelve el contador a 0/3; vencer desbloquea para siempre el **Modo Difícil**, con reintentos ilimitados.
+- **Cooperativo (solo Modo Difícil)**: «MERGO: MODO DIFÍCIL» abre una sala (`MergoCoop.js`) para jugar en solitario o con hasta 3 amigos con código de sala; todos necesitan el Difícil desbloqueado. El **servidor solo retransmite** (`server/rooms/MergoCoop.js`) y **el anfitrión simula el combate**, enviando estados ~30 veces por segundo; los invitados predicen su movimiento y disparos. La vida de Mergo, la de sus manos, el ritmo y la Manada escalan con el número de jugadores y hay tres ataques exclusivos: la mano que atrapa, las almas encadenadas y los sellos del Aullido. Quien cae queda de espectador. Eventos: `mergo:create`, `mergo:join`, `mergo:mode` (dificultad de la sala), `mergo:peek` (¿el código de «Unirse a partida» es de una sala de Mergo?), `mergo:leave`, `mergo:start`, `mergo:finish`, `mergo:up` (invitado → anfitrión) y `mergo:down` (anfitrión → sala).
+- **Hardcore**: se desbloquea venciendo a Mergo en Difícil (en solitario o en cooperativo). Entonces el rótulo «MODO DIFÍCIL» de la sala de Mergo se convierte en un selector Difícil / Hardcore. En una sala Hardcore basta con que el anfitrión lo tenga desbloqueado: puede invitar a cualquiera, que entra con el código desde la propia sala o desde «Unirse a partida». Cuatro fases, música que se intensifica en cada una, ataques propios (Llanto de sangre, Las fauces, El eclipse, Astas cruzadas, combinaciones de dos ataques y espasmos en la fase final) y una máscara que se desfigura a medida que pierde vida. Escala con el número de jugadores igual que el Difícil.
+- **Depuración**: con `?debug` en la dirección aparece un panel (F9 lo oculta) para fijar el progreso, empezar el combate, saltar fases y lanzar ataques.
+
+## 10c. Crónicas del superviviente (logros)
+
+- Nueva sección del menú principal (solo modo normal): el superviviente azul, de espaldas en una cabaña de noche (lluvia en la ventana, farol, vela y el libro de la historia), frente al tablón donde se clavan las insignias. La puerta se abre al entrar y se cierra al salir.
+- **26 logros** en cinco grupos (supervivencia, el Ritual, infección, la historia y secretos), con rarezas común, rara, épica y legendaria y un contador de completado. Cada uno tiene su propia ilustración pintada por código (`client/js/chronicles/Badges.js`). Los bloqueados se ven en ceniza; los secretos son sobres lacrados sin nombre, descripción, icono ni categoría.
+- Al conseguir uno aparece abajo a la izquierda una nota clavada con su insignia y un sonido según la rareza; no recibe clics y, durante un combate secreto, espera a que termine.
+- El progreso se guarda en el navegador (`hunted.chronicles.v1`). Nada cuenta en modo depuración (`?debug`) ni en partidas en las que el servidor de pruebas ha usado comandos de depuración (`debugged` en el resumen de `game:ended`). HUNTED 67 no participa.
+- Al 100 %: la **bufanda carmesí de Aldren**, solo estética, con una animación propia. Se puede llevar o guardar desde el tablón y la ven todos los jugadores de la partida (`room:create` / `room:join` / `room:quick` admiten `scarf: true`; el reparto de `game:started` incluye `scarf`).
+- Para añadir un logro: una entrada en `client/js/chronicles/Catalog.js`, su ilustración en `Badges.js` y su condición (`end(ctx)` al terminar una partida o `Chronicles.unlock(id)` donde ocurra).
+
 ## 11. Capturas y transformaciones
 
 En cada tick (30 por segundo) `Game.checkCaptures()`:
