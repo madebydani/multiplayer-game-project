@@ -660,6 +660,8 @@ class Fight {
     this.upT = 0;
     this.sidN = 0;
     this.upShots = [];
+    this.upHit = null; // invitado: golpe de bala pendiente de avisar al anfitrión
+    this.predHitAt = -9;
     this.goneFx = false;
     this.moon = 0;
     this.dark = 0;
@@ -1846,6 +1848,9 @@ class Fight {
       P.ty = clamp(a[1], BOUNDS.y0, BOUNDS.y1);
       [, , P.face, P.phase, P.stride, P.dash, P.ghost, P.vx, P.vy, P.kick] = a;
     }
+    // los invitados recientes deciden ellos los golpes de bala (lo que ven es lo que les golpea)
+    P.selfHit = d.v === 2;
+    if (P.selfHit && Array.isArray(d.h) && d.h.length >= 3 && d.h.every(Number.isFinite)) this.onRemoteHit(P, d.h[1], d.h[2]);
     if (Array.isArray(d.s) && !P.dead) {
       for (const sh of d.s.slice(0, 6)) {
         if (!Array.isArray(sh) || sh.length < 5 || !sh.every(Number.isFinite)) continue;
@@ -1856,6 +1861,26 @@ class Fight {
         this.shots.push({ id: ++this.shotId, x: clamp(sh[1], -20, W + 20), y: clamp(sh[2], -20, H + 20), vx: sh[3], vy: sh[4], life: 1.6, o: P.slot, sid: sh[0] });
       }
     }
+  }
+
+  /**
+   * Anfitrión: un invitado avisa de que una bala le ha dado EN SU PANTALLA. Se acepta aunque el
+   * anfitrión (con retardo) lo viera esquivando o invulnerable, porque lo que cuenta es lo que ve él.
+   * Límites contra abusos: como mucho un golpe cada 0,6 s y debe haber una bala cerca de donde dice.
+   */
+  onRemoteHit(P, bx, by) {
+    const now = performance.now() / 1000;
+    if (P.dead || this.state !== 'fight' || now - (P.remoteHitAt || -9) < .6) return;
+    let bi = -1, bd = 220;
+    this.bullets.forEach((b, i) => { const d = Math.hypot(b.x - bx, b.y - by); if (d < bd) { bd = d; bi = i; } });
+    if (bi < 0) return;
+    P.remoteHitAt = now;
+    const b = this.bullets[bi];
+    this.spark(b.x, b.y, 6, '#ff8a50', 120);
+    this.bullets.splice(bi, 1);
+    P.inv = 0;
+    P.ghost = 0;
+    this.hit(1, P);
   }
 
   /** Anfitrión: un invitado se ha ido de la sala; cuenta como caído. */
@@ -1869,7 +1894,7 @@ class Fight {
 
   /** Anfitrión: los jugadores remotos (su posición la mandan ellos) */
   updateRemotes(dt) {
-    const k = 1 - Math.exp(-22 * dt);
+    const k = 1 - Math.exp(-40 * dt); // más ágil que 22: menos retardo extra sobre el de la red
     for (const P of this.players) {
       if (P === this.player) continue;
       P.inv = Math.max(0, P.inv - dt);
@@ -2019,6 +2044,7 @@ class Fight {
       case 'hit': {
         const P = byslot(e[1]);
         if (!P) break;
+        if (P === this.player && this.t - (this.predHitAt ?? -9) < 1.2) break; // ya lo he mostrado al instante
         if (P === this.player) {
           this.hurt = 1;
           SFX.hurt();
@@ -2056,6 +2082,27 @@ class Fight {
     }
   }
 
+  /**
+   * Invitado: las balas que ve en pantalla son las que le golpean. Así la esquiva (dash) y el
+   * movimiento valen al instante, sin esperar al ida y vuelta con el anfitrión; este solo lo confirma.
+   */
+  guestBulletHits() {
+    const P = this.player;
+    if (this.debug?.god || P.dead || P.inv > 0 || P.ghost > 0) return;
+    for (const b of this.bullets) {
+      if (bodyDist(P, b.x, b.y) >= BODY.r + b.r * GRACE) continue;
+      P.inv = 1.35;
+      this.hurt = 1;
+      SFX.hurt();
+      this.shake = this.reduced ? 0 : Math.max(this.shake, 10);
+      this.spark(P.x, P.y - 10, 14, '#4fc3f7', 180);
+      this.predHitAt = this.t; // el evento 'hit' del anfitrión no repite el efecto
+      this.upHit = [1, q(b.x), q(b.y)];
+      this.upT = 1; // se envía en este mismo fotograma
+      return;
+    }
+  }
+
   /** Invitado: un paso del combate (todo lo decide el anfitrión salvo mi movimiento y mis disparos). */
   guestUpdate(dt, raw) {
     this.t += dt;
@@ -2087,6 +2134,7 @@ class Fight {
     // lo que se mueve en línea recta se extrapola entre instantáneas
     for (const b of this.bullets) { this.bend(b, dt); b.x += b.vx * dt; b.y += b.vy * dt; b.t += dt; }
     for (const s of this.shots) { s.x += s.vx * dt; s.y += s.vy * dt; }
+    if (this.state === 'fight') this.guestBulletHits();
     for (const s of this.myShots) {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
@@ -2119,10 +2167,11 @@ class Fight {
     this.updateParticles(dt);
     // posición y disparos propios al anfitrión
     this.upT += raw;
-    if (this.upT >= .033 || this.upShots.length) {
+    if (this.upT >= .033 || this.upShots.length || this.upHit) {
       this.upT = 0;
       const P = this.player;
-      Net.send('mergo:up', { p: [q(P.x, 1), q(P.y, 1), q(P.face, 2), q(P.phase, 1), q(P.stride, 2), P.dash > 0 ? 1 : 0, q(P.ghost, 2), q(P.vx), q(P.vy), q(P.kick, 2)], s: this.upShots.splice(0) });
+      Net.send('mergo:up', { p: [q(P.x, 1), q(P.y, 1), q(P.face, 2), q(P.phase, 1), q(P.stride, 2), P.dash > 0 ? 1 : 0, q(P.ghost, 2), q(P.vx), q(P.vy), q(P.kick, 2)], s: this.upShots.splice(0), v: 2, h: this.upHit || undefined });
+      this.upHit = null;
     }
   }
 
@@ -2391,7 +2440,7 @@ class Fight {
       if (b.life <= 0 || b.x < -60 || b.x > W + 60 || b.y < -80 || b.y > H + 60) continue;
       let hitP = null;
       if (this.state === 'fight') for (const P of this.players) {
-        if (!P.dead && P.inv <= 0 && P.ghost <= 0 && bodyDist(P, b.x, b.y) < BODY.r + b.r * GRACE) { hitP = P; break; }
+        if (!P.selfHit && !P.dead && P.inv <= 0 && P.ghost <= 0 && bodyDist(P, b.x, b.y) < BODY.r + b.r * GRACE) { hitP = P; break; }
       }
       if (hitP) {
         this.hit(1, hitP);
