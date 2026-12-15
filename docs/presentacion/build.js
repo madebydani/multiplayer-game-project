@@ -233,29 +233,26 @@ const LAT = null;
   pres.addSection({ title: 'Cómo se hizo' });
   s = content('Tres carpetas, una idea', 'Cómo se hizo');
   const arch = [
-    ['FaGamepad', 'client/', 'Lo que ves', ['Phaser dibuja el mundo', 'Menús y marcador en web'], RED, false],
-    ['FaCodeBranch', 'shared/', 'Las reglas comunes', ['Constantes y velocidades', 'Generador de mapas'], AMBER, true],
-    ['FaServer', 'server/', 'Quien decide', ['Salas y jugadores', 'El juego, 30 veces por segundo'], TEAL, false],
+    ['FaGamepad', 'client/', 'Lo que ves', [['Phaser 3', 'motor gráfico: mundo, cámara y animaciones'], ['Canvas 2D', 'dibuja los personajes y el arte con código'], ['HTML + CSS', 'menús y marcador']], RED, false],
+    ['FaCodeBranch', 'shared/', 'Las reglas comunes', [['JavaScript', 'el mismo lenguaje en cliente y servidor'], ['Constantes', 'velocidades, tiempos y equilibrio'], ['Generador de mapas', 'un mapa a partir de una semilla']], AMBER, true],
+    ['FaServer', 'server/', 'Quien decide', [['Node.js + Express', 'el servidor'], ['Socket.IO', 'comunicación en tiempo real'], ['SQLite', 'guarda las estadísticas']], TEAL, false],
   ];
   for (let i = 0; i < arch.length; i++) {
     const [ic, folder, sub, items, bg, mid] = arch[i];
     const x = 0.6 + i * 4.17;
-    s.addShape(pres.ShapeType.roundRect, { x, y: 1.5, w: 3.8, h: 2.95, rectRadius: 0.12, fill: { color: PANEL }, line: { color: mid ? AMBER : PANEL, width: mid ? 3 : 0 }, objectName: 'Carpeta ' + folder });
+    s.addShape(pres.ShapeType.roundRect, { x, y: 1.5, w: 3.8, h: 4.0, rectRadius: 0.12, fill: { color: PANEL }, line: { color: mid ? AMBER : PANEL, width: mid ? 3 : 0 }, objectName: 'Carpeta ' + folder });
     await badge(s, ic, x + 0.3, 1.75, 0.8, bg);
     txt(s, folder, { x: x + 1.3, y: 1.75, w: 2.3, h: 0.45, fontSize: 24, bold: true, fontFace: 'Consolas' });
     txt(s, sub, { x: x + 1.3, y: 2.25, w: 2.3, h: 0.4, fontSize: 15, color: SAND });
-    txt(s, items.map((t, k) => ({ text: t, options: { bullet: true, breakLine: k < items.length - 1 } })), { x: x + 0.3, y: 3.05, w: 3.3, h: 1.2, fontSize: 16, color: CREAM, paraSpaceAfter: 6 });
+    const runs = [];
+    items.forEach(([tech, role], k) => {
+      runs.push({ text: tech, options: { bold: true, color: AMBER, bullet: true } });
+      runs.push({ text: ' · ' + role, options: { color: CREAM, breakLine: k < items.length - 1 } });
+    });
+    txt(s, runs, { x: x + 0.3, y: 3.0, w: 3.3, h: 2.35, fontSize: 15, paraSpaceAfter: 10 });
   }
-  const tech = [['FaJs', 'JavaScript'], ['FaNodeJs', 'Node.js'], ['FaBolt', 'Socket.IO'], ['FaGamepad', 'Phaser 3'], ['FaPaintBrush', 'Canvas 2D']];
-  for (let i = 0; i < tech.length; i++) {
-    const [ic, name] = tech[i];
-    const x = 0.6 + i * 2.45;
-    card(s, x, 4.75, 2.25, 0.8, 'Tecnología ' + name);
-    s.addImage({ data: await icon(ic, AMBER), x: x + 0.2, y: 4.95, w: 0.4, h: 0.4, altText: name });
-    txt(s, name, { x: x + 0.75, y: 4.75, w: 1.4, h: 0.8, fontSize: 16, bold: true, valign: 'middle' });
-  }
-  txt(s, 'Las reglas viven en un único sitio: cliente y servidor no pueden contradecirse.', { x: 0.6, y: 5.9, w: 12.13, h: 0.7, fontSize: 19, italic: true, color: AMBER, align: 'center', valign: 'middle' });
-  s.addNotes('[0:35] Cómo está organizado: client (lo que ves), shared (reglas y generador de mapas que se ejecutan igual en navegador y servidor) y server (quien decide). Un solo lenguaje, JavaScript, para todo. Todo el arte se pinta con código (Canvas), sin licencias. El mapa se genera a partir de una semilla: se envía un número, no el mapa entero.');
+  txt(s, 'Las reglas viven en un único sitio: cliente y servidor no pueden contradecirse.', { x: 0.6, y: 5.85, w: 12.13, h: 0.7, fontSize: 19, italic: true, color: AMBER, align: 'center', valign: 'middle' });
+  s.addNotes('[0:35] Cómo está organizado: client (lo que ves), shared (reglas y generador de mapas que se ejecutan igual en navegador y servidor) y server (quien decide). Un solo lenguaje, JavaScript, para todo. Phaser es el motor gráfico (dibuja el mundo, la cámara y las animaciones); Canvas 2D es lo que usamos para pintar los personajes y el arte con código, sin licencias; Node.js con Express es el servidor, Socket.IO lleva los mensajes en tiempo real y SQLite guarda las estadísticas. El mapa se genera a partir de una semilla: se envía un número, no el mapa entero.');
 
   // ---- Personajes
   s = content('Diseño de personajes', 'Cómo se hizo');

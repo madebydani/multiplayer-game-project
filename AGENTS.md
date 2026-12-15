@@ -304,6 +304,9 @@ Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo,
 ### 2026-12-15 — Claude Code — Superviviente de Cómo jugar mira de frente
 - Cejas suaves y arqueadas (curva) para una expresión más calmada; el resto de la cara no cambia. `HelpScene.js`: la cabeza deja de estar girada hacia la luna: cara, ojos, cejas, nariz, boca y orejas simétricos, sin inclinación. Mismo personaje, sombrero y cuerpo.
 
+### 2026-12-15 — Claude Code — Presentación: tecnología principal de cada cosa
+- Diapositiva 9 («Tres carpetas, una idea»): cada carpeta lista sus tecnologías con su función: `client/` = Phaser 3 (motor gráfico), Canvas 2D (personajes y arte con código) y HTML + CSS (menús y marcador); `shared/` = JavaScript, constantes y generador de mapas; `server/` = Node.js + Express, Socket.IO y SQLite. Se quitó la fila suelta de iconos. Notas ampliadas.
+
 ### 2026-12-15 — Claude Code — Diapositiva del vídeo de la presentación
 - Sin la captura de fondo: queda el botón de reproducir y el texto «A continuación, el vídeo de la jugabilidad». `build.js`, diapositiva 8.
 
