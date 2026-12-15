@@ -28,8 +28,8 @@ async function icon(name, color = CREAM) {
 }
 
 // Latencia del servidor (ms). Rellenar con las medidas reales para que salgan en la diapositiva del hosting:
-//   LAT = { before: 180, after: 35 }   (null = la diapositiva solo dice «alta» y «baja», sin cifras)
-const LAT = null;
+//   cifras medidas por los autores (null = la diapositiva solo dice «alta» y «baja», sin cifras)
+const LAT = { before: 250, after: 35 };
 
 (async () => {
   // Recortes de las capturas (se regeneran en cada ejecución)
@@ -340,7 +340,7 @@ const LAT = null;
     txt(s, sub, { x: 7.9, y: y + 1.85, w: 4.5, h: 0.4, fontSize: 15, color: SAND });
   });
   arrow(s, 10.17, 3.95, 0, 0.5);
-  s.addNotes('[0:35] Enlace del juego: hunted-game.onrender.com. Aviso: si pasan 15 minutos sin nadie, Render apaga el servidor y la primera visita tarda unos segundos en despertarlo; conviene abrir la página un poco antes de presentar. Al subir el juego a internet con Render, la latencia (el tiempo que tarda un mensaje en ir y volver, en milisegundos) era alta: el servidor estaba lejos. No habíamos visto que se podía elegir la región. Al cambiarla a Europa (EU) el retardo bajó y el juego responde mucho mejor. Decir aquí las cifras reales de antes y después. (Para que salgan en la diapositiva: rellenar LAT en build.js y regenerar.)');
+  s.addNotes('[0:35] Enlace del juego: hunted-game.onrender.com. Aviso: si pasan 15 minutos sin nadie, Render apaga el servidor y la primera visita tarda unos segundos en despertarlo; conviene abrir la página un poco antes de presentar. Al subir el juego a internet con Render, la latencia (el tiempo que tarda un mensaje en ir y volver, en milisegundos) era alta: el servidor estaba lejos. No habíamos visto que se podía elegir la región. Al cambiarla a Europa (EU) el retardo bajó y el juego responde mucho mejor. Con la región fuera de Europa teníamos unos 250 ms de latencia; en la región EU, unos 35 ms.');
 
   // ---- Cómo trabajamos con IA
   s = content('Cómo trabajamos con IA', 'Cómo se hizo');

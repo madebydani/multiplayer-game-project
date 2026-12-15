@@ -304,6 +304,9 @@ Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo,
 ### 2026-12-15 — Claude Code — Superviviente de Cómo jugar mira de frente
 - Cejas suaves y arqueadas (curva) para una expresión más calmada; el resto de la cara no cambia. `HelpScene.js`: la cabeza deja de estar girada hacia la luna: cara, ojos, cejas, nariz, boca y orejas simétricos, sin inclinación. Mismo personaje, sombrero y cuerpo.
 
+### 2026-12-16 — Claude Code — Presentación: latencia y PDF
+- Cifras de latencia de los autores en la diapositiva del hosting: **250 ms** con el servidor fuera de Europa y **35 ms** en la región EU (`LAT` en `build.js`). Se añade `docs/presentacion/HUNTED_presentacion.pdf`, generado con LibreOffice sin ventana (`soffice --headless --convert-to pdf`, perfil aparte para no tocar el del usuario). Revisadas las 16 páginas renderizadas: sin desbordes ni solapes.
+
 ### 2026-12-16 — Claude Code — Presentación: menús con fotos y reparto de las IA
 - La diapositiva «Los menús del juego» (antes «Ahora, los menús en directo») pasa a estar **antes del vídeo** y lleva una captura de cada menú (principal, sala, Cómo jugar, Historia, Crónicas y Ajustes; `img/menu-*.jpg`, sacadas de la versión actual) para enseñarlos después en la página con sus animaciones. El PowerPoint queda en unos 5 min 50 s.
 - «Cómo trabajamos con IA» añade qué hizo cada una según este registro: **Codex** = animación y menús (menús animados, escenas de captura/transformación/podio/escapes, Historia del monstruo, refugio de las Crónicas, música y ambiente); **Claude Code** = reglas, mapas y servidor (generador de mapas, Ritual, maderas, objetos, bots, combate de Mergo, sistema de Crónicas, pruebas y documentación). Orden final: … Qué es HUNTED · Personajes · Mergo · Menús · Vídeo · Tres carpetas · Problemas · Hosting · IA · Cierre.
