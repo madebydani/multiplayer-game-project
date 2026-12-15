@@ -304,6 +304,10 @@ Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo,
 ### 2026-12-15 — Claude Code — Superviviente de Cómo jugar mira de frente
 - Cejas suaves y arqueadas (curva) para una expresión más calmada; el resto de la cara no cambia. `HelpScene.js`: la cabeza deja de estar girada hacia la luna: cara, ojos, cejas, nariz, boca y orejas simétricos, sin inclinación. Mismo personaje, sombrero y cuerpo.
 
+### 2026-12-16 — Claude Code — Presentación solo de HUNTED y un único PDF
+- **Petición**: quitar del repositorio la presentación con «Llista de la compra» (no tiene que ver con el juego) y dejar **un único PDF**.
+- **Hecho**: `build.js` genera por defecto la presentación **solo de HUNTED** (12 diapositivas, unos 4 min 45 s); con `FULL=1` se añade la parte de la app (16 diapositivas). En el repositorio queda solo `docs/presentacion/HUNTED_presentacion.pdf` (versión de HUNTED); el `.pptx` se ha quitado y está en `.gitignore` (se regenera con `build.js`; el PDF se saca con LibreOffice sin ventana). Las versiones antiguas siguen en el historial de git (no se ha reescrito).
+
 ### 2026-12-16 — Claude Code — Presentación: «Aprendizaje obtenido»
 - La última diapositiva («Lo que nos llevamos») pasa a ser «Aprendizaje obtenido», con cuatro tarjetas: animaciones con IA, escenarios y mecánicas, trabajo en grupo y supervisar lo que genera la IA. `.pptx` y `.pdf` regenerados.
 

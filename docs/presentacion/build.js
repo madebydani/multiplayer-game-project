@@ -29,6 +29,8 @@ async function icon(name, color = CREAM) {
 
 // Latencia del servidor (ms). Rellenar con las medidas reales para que salgan en la diapositiva del hosting:
 //   cifras medidas por los autores (null = la diapositiva solo dice «alta» y «baja», sin cifras)
+// FULL=1 genera la versión con las diapositivas de «Llista de la compra»; sin ella, solo HUNTED.
+const FULL = !!process.env.FULL;
 const LAT = { before: 250, after: 35 };
 
 (async () => {
@@ -101,11 +103,19 @@ const LAT = { before: 250, after: 35 };
     return d;
   };
 
-  // Tiempo total del PowerPoint: unos 5 min 50 s (el resto de los 15 minutos es para los vídeos, los menús en directo y la voz de los autores).
+  // Tiempo total del PowerPoint: unos 5 min 50 s con la app (FULL=1) y unos 4 min 45 s solo con HUNTED (el resto de los 15 minutos es para los vídeos, los menús en directo y la voz de los autores).
 
+  let s;
+  const cover = (section, title, line1, line2) => {
+    const c = pres.addSlide({ masterName: 'PORTADA', sectionTitle: section });
+    c.addText(title, { placeholder: 'title' });
+    c.addText([{ text: line1, options: { breakLine: true, bold: true, color: CREAM } }, { text: line2, options: { color: SAND, fontSize: 18 } }], { placeholder: 'body' });
+    return c;
+  };
+  if (FULL) {
   // ============ 1. Portada ============
   pres.addSection({ title: 'Presentación' });
-  let s = pres.addSlide({ masterName: 'PORTADA', sectionTitle: 'Presentación' });
+  s = pres.addSlide({ masterName: 'PORTADA', sectionTitle: 'Presentación' });
   s.addText('Cómo se hizo', { placeholder: 'title' });
   s.addText([
     { text: 'Dos proyectos de 2.º DAM', options: { breakLine: true, bold: true, color: CREAM } },
@@ -124,12 +134,6 @@ const LAT = { before: 250, after: 35 };
 
   // ============ Llista de la compra (sin el pie «HUNTED») ============
   pres.addSection({ title: 'La app' });
-  const cover = (section, title, line1, line2) => {
-    const c = pres.addSlide({ masterName: 'PORTADA', sectionTitle: section });
-    c.addText(title, { placeholder: 'title' });
-    c.addText([{ text: line1, options: { breakLine: true, bold: true, color: CREAM } }, { text: line2, options: { color: SAND, fontSize: 18 } }], { placeholder: 'body' });
-    return c;
-  };
   s = cover('La app', 'Llista de la compra', 'App Android para compartir la compra', 'Kotlin · Jetpack Compose · Firebase');
   { const d = require('image-size').imageSize(require('fs').readFileSync(OTHER('cerca-productes.png'))); const h = 5.2; s.addImage({ path: OTHER('cerca-productes.png'), x: 8.9, y: 1.1, w: h * d.width / d.height, h, altText: 'Búsqueda de productos en la app' }); }
   s.addNotes('[0:10] Portada de la app de Manel.');
@@ -166,9 +170,11 @@ const LAT = { before: 250, after: 35 };
     ['FaEyeSlash', 'Ocultar comprados', 'Centrarse solo en lo pendiente.', TEAL],
   ], '[0:05 en diapositivas + vídeo] Poner el vídeo de la app: acceso, lista compartida, buscador y ocultar comprados.', 'La app', false, 'CONTENIDO_APP');
 
+  }
+
   // ============ HUNTED ============
   pres.addSection({ title: 'HUNTED' });
-  s = cover('HUNTED', 'HUNTED', 'Videojuego multijugador de persecución', 'JavaScript · Node.js · Phaser');
+  s = cover('HUNTED', 'HUNTED', 'Videojuego multijugador de persecución', FULL ? 'JavaScript · Node.js · Phaser' : 'Daniel Chorro · Manel Molinera · 2.º DAM');
   s.addImage({ path: IMG('actual', 'menu.png'), x: 7.25, y: 1.9, w: 5.5, h: 3.094, altText: 'Menú principal de HUNTED con el monstruo de cornamenta' });
   s.addNotes('[0:10] Portada del juego. «Si te atrapan, cambias de bando.»');
 
@@ -394,8 +400,8 @@ const LAT = { before: 250, after: 35 };
     txt(s, h, { x: x + 0.25, y: 3.0, w: 2.4, h: 0.9, fontSize: 20, bold: true, fontFace: 'Cambria' });
     txt(s, d, { x: x + 0.25, y: 3.95, w: 2.45, h: 1.4, fontSize: 15, color: SAND });
   }
-  txt(s, 'github.com/madebydani/multiplayer-game-project   ·   github.com/manelmolimanso-bit/Llista-de-la-compra', { x: 0.6, y: 5.95, w: 12.13, h: 0.5, fontSize: 14, color: MUTED, align: 'center' });
-  s.addNotes('[0:10] Lo que hemos aprendido: a pedirle animaciones y menús a la IA y afinarlos, a crear escenarios y mecánicas con ella, a organizarnos como grupo (dos personas y dos IA) y, sobre todo, a supervisar: revisar y probar lo que genera. Fin de la presentación. Tiempo del PowerPoint: unos 5 min 50 s.');
+  txt(s, FULL ? 'github.com/madebydani/multiplayer-game-project   ·   github.com/manelmolimanso-bit/Llista-de-la-compra' : 'github.com/madebydani/multiplayer-game-project   ·   hunted-game.onrender.com', { x: 0.6, y: 5.95, w: 12.13, h: 0.5, fontSize: 14, color: MUTED, align: 'center' });
+  s.addNotes('[0:10] Lo que hemos aprendido: a pedirle animaciones y menús a la IA y afinarlos, a crear escenarios y mecánicas con ella, a organizarnos como grupo (dos personas y dos IA) y, sobre todo, a supervisar: revisar y probar lo que genera. Fin de la presentación. Tiempo del PowerPoint: ' + (FULL ? 'unos 5 min 50 s' : 'unos 4 min 45 s') + '.');
 
   // ---- Menús en directo
   await pres.writeFile({ fileName: OUT });

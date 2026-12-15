@@ -2,3 +2,6 @@ node_modules/
 data/
 *.log
 .claude/
+
+# Presentación: solo se guarda el PDF; el .pptx se regenera con docs/presentacion/build.js
+docs/presentacion/*.pptx
