@@ -24,21 +24,13 @@ function creak(leaving=false) {
   synth.noise({filter:'lowpass',freq:430,to:150,dur:.18,vol:.12,delay:leaving ? .32 : .57});
 }
 
-/** Lluvia sobre el tejado mientras la pantalla está abierta (un bucle de ruido filtrado). */
+/** Lluvia sobre el tejado mientras la pantalla está abierta: dos capas de ruido continuo filtrado. */
 function rain() {
-  let on = true, timer;
-  const loop = () => {
-    if (!on) return;
-    const pitch=1030+Math.random()*480;
-    synth.noise({filter:'lowpass',freq:pitch,to:920,dur:4.2,vol:.025,attack:1.55});
-    synth.noise({filter:'highpass',freq:5300,dur:4.3,vol:.005,attack:1.38});
-    timer=setTimeout(loop,1950+Math.random()*510);
-  };
-  loop();
-  return () => {
-    on = false;
-    clearTimeout(timer);
-  };
+  const stops = [
+    synth.loopNoise({ filter: 'lowpass', freq: 1250, q: .5, vol: .022, fade: 1.6 }),
+    synth.loopNoise({ filter: 'highpass', freq: 5200, q: .5, vol: .004, fade: 1.6 }),
+  ];
+  return () => stops.forEach((stop) => stop(.45));
 }
 
 export function enterChronicles(screen, back) {

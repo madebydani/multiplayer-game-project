@@ -163,6 +163,37 @@ function spatial(dist, pan) {
 export const synth = {
   tone: (o) => tone(o),
   noise: (o) => noise(o),
+  /**
+   * Ruido continuo filtrado (lluvia, viento…). A diferencia de `noise`, el búfer se repite, así que
+   * no se corta a los 2 s. Devuelve una función que lo apaga con un fundido.
+   */
+  loopNoise({ filter = 'lowpass', freq = 1200, q = 1, vol = .03, fade = 1.2 } = {}) {
+    if (!ensure()) return () => {};
+    const t0 = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = filter;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + fade);
+    src.connect(f).connect(g).connect(master);
+    src.start(t0, Math.random());
+    let stopped = false;
+    return (out = .5) => {
+      if (stopped) return;
+      stopped = true;
+      const now = ctx.currentTime;
+      g.gain.cancelScheduledValues(now);
+      g.gain.setValueAtTime(g.gain.value, now);
+      g.gain.linearRampToValueAtTime(0, now + out);
+      src.stop(now + out + .05);
+      src.onended = () => { src.disconnect(); f.disconnect(); g.disconnect(); };
+    };
+  },
   time: () => (ensure() ? ctx.currentTime : 0),
   /** Nota con filtro paso bajo (y opcionalmente dos osciladores desafinados) para música. */
   note({ type = 'sawtooth', freq = 220, dur = .2, vol = .1, delay = 0, attack = .005, cutoff = 1800, q = 1, detune = 0, sweep = false }) {
