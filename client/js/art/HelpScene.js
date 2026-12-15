@@ -282,7 +282,7 @@ function sitter(c, x, y, u, t, k, flare) {
   const pg = (color, p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fillStyle = color; c.fill(); };
   const el = (color, ex, ey, rx, ry) => { c.beginPath(); c.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = color; c.fill(); };
   c.save();
-  c.translate(2, -39); c.scale(.66, .66);
+  c.translate(2, -18); c.scale(.66, .66);
   el(sd, 0, 0, 33, 32);
   el('#201e2e', -1, 0, 29, 29);
   el('#d48659', 6, 4, 23, 22);
