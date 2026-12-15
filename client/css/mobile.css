@@ -1,31 +1,74 @@
 /* Móvil en horizontal: interfaz más compacta (solo con control táctil y poca altura).
    Cargado el último; no afecta al escritorio, que no usa body.touch ni tiene tan poca altura. */
-@media (max-height: 440px) {
-  .touch .team-badge { padding: 4px 8px 4px 5px; gap: 5px; min-width: 0; }
-  .touch .team-badge .team-icon { width: 22px; height: 22px; }
-  .touch .team-badge small { font-size: .5rem; letter-spacing: .1em; }
-  .touch .team-badge strong { font-size: .62rem; }
-  .touch .timer { font-size: 1.05rem; min-width: 70px; padding: 3px 10px; }
-  .touch .hud-count { font-size: .56rem; margin-top: 3px; }
-  .touch .hud-count b { font-size: .7rem; }
-  .touch #minimap { width: clamp(100px, 16vw, 132px); border-radius: 8px; }
-  .touch .ritual { margin-top: 3px; padding: 2px 6px; font-size: .5rem; gap: 5px; letter-spacing: .05em; }
-  .touch .ritual .slot { width: 16px; height: 16px; }
-  .touch .ritual .slot img { width: 14px; height: 14px; }
-  .touch .feed { top: 46px; font-size: .56rem; }
-  .touch .feed div { font-size: .58rem; }
-  .touch .actions { gap: 4px; }
-  .touch .act { width: 44px; height: 44px; }
-  .touch .act-main { width: 54px; height: 54px; }
-  .touch .act-pickup { width: 50px; }
-  .touch .act .label { font-size: .42rem; letter-spacing: .02em; }
-  .touch .hud-status { top: -34px; min-width: 104px; gap: 4px; }
-  .touch .hud-bottom { bottom: max(6px, var(--safe-b)); }
-  .touch .pickup-hint { bottom: 110px; font-size: .62rem; }
-  .touch .stick-base { width: 98px; height: 98px; margin: -49px 0 0 -49px; left: 80px; bottom: 30px; }
-  .touch .stick-knob { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
-  .touch .hud-left { gap: 5px; }
-  .touch .pause-btn { width: 30px; height: 30px; border-radius: 9px; }
-  .touch .pause-btn svg { width: 15px; height: 15px; }
-  .toast { font-size: .72rem; padding: 6px 12px; }
+/* alto visible ≤ 440 px (atributo puesto por ui/Viewport.js) */
+html[data-short] .touch .team-badge { padding: 4px 8px 4px 5px; gap: 5px; min-width: 0; }
+html[data-short] .touch .team-badge .team-icon { width: 22px; height: 22px; }
+html[data-short] .touch .team-badge small { font-size: .5rem; letter-spacing: .1em; }
+html[data-short] .touch .team-badge strong { font-size: .62rem; }
+html[data-short] .touch .timer { font-size: 1.05rem; min-width: 70px; padding: 3px 10px; }
+html[data-short] .touch .hud-count { font-size: .56rem; margin-top: 3px; }
+html[data-short] .touch .hud-count b { font-size: .7rem; }
+html[data-short] .touch #minimap { width: clamp(100px, 16vw, 132px); border-radius: 8px; }
+html[data-short] .touch .ritual { margin-top: 3px; padding: 2px 6px; font-size: .5rem; gap: 5px; letter-spacing: .05em; }
+html[data-short] .touch .ritual .slot { width: 16px; height: 16px; }
+html[data-short] .touch .ritual .slot img { width: 14px; height: 14px; }
+html[data-short] .touch .feed { top: 46px; font-size: .56rem; }
+html[data-short] .touch .feed div { font-size: .58rem; }
+html[data-short] .touch .actions { gap: 4px; }
+html[data-short] .touch .act { width: 44px; height: 44px; }
+html[data-short] .touch .act-main { width: 54px; height: 54px; }
+html[data-short] .touch .act-pickup { width: 50px; }
+html[data-short] .touch .act .label { font-size: .42rem; letter-spacing: .02em; }
+html[data-short] .touch .hud-status { top: -34px; min-width: 104px; gap: 4px; }
+html[data-short] .touch .hud-bottom { bottom: max(6px, var(--safe-b)); }
+html[data-short] .touch .pickup-hint { bottom: 110px; font-size: .62rem; }
+html[data-short] .touch .stick-base { width: 98px; height: 98px; margin: -49px 0 0 -49px; left: 80px; bottom: 30px; }
+html[data-short] .touch .stick-knob { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+html[data-short] .touch .hud-left { gap: 5px; }
+html[data-short] .touch .pause-btn { width: 30px; height: 30px; border-radius: 9px; }
+html[data-short] .touch .pause-btn svg { width: 15px; height: 15px; }
+html[data-short] .toast { font-size: .72rem; padding: 6px 12px; }
+
+
+/* Capas a pantalla completa: miden el área realmente visible (ver ui/Viewport.js).
+   Sin las variables, `inset: 0` sigue valiendo como antes. */
+.mergo-lobby, .mergo-fight, .mergo-omen, .dread-veil, .chron-reward {
+  width: var(--app-w, auto);
+  height: var(--app-h, auto);
 }
+
+/* Pantallas con cartel (Ajustes, Créditos, Unirse…) en móvil horizontal: menos aire por arriba y
+   un panel más compacto, para que quepa en el alto visible sin desplazarse. */
+/* alto visible ≤ 440 px (atributo puesto por ui/Viewport.js) */
+html[data-short] .screen-with-poster,
+html[data-short] .screen-with-bridge {
+    padding-top: clamp(56px, calc(var(--vh,1vh)*17), 84px);
+    padding-bottom: max(10px, var(--safe-b));
+  }
+html[data-short] .screen-with-poster > .panel { padding: 10px 16px; }
+html[data-short] .screen-with-poster h2 { font-size: 1.05rem; margin: 0 0 4px; }
+html[data-short] .screen-with-poster .toggle { padding: 3px 0; gap: 9px; font-size: .78rem; line-height: 1.2; }
+html[data-short] .screen-with-poster .toggle input { width: 18px; height: 18px; }
+html[data-short] .screen-with-poster .field { margin-bottom: 4px; gap: 2px; }
+html[data-short] .screen-with-poster input[type='range'] { min-height: 22px; }
+html[data-short] .screen-with-poster .menu-buttons { margin-top: 6px; }
+html[data-short] .screen-with-poster .btn { min-height: 30px; }
+html[data-short] .screen-with-poster p { margin: 3px 0; font-size: .8rem; line-height: 1.25; }
+html[data-short] .screen-with-poster h3 { font-size: .8rem; margin: 4px 0 2px; }
+html[data-short] .screen-with-poster .stats-box { padding: 2px 10px; font-size: .7rem; line-height: 1.15; }
+
+
+/* Alturas muy bajas (iPhone SE o con barras del navegador visibles) */
+/* alto visible ≤ 340 px (atributo puesto por ui/Viewport.js) */
+html[data-tiny] .screen-with-poster,
+html[data-tiny] .screen-with-bridge { padding-top: clamp(48px, calc(var(--vh,1vh)*15), 60px); padding-bottom: 6px; }
+html[data-tiny] .screen-with-poster > .panel { padding: 6px 14px; }
+html[data-tiny] .screen-with-poster h2 { font-size: .95rem; margin: 0 0 2px; }
+html[data-tiny] .screen-with-poster .toggle { padding: 1px 0; font-size: .72rem; }
+html[data-tiny] .screen-with-poster .toggle input { width: 16px; height: 16px; }
+html[data-tiny] .screen-with-poster input[type='range'] { min-height: 16px; }
+html[data-tiny] .screen-with-poster .btn { min-height: 26px; font-size: .68rem; }
+html[data-tiny] .screen-with-poster .menu-buttons { margin-top: 3px; }
+html[data-tiny] .screen-with-poster p,
+html[data-tiny] .screen-with-poster .stats-box { font-size: .68rem; line-height: 1.12; }
+

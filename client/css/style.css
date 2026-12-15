@@ -29,6 +29,7 @@
 html, body {
   margin: 0;
   height: 100%;
+  height: var(--app-h, 100%); /* alto realmente visible (ver ui/Viewport.js) */
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
@@ -42,9 +43,9 @@ html, body {
 }
 input, select { -webkit-user-select: text; user-select: text; touch-action: manipulation; }
 
-#game { position: fixed; inset: 0; overflow: hidden; }
+#game { position: fixed; inset: 0; width: var(--app-w, auto); height: var(--app-h, auto); overflow: hidden; }
 #game canvas { display: block; }
-#ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+#ui { position: fixed; inset: 0; width: var(--app-w, auto); height: var(--app-h, auto); pointer-events: none; z-index: 10; }
 #ui > * { pointer-events: auto; }
 #ui > #hud { pointer-events: none; }
 [hidden] { display: none !important; }

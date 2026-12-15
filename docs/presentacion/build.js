@@ -11,7 +11,7 @@ const fa = require('react-icons/fa');
 const ROOT = path.join(__dirname, '..', '..');
 const IMG = (...p) => path.join(ROOT, 'docs', 'comparativa', ...p);
 const OTHER = (f) => path.join(__dirname, 'img', f);
-const OUT = path.join(__dirname, 'HUNTED_presentacion.pptx');
+const OUT = process.env.OUT || path.join(__dirname, 'HUNTED_presentacion.pptx');
 
 // ---- Paleta de HUNTED: noche del bosque, crema, rojo de la portada y ámbar de las hogueras
 const INK = '0A1725', PANEL = '16293B', CREAM = 'FFF6DB', SAND = 'F3E2B5', MUTED = '9FB2BF';
@@ -280,7 +280,6 @@ const LAT = null;
     txt(s, h, { x: 8.0, y: y + 0.08, w: 4.6, h: 0.4, fontSize: 17, bold: true });
     txt(s, d, { x: 8.0, y: y + 0.5, w: 4.6, h: 0.45, fontSize: 13, color: SAND });
   }
-  txt(s, 'No os contamos cómo se llega hasta él.', { x: 7.0, y: 6.05, w: 5.73, h: 0.5, fontSize: 18, italic: true, color: AMBER, align: 'center', valign: 'middle' });
   s.addNotes('[0:30] Un secreto del juego. Es un combate de jefe con otro estilo: se juega con el teclado y el ratón, esquivando ataques que siempre se avisan antes. Tiene varias fases y tres dificultades, y se puede jugar solo o hasta cuatro personas en cooperativo. No explicar cómo se desbloquea ni lo que pasa al final: que se descubra.');
 
   // ---- Problemas (cuatro bugs representativos)
@@ -308,19 +307,16 @@ const LAT = null;
 
   // ---- Hosting
   s = content('Salir a internet: el hosting', 'Cómo se hizo');
-  const host = [
-    ['FaHourglassHalf', 'El problema', 'Jugando online, el retardo (la latencia) se notaba: las acciones llegaban tarde.', RED],
-    ['FaSearch', 'Lo que no habíamos visto', 'El servidor no estaba en Europa, y no sabíamos que en Render se puede elegir la región.', TEAL],
-    ['FaGlobeEurope', 'La solución', 'Cambiamos el servidor a la región europea (EU), mucho más cerca de los jugadores.', RED],
-  ];
-  for (let i = 0; i < host.length; i++) {
-    const [ic, h, d, bg] = host[i];
-    const y = 1.5 + i * 1.75;
-    card(s, 0.6, y, 6.6, 1.55, h);
-    await badge(s, ic, 0.85, y + 0.4, 0.75, bg);
-    txt(s, h, { x: 1.85, y: y + 0.15, w: 5.2, h: 0.45, fontSize: 19, bold: true });
-    txt(s, d, { x: 1.85, y: y + 0.65, w: 5.2, h: 0.85, fontSize: 14, color: SAND });
-  }
+  const URL = 'https://hunted-game.onrender.com/';
+  card(s, 0.6, 1.5, 6.6, 2.4, 'Enlace');
+  await badge(s, 'FaLink', 0.85, 1.9, 0.75, RED);
+  txt(s, 'Jugad ahora mismo', { x: 1.85, y: 1.7, w: 5.2, h: 0.45, fontSize: 19, bold: true });
+  txt(s, [{ text: 'hunted-game.onrender.com', options: { hyperlink: { url: URL, tooltip: 'Abrir HUNTED' }, color: AMBER, bold: true, underline: { style: 'sng' } } }], { x: 1.85, y: 2.3, w: 5.2, h: 0.9, fontSize: 26, fontFace: 'Cambria', valign: 'middle' });
+  txt(s, 'Desde el móvil o el ordenador, sin instalar nada.', { x: 1.85, y: 3.25, w: 5.2, h: 0.45, fontSize: 14, color: SAND });
+  card(s, 0.6, 4.15, 6.6, 2.4, 'Aviso');
+  await badge(s, 'FaMoon', 0.85, 4.55, 0.75, TEAL);
+  txt(s, 'Si nadie juega, se duerme', { x: 1.85, y: 4.35, w: 5.2, h: 0.45, fontSize: 19, bold: true });
+  txt(s, 'Si pasan 15 minutos sin nadie, el servidor se apaga. La primera visita tarda unos segundos en despertarlo.', { x: 1.85, y: 4.95, w: 5.2, h: 1.4, fontSize: 15, color: SAND });
   const cmp = [['Antes', 'Servidor fuera de Europa', LAT && LAT.before, 'alta', RED], ['Ahora', 'Servidor en la región EU', LAT && LAT.after, 'baja', TEAL]];
   cmp.forEach(([h, sub, ms, word, bg], i) => {
     const y = 1.5 + i * 2.6;
@@ -334,7 +330,7 @@ const LAT = null;
     txt(s, sub, { x: 7.9, y: y + 1.85, w: 4.5, h: 0.4, fontSize: 15, color: SAND });
   });
   arrow(s, 10.17, 3.95, 0, 0.5);
-  s.addNotes('[0:35] Al subir el juego a internet con Render, la latencia (el tiempo que tarda un mensaje en ir y volver, en milisegundos) era alta: el servidor estaba lejos. No habíamos visto que se podía elegir la región. Al cambiarla a Europa (EU) el retardo bajó y el juego responde mucho mejor. Decir aquí las cifras reales de antes y después. (Para que salgan en la diapositiva: rellenar LAT en build.js y regenerar.)');
+  s.addNotes('[0:35] Enlace del juego: hunted-game.onrender.com. Aviso: si pasan 15 minutos sin nadie, Render apaga el servidor y la primera visita tarda unos segundos en despertarlo; conviene abrir la página un poco antes de presentar. Al subir el juego a internet con Render, la latencia (el tiempo que tarda un mensaje en ir y volver, en milisegundos) era alta: el servidor estaba lejos. No habíamos visto que se podía elegir la región. Al cambiarla a Europa (EU) el retardo bajó y el juego responde mucho mejor. Decir aquí las cifras reales de antes y después. (Para que salgan en la diapositiva: rellenar LAT en build.js y regenerar.)');
 
   // ---- Cómo trabajamos con IA
   s = content('Cómo trabajamos con IA', 'Cómo se hizo');

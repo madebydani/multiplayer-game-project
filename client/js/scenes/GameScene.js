@@ -1,3 +1,4 @@
+import { appSize } from '../ui/Viewport.js';
 import { enterLog, leaveLog, updateLog } from '../entities/LogPeek.js';
 /**
  * GameScene: el mundo del juego.
@@ -79,8 +80,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   applyZoom() {
-    const w = Math.max(1, window.innerWidth);
-    const h = Math.max(1, window.innerHeight);
+    const { w, h } = appSize();
     const ratio = this.scale.width / w;
     const z = Math.max(0.55, Math.min(1.5, Math.max(w / 1150, h / 720)));
     this.cameras.main.setZoom(ratio * (this.mode === 'attract' ? z * 0.85 : z));

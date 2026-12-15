@@ -1,3 +1,4 @@
+import { appSize } from '../ui/Viewport.js';
 /**
  * Avisos de las Crónicas: al conseguir un logro aparece, abajo a la izquierda, una nota clavada
  * con su insignia, su rareza y su nombre, con un sonido propio según la rareza. No recibe clics
@@ -131,8 +132,8 @@ export function playScarfReward() {
 
   function frame(now) {
     const t = still ? 6 : (now - t0) / 1000;
-    const w = (cv.width = innerWidth * Math.min(2, devicePixelRatio || 1));
-    const h = (cv.height = innerHeight * Math.min(2, devicePixelRatio || 1));
+    const w = (cv.width = appSize().w * Math.min(2, devicePixelRatio || 1));
+    const h = (cv.height = appSize().h * Math.min(2, devicePixelRatio || 1));
     const u = Math.min(w, h) / 600;
     c.fillStyle = '#07090b';
     c.fillRect(0, 0, w, h);

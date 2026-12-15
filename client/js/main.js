@@ -13,12 +13,14 @@ import { mountMergoMenu } from './secret/MergoMenu.js';
 import { mountMergoDebug } from './secret/MergoDebug.js';
 import { mountChronicleToasts } from './chronicles/Toast.js';
 import { Hud } from './ui/Hud.js';
+import { mountViewport, appSize } from './ui/Viewport.js';
 import { mountPauseMenu } from './ui/PauseMenu.js';
 import { BootScene } from './scenes/BootScene.js';
 import { GameScene } from './scenes/GameScene.js';
 import { LightScene } from './scenes/LightScene.js';
 
 applyBodyClasses();
+mountViewport();
 drawTitle(document.getElementById('cover'));
 drawTitle(document.getElementById('lobby-art'), 'lobby');
 
@@ -66,7 +68,8 @@ function rendererType() {
  * en una pestaña oculta (tamaño 0x0), WebGL no puede crear sus buffers.
  */
 function createPhaser() {
-  if (window.innerWidth < 2 || window.innerHeight < 2) {
+  const { w: vw, h: vh } = appSize();
+  if (vw < 2 || vh < 2) {
     setTimeout(createPhaser, 200);
     return;
   }
@@ -74,7 +77,7 @@ function createPhaser() {
     type: rendererType(),
     parent: 'game',
     backgroundColor: '#07100c',
-    scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
+    scale: { mode: Phaser.Scale.RESIZE, width: vw, height: vh },
     render: { antialias: true, powerPreference: 'high-performance' },
     input: { keyboard: false, mouse: false, touch: false }, // la entrada la gestiona Input.js
     scene: [BootScene, GameScene, LightScene],

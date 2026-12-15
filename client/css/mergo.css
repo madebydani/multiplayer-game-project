@@ -6,9 +6,9 @@
 }
 .ml-bg {position:fixed;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:auto;}
 .ml-panel {
-  position:relative;width:min(39vw,62vh,640px);grid-column:2;justify-self:center;
+  position:relative;width:min(39vw,calc(var(--vh,1vh)*62),640px);grid-column:2;justify-self:center;
   text-align:center;container-type:inline-size;
-  padding:0 0 1.5vh;
+  padding:0 0 calc(var(--vh,1vh)*1.5);
 }
 .ml-panel>* {animation:ml-rise .72s cubic-bezier(.15,.7,.25,1) backwards;}
 .ml-panel.ml-stable>* {animation:none;}
@@ -111,14 +111,14 @@
 @keyframes ml-bob {50%{transform:translateY(-4%);}}
 @media(aspect-ratio <= 1/1){
   .mergo-lobby {display:flex;align-items:flex-start;}
-  .ml-panel {width:min(90vw,53vh,540px);margin: max(175px,30vh) auto auto;transform:none;padding-bottom:24px;}
+  .ml-panel {width:min(90vw,calc(var(--vh,1vh)*53),540px);margin: max(175px,calc(var(--vh,1vh)*30)) auto auto;transform:none;padding-bottom:24px;}
   .ml-launch .ml-panel {animation:ml-enter .23s reverse forwards;}
 }
 @media(1/1 < aspect-ratio <= 4/3){
   .ml-panel {width:46vw;}
 }
 @media(max-height:570px) and (aspect-ratio > 1/1){
-  .ml-panel {width:min(45vw,81vh);padding:8px 0;}
+  .ml-panel {width:min(45vw,calc(var(--vh,1vh)*81));padding:8px 0;}
   .ml-title svg {width:58%;margin:1cqw auto;}
   .mergo-lobby .ml-big {padding:1.3cqw 4cqw;}
   .ml-panel .ml-note,.ml-panel .ml-notice,.ml-actions,.ml-codebox,.ml-slots {margin:1.3cqw auto;}
@@ -129,14 +129,14 @@
 .mergo-fight.hard :is(.mf-card,.mf-pause) {
   background:linear-gradient(115deg,#cc432916,transparent 28%),
     radial-gradient(ellipse at top,#531521,#130c14 68%);
-  padding:clamp(20px,5vh,42px) min(5vw,36px);width:min(600px,91vw);
+  padding:clamp(20px,calc(var(--vh,1vh)*5),42px) min(5vw,36px);width:min(600px,91vw);
   border-block:2px solid #f05635;box-shadow:0 0 0 6px #160912,0 16px 75px #000b;
   color:#ffe6be;
 }
 .mergo-fight.hard :is(.mf-card,.mf-pause) h2 {text-shadow:0 4px #751b1f;line-height:1.04;}
 .mergo-fight.hard .mf-card.won {border-color:#ffbc63;background:radial-gradient(ellipse at top,#703421,#130c14 76%);}
 .mergo-fight.hard .mf-card.won::before {background:#ffe0a2;}
-.mergo-fight.hard :is(.mf-card,.mf-pause) p:not(.mf-kicker) {font:italic clamp(15px,2.4vh,20px)/1.4 Georgia,serif;text-wrap:balance;}
+.mergo-fight.hard :is(.mf-card,.mf-pause) p:not(.mf-kicker) {font:italic clamp(15px,calc(var(--vh,1vh)*2.4),20px)/1.4 Georgia,serif;text-wrap:balance;}
 .mergo-fight.hard .mf-buttons {margin-top:16px;}
 .mergo-fight.hard :is(.mf-card,.mf-pause)::before {
   content:"";position:absolute;top:-18px;left:calc(50% - 13px);width:26px;height:34px;
@@ -145,7 +145,7 @@
 .mergo-fight.hard .btn {font-size:14px;padding:12px 20px;}
 .mergo-fight.hard .mf-kicker {color:#ff8b67;}
 @media(max-height:420px) {
-  .mergo-fight.hard :is(.mf-card,.mf-pause) {padding:15px 20px;max-height:91vh;overflow:auto;}
+  .mergo-fight.hard :is(.mf-card,.mf-pause) {padding:15px 20px;max-height:calc(var(--vh,1vh)*91);overflow:auto;}
   .mergo-fight.hard :is(.mf-card,.mf-pause) h2 {font-size:28px;}
   .mergo-fight.hard .mf-buttons {margin-top:8px;}
 }

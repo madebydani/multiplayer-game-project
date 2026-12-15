@@ -22,6 +22,7 @@
  * anfitrión. Las salas viven en server/rooms/MergoCoop.js (solo relevo). Con un jugador el
  * combate funciona exactamente igual que siempre.
  */
+import { appSize } from '../ui/Viewport.js';
 import { paintTitleHunter } from '../art/TitleHunter.js';
 import { palm } from '../art/PanelPoster.js';
 import { paintActor, actorLook } from '../art/Cast.js';
@@ -469,8 +470,8 @@ class Fight {
 
   resize() {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.canvas.width = Math.round(innerWidth * dpr);
-    this.canvas.height = Math.round(innerHeight * dpr);
+    this.canvas.width = Math.round(appSize().w * dpr);
+    this.canvas.height = Math.round(appSize().h * dpr);
     this.dpr = dpr;
     this.scale = Math.min(this.canvas.width / W, this.canvas.height / H);
     this.ox = (this.canvas.width - W * this.scale) / 2;

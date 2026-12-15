@@ -1,3 +1,4 @@
+import { appSize } from '../ui/Viewport.js';
 /**
  * LightScene: capa de oscuridad e iluminación, dibujada encima del mundo.
  *
@@ -69,7 +70,7 @@ export class LightScene extends Phaser.Scene {
     }
     const cam = game.cameras.main;
     const z = cam.zoom;
-    const ratio = this.scale.width / Math.max(1, window.innerWidth);
+    const ratio = this.scale.width / Math.max(1, appSize().w);
     const wv = cam.worldView;
     const toScreen = (x, y) => [(x - wv.x) * z, (y - wv.y) * z];
     const focus = game.lightFocus();
