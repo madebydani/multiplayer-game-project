@@ -221,6 +221,31 @@ const LAT = null;
   }
   s.addNotes('[0:35] Un pilla-pilla con infección y terror folclórico: los supervivientes huyen, completan el Ritual y, si los atrapan, se pasan al bando de los monstruos. Tres mapas distintos: bosque, instituto y ciudad. Los detalles se ven en el vídeo.');
 
+  // ---- Personajes
+  s = content('Diseño de personajes', 'HUNTED');
+  { const w = 10.6, h = w * 700 / 1600; s.addImage({ path: OTHER('personajes.png'), x: (13.333 - w) / 2, y: 1.45, w, h, altText: 'Los seis supervivientes del bosque y Mergo, el monstruo' }); }
+  txt(s, 'Dibujados por código: cada personaje tiene su oficio, su color y su forma de moverse.', { x: 0.6, y: 6.2, w: 12.13, h: 0.55, fontSize: 19, italic: true, color: AMBER, align: 'center', valign: 'middle' });
+  s.addNotes('[0:25] 18 supervivientes (seis por mapa, cada uno con su oficio: guía, rescate, paramédica, bombero…) y Mergo, el monstruo. Se pintan con código al abrir el juego, así que no hay imágenes de bancos de recursos ni problemas de licencias. Cada uno se reconoce por su color y su sombrero. Siguen una paleta común: tinta oscura, colores vivos para los supervivientes y rojo para el monstruo.');
+
+  // ---- Mergo
+  s = content('Mergo, el combate secreto', 'HUNTED');
+  s.addImage({ path: OTHER('mergo-4x3.png'), x: 0.6, y: 1.5, w: 6.0, h: 4.5, altText: 'Combate contra Mergo' });
+  const mer = [
+    ['FaSkull', 'Un combate de jefe aparte', 'Distinto del juego principal, con su propia música y mecánicas.', RED],
+    ['FaBullseye', 'Fases y ataques avisados', 'Cada ataque se anuncia antes de golpear: se gana esquivando.', TEAL],
+    ['FaUserFriends', 'Solo o con amigos', 'Hasta cuatro jugadores en cooperativo.', RED],
+    ['FaLayerGroup', 'Tres dificultades', 'Normal, Difícil y Hardcore, que se desbloquean jugando.', TEAL],
+  ];
+  for (let i = 0; i < mer.length; i++) {
+    const [ic, h, d, bg] = mer[i];
+    const y = 1.5 + i * 1.13;
+    card(s, 7.0, y, 5.73, 1.0, h);
+    await badge(s, ic, 7.2, y + 0.2, 0.6, bg);
+    txt(s, h, { x: 8.0, y: y + 0.08, w: 4.6, h: 0.4, fontSize: 17, bold: true });
+    txt(s, d, { x: 8.0, y: y + 0.5, w: 4.6, h: 0.45, fontSize: 13, color: SAND });
+  }
+  s.addNotes('[0:30] Un secreto del juego. Es un combate de jefe con otro estilo: se juega con el teclado y el ratón, esquivando ataques que siempre se avisan antes. Tiene varias fases y tres dificultades, y se puede jugar solo o hasta cuatro personas en cooperativo. No explicar cómo se desbloquea ni lo que pasa al final: que se descubra.');
+
   // ---- Vídeo de jugabilidad
   s = pres.addSlide({ masterName: 'CONTENIDO', sectionTitle: 'HUNTED' });
   s.addText('La jugabilidad, en vídeo', { placeholder: 'title' });
@@ -253,31 +278,6 @@ const LAT = null;
   }
   txt(s, 'Las reglas viven en un único sitio: cliente y servidor no pueden contradecirse.', { x: 0.6, y: 5.85, w: 12.13, h: 0.7, fontSize: 19, italic: true, color: AMBER, align: 'center', valign: 'middle' });
   s.addNotes('[0:35] Cómo está organizado: client (lo que ves), shared (reglas y generador de mapas que se ejecutan igual en navegador y servidor) y server (quien decide). Un solo lenguaje, JavaScript, para todo. Phaser es el motor gráfico (dibuja el mundo, la cámara y las animaciones); Canvas 2D es lo que usamos para pintar los personajes y el arte con código, sin licencias; Node.js con Express es el servidor, Socket.IO lleva los mensajes en tiempo real y SQLite guarda las estadísticas. El mapa se genera a partir de una semilla: se envía un número, no el mapa entero.');
-
-  // ---- Personajes
-  s = content('Diseño de personajes', 'Cómo se hizo');
-  { const w = 10.6, h = w * 700 / 1600; s.addImage({ path: OTHER('personajes.png'), x: (13.333 - w) / 2, y: 1.45, w, h, altText: 'Los seis supervivientes del bosque y Mergo, el monstruo' }); }
-  txt(s, 'Dibujados por código: cada personaje tiene su oficio, su color y su forma de moverse.', { x: 0.6, y: 6.2, w: 12.13, h: 0.55, fontSize: 19, italic: true, color: AMBER, align: 'center', valign: 'middle' });
-  s.addNotes('[0:25] 18 supervivientes (seis por mapa, cada uno con su oficio: guía, rescate, paramédica, bombero…) y Mergo, el monstruo. Se pintan con código al abrir el juego, así que no hay imágenes de bancos de recursos ni problemas de licencias. Cada uno se reconoce por su color y su sombrero. Siguen una paleta común: tinta oscura, colores vivos para los supervivientes y rojo para el monstruo.');
-
-  // ---- Mergo
-  s = content('Mergo, el combate secreto', 'Cómo se hizo');
-  s.addImage({ path: OTHER('mergo-4x3.png'), x: 0.6, y: 1.5, w: 6.0, h: 4.5, altText: 'Combate contra Mergo' });
-  const mer = [
-    ['FaSkull', 'Un combate de jefe aparte', 'Distinto del juego principal, con su propia música y mecánicas.', RED],
-    ['FaBullseye', 'Fases y ataques avisados', 'Cada ataque se anuncia antes de golpear: se gana esquivando.', TEAL],
-    ['FaUserFriends', 'Solo o con amigos', 'Hasta cuatro jugadores en cooperativo.', RED],
-    ['FaLayerGroup', 'Tres dificultades', 'Normal, Difícil y Hardcore, que se desbloquean jugando.', TEAL],
-  ];
-  for (let i = 0; i < mer.length; i++) {
-    const [ic, h, d, bg] = mer[i];
-    const y = 1.5 + i * 1.13;
-    card(s, 7.0, y, 5.73, 1.0, h);
-    await badge(s, ic, 7.2, y + 0.2, 0.6, bg);
-    txt(s, h, { x: 8.0, y: y + 0.08, w: 4.6, h: 0.4, fontSize: 17, bold: true });
-    txt(s, d, { x: 8.0, y: y + 0.5, w: 4.6, h: 0.45, fontSize: 13, color: SAND });
-  }
-  s.addNotes('[0:30] Un secreto del juego. Es un combate de jefe con otro estilo: se juega con el teclado y el ratón, esquivando ataques que siempre se avisan antes. Tiene varias fases y tres dificultades, y se puede jugar solo o hasta cuatro personas en cooperativo. No explicar cómo se desbloquea ni lo que pasa al final: que se descubra.');
 
   // ---- Problemas (cuatro bugs representativos)
   s = content('Cuatro problemas reales', 'Cómo se hizo');
