@@ -81,7 +81,11 @@ export class Prediction {
     for (const p of this.pending) this.stepOnce(p.dx, p.dy);
     this.prev.x = this.pos.x;
     this.prev.y = this.pos.y;
-    this.acc = 0;
+    // OJO: no poner this.acc a 0 aquí. El tiempo acumulado hacia el siguiente paso
+    // sigue siendo válido; descartarlo en cada snapshot (15/s) hacía perder ~medio
+    // paso por snapshot y el jugador generaba menos de 30 pasos/s (iba más lento
+    // que los bots, sobre todo con latencia o jitter). prev == pos, así que el
+    // dibujado no depende de acc en este instante.
     const after = this.renderPos();
     this.err.x += before.x - after.x;
     this.err.y += before.y - after.y;
