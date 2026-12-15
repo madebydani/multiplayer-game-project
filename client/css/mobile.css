@@ -1,0 +1,28 @@
+/* Móvil en horizontal: interfaz más compacta (solo con control táctil y poca altura).
+   Cargado el último; no afecta al escritorio, que no usa body.touch ni tiene tan poca altura. */
+@media (max-height: 440px) {
+  .touch .team-badge { padding: 4px 8px 4px 5px; gap: 5px; min-width: 0; }
+  .touch .team-badge .team-icon { width: 22px; height: 22px; }
+  .touch .team-badge small { font-size: .5rem; letter-spacing: .1em; }
+  .touch .team-badge strong { font-size: .62rem; }
+  .touch .timer { font-size: 1.05rem; min-width: 70px; padding: 3px 10px; }
+  .touch .hud-count { font-size: .56rem; margin-top: 3px; }
+  .touch .hud-count b { font-size: .7rem; }
+  .touch #minimap { width: clamp(100px, 16vw, 132px); border-radius: 8px; }
+  .touch .ritual { margin-top: 3px; padding: 2px 6px; font-size: .5rem; gap: 5px; letter-spacing: .05em; }
+  .touch .ritual .slot { width: 16px; height: 16px; }
+  .touch .ritual .slot img { width: 14px; height: 14px; }
+  .touch .feed { top: 46px; font-size: .56rem; }
+  .touch .feed div { font-size: .58rem; }
+  .touch .actions { gap: 4px; }
+  .touch .act { width: 44px; height: 44px; }
+  .touch .act-main { width: 54px; height: 54px; }
+  .touch .act-pickup { width: 50px; }
+  .touch .act .label { font-size: .42rem; letter-spacing: .02em; }
+  .touch .hud-status { top: -34px; min-width: 104px; gap: 4px; }
+  .touch .hud-bottom { bottom: max(6px, var(--safe-b)); }
+  .touch .pickup-hint { bottom: 110px; font-size: .62rem; }
+  .touch .stick-base { width: 98px; height: 98px; margin: -49px 0 0 -49px; left: 80px; bottom: 30px; }
+  .touch .stick-knob { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+  .toast { font-size: .72rem; padding: 6px 12px; }
+}

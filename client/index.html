@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="css/story.css" />
   <link rel="stylesheet" href="css/chronicles.css" />
   <link rel="stylesheet" href="css/pause.css" />
+  <link rel="stylesheet" href="css/mobile.css" />
 </head>
 <body>
   <!-- Lienzo del juego (Phaser) -->
@@ -217,7 +218,7 @@
               <h3><span class="tag tag-surv">● SUPERVIVIENTE</span></h3>
               <ul>
                 <li>Cada color de la sala es un personaje distinto, con su nombre.</li>
-                <li>Escóndete, usa objetos y refúgiate en las casas.</li>
+                <li>Escóndete, usa objetos y refúgiate en las casas. Un monstruo que acampa junto al altar acaba congelado.</li>
                 <li>Completa el Ritual con tu equipo: es la única forma de escapar. Recoge maderas (<kbd>F</kbd>) para encerrarte en las casas.</li>
               </ul>
             </article>
@@ -226,16 +227,16 @@
               <ul>
                 <li>Atrapa a todos antes de que acabe el tiempo.</li>
                 <li>Al caer, cada víctima recupera su apodo y se une a ti.</li>
-                <li>Registra escondites con <kbd>E</kbd>, pon maderas en las puertas (15 s) y rómpelas manteniendo <kbd>E</kbd> 4 s.</li>
+                <li>Registra escondites con <kbd>E</kbd>, pon maderas en las puertas con <kbd>F</kbd> (15 s, sin recarga) y rompe las de los supervivientes manteniendo <kbd>E</kbd> 4 s.</li>
               </ul>
             </article>
           </div>
           <h3 class="help-h">Lo que cambia</h3>
           <ul class="help-list">
             <li>La música, los sonidos y las voces son de otro planeta (y de otro «six seven»).</li>
-            <li>El instituto es el de los pasillos largos y las aulas a los lados.</li>
+            <li>El instituto tiene el mismo plano que el normal (pabellones, patio y autobús), con el acabado de caricatura.</li>
             <li>La ciudad derrumbada brilla en ácido y rosa: carteles del 67, pintadas del 67 y la luna pintada en el santuario.</li>
-            <li>Todo lo demás funciona igual: los controles, los objetos y las habilidades.</li>
+            <li>Todo lo demás funciona igual: las reglas, el Ritual, los controles, los objetos y las habilidades. Aquí no cuentan las Crónicas ni los secretos del modo normal.</li>
           </ul>
         </div>
         <div data-only="normal">
@@ -296,8 +297,9 @@
           <div><kbd>R</kbd><span>Una vez por partida: Destello, que congela a los monstruos cercanos, o Manada (monstruo inicial, desde mitad de partida).</span></div>
           <div><kbd>F</kbd><span>Superviviente: poner una madera en la puerta más cercana (máx. 3 en la mochila, sin recarga). Monstruo: maderas en la puerta más cercana, sin recarga ni recoger nada (duran 15 s).</span></div>
           <div><kbd>SHIFT</kbd><span>Monstruo: embestida de 3 cargas; cada captura te devuelve una y el Tótem rellena las que falten.</span></div>
-          <div><kbd>E</kbd><span>Recoger objetos y reliquias, esconderte o salir, soltar la reliquia. El monstruo registra escondites y, manteniendo E 4 s, rompe las maderas que hay.</span></div>
+          <div><kbd>E</kbd><span>Recoger objetos y reliquias, esconderte o salir, soltar la reliquia. El monstruo registra escondites. Manteniéndola 4 s junto a una puerta se rompen las maderas (el superviviente, las suyas; el monstruo, cualquiera).</span></div>
           <div><kbd>1</kbd><kbd>2</kbd><span>Usar el objeto de cada ranura.</span></div>
+          <div><kbd>ESC</kbd><span>Pausa: continuar o salir al menú. La partida no se detiene para los demás. En móvil, el botón de pausa de la esquina.</span></div>
         </div>
 
         <h3 class="help-h">Objetos</h3>
@@ -316,7 +318,7 @@
         <ul class="help-list">
           <li>Los latidos avisan de que hay un monstruo cerca.</li>
           <li data-only="normal">Moveos en grupo: la entrega es el doble de rápida y alguien puede rescatar la reliquia.</li>
-          <li>En el móvil, gira el dispositivo en horizontal.</li>
+          <li>En el móvil juega en horizontal. En iPhone, para verlo a pantalla completa, añade HUNTED a la pantalla de inicio desde Compartir.</li>
         </ul>
         <div class="menu-buttons"><button class="btn btn-ghost" data-action="back">VOLVER</button></div>
       </div>
@@ -429,9 +431,13 @@
   </div>
 
   <!-- Aviso de orientación en móviles -->
-  <div id="rotate" class="rotate" aria-live="polite">
-    <div class="rotate-phone" aria-hidden="true"></div>
-    <p>Gira el dispositivo a horizontal para jugar</p>
+  <div id="rotate" class="rotate" role="alert" aria-live="polite">
+    <p class="rotate-logo" aria-hidden="true">HUNTED</p>
+    <svg class="rotate-icon" viewBox="0 0 64 40" width="84" height="52" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="58" height="30" rx="6"/><path d="M52 14v12" stroke-linecap="round"/>
+    </svg>
+    <p class="rotate-text">Gira el dispositivo</p>
+    <p class="rotate-sub">HUNTED se juega en horizontal.</p>
   </div>
 
   <!-- Librerías y código compartido (scripts clásicos) -->

@@ -1078,7 +1078,7 @@ export class GameScene extends Phaser.Scene {
         if (hs) near = { hideAction: this.myRole === 'monster' ? 'search' : 'hide', kind: hs.kind };
       }
       if (this.lastState && this.lastState.me.f & C.F.SPECTRAL) near = { spectralReturn: true };
-      // Monstruo junto a una puerta y sin objeto cerca: E la atranca con maderas, o (mantenida) las rompe
+      // Monstruo junto a una puerta y sin objeto cerca: F la atranca con maderas, y E (mantenida) las rompe
       if (!near && this.myRole === 'monster') {
         const R = C.MONSTER.DOOR_RANGE;
         let planked = false;

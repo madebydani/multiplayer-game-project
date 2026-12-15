@@ -54,9 +54,15 @@ export class Screens {
     this.history = [];
     this.busy = false;
     const full=$('menu-fullscreen');
+    // iOS (iPhone) no ofrece pantalla completa a las páginas web: la alternativa es instalarla
+    // en la pantalla de inicio (la etiqueta apple-mobile-web-app-capable la abre sin barras).
+    const canFull=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
+    const iOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    const standalone=!!navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+    this.fullMode=canFull ? 'api' : (iOS&&!standalone ? 'ios' : '');
     const syncFullscreen=()=>{
-      const active=!!document.fullscreenElement;
-      full.hidden=!document.fullscreenEnabled;
+      const active=!!(document.fullscreenElement||document.webkitFullscreenElement);
+      full.hidden=!this.fullMode;
       full.title=active ? 'Salir de pantalla completa' : 'Pantalla completa';
       full.setAttribute('aria-label',full.title);
       full.querySelector('path').setAttribute('d',active
@@ -64,6 +70,7 @@ export class Screens {
         : 'M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15');
     };
     document.addEventListener('fullscreenchange',syncFullscreen);
+    document.addEventListener('webkitfullscreenchange',syncFullscreen);
     syncFullscreen();
     this.swaps = new Map(); // propuestas propias, indexadas por el otro jugador
 
@@ -306,8 +313,16 @@ export class Screens {
     switch (a) {
       case 'fullscreen':
         try {
-          if (document.fullscreenElement) await document.exitFullscreen();
-          else await document.documentElement.requestFullscreen();
+          if (this.fullMode === 'ios') {
+            this.toast('En iPhone: pulsa Compartir y «Añadir a pantalla de inicio»; así HUNTED se abre a pantalla completa.', '', 8000);
+            return;
+          }
+          const root = document.documentElement;
+          if (document.fullscreenElement || document.webkitFullscreenElement) {
+            await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+          } else {
+            await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+          }
         } catch {
           this.toast('El navegador no permitió cambiar la pantalla completa.', 'err');
         }

@@ -301,6 +301,15 @@ Sin tareas en curso. El último cambio terminado figura en la sección 12.
 
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
 
+### 2026-12-15 — Claude Code — Ajustes finales: móvil, pantalla completa, vertical, tecla F y ayudas
+- **Petición** (fase de solo correcciones, juego ya desplegado): interfaz demasiado grande en iPhone (Safari y Brave), pantalla completa en iPhone, sustituir el formato vertical por un aviso sencillo, tecla F de las maderas y actualizar Cómo jugar y «¿Qué es esto?» del 67. Antes se avanzó la rama local a `origin` (8 commits de Codex/Dani: pausa, Cómo jugar, etc.).
+- **Móvil horizontal**: `client/css/mobile.css` (nuevo, cargado el último). Solo con `body.touch` y `max-height: 440px`: insignia de equipo, temporizador, contador, minimapa, marcador del Ritual, aviso de sucesos, botones de acción (44/54 px), estado, joystick (98 px) y avisos más pequeños. El escritorio no usa `.touch` ni tiene tan poca altura. Comprobado a 844×390.
+- **Pantalla completa** (`Screens.js`): API estándar con respaldo `webkit*`. iOS no permite pantalla completa a las páginas web: en iPhone el botón sigue visible y explica «Compartir → Añadir a pantalla de inicio» (la etiqueta `apple-mobile-web-app-capable` ya existía y la abre sin barras); si ya está instalada, el botón se oculta. En Android no cambia nada. Sin probar en un iPhone real.
+- **Vertical**: el aviso `#rotate` (`index.html`, `style.css`) es ahora una pantalla simple con el logo, un icono de móvil tumbado y «Gira el dispositivo» (sin animación). Se muestra con `orientation: portrait` + `pointer: coarse`, así que en móviles y tabletas tapa todo lo demás. **No he borrado** las composiciones verticales del arte (`Lobby.js`, `HelpScene.js`, `JoinScene.js`, etc.): siguen siendo el diseño de las ventanas estrechas de escritorio y borrarlas arriesgaba regresiones.
+- **Tecla F**: la pista de la puerta (`Hud.js`) decía «E · Poner maderas»; ahora F. Romper maderas sigue siendo E mantenida 4 s.
+- **Ayudas**: Cómo jugar añade ESC/pausa, aclara la E mantenida y el consejo de iPhone. «¿Qué es esto?» del 67: F para las maderas, el instituto es el mismo plano que el normal (no «pasillos largos»), mismo Ritual y anti-acampada, y no cuentan Crónicas ni secretos. Sin cambios de mecánicas.
+- **Pruebas**: `npm test` 100/100. **Pendiente**: probar en un iPhone real (tamaños, barra de Safari, instalar en inicio) y otros móviles.
+
 ### 2026-12-15 — Codex — El refugio de las Crónicas
 - Reconstrucción visual limitada al expositor. Cabin.js pinta el paisaje, la lluvia, la mesa y el farol. Keeper.js dibuja a Vega e interpola la recogida de la pieza y el movimiento de la cabeza. Specimen.js monta los grabados de Badges.js en nuevos aros y usa un único sobre para todos los secretos bloqueados.
 - Board.js guarda la relación entre botones y fichas en un WeakMap. No incluir identificador, nombre, categoría ni rareza de los secretos sin descubrir en atributos, texto, imágenes o sonidos. El perfil de movimiento reducido usa poses fijas. Los estilos de pantalla están en chronicles.css.

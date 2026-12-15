@@ -413,7 +413,7 @@ export class Hud {
     let html;
     if (item.relic) html = `<kbd>E</kbd>Cargar <strong>${C.RITUAL.NAMES[item.relic]}</strong> y llevarlo a ${item.altar}`;
     else if (item.relicDrop) html = '<kbd>E</kbd>Soltar la reliquia (para que la lleve otro)';
-    else if (item.door) html = '<kbd>E</kbd>Poner maderas en la puerta (15 s, sin recarga)';
+    else if (item.door) html = '<kbd>F</kbd>Poner maderas en la puerta (15 s, sin recarga)';
     else if (item.spectralReturn) html = '<kbd>E</kbd>Volver a tu cuerpo';
     else if (item.breakDoor) html = '<kbd>E</kbd>Mantén para <strong>romper las maderas</strong> (4 s)';
     else if (item.hideAction === 'exit') html = '<kbd>E</kbd>Salir del escondite (o muévete)';
