@@ -9,6 +9,8 @@ import { store } from './store.js';
 import { applyBodyClasses } from './settings.js';
 import { Sound } from './audio/Sound.js';
 import { Screens } from './ui/Screens.js';
+import { mountMergoMenu } from './secret/MergoMenu.js';
+import { mountMergoDebug } from './secret/MergoDebug.js';
 import { Hud } from './ui/Hud.js';
 import { BootScene } from './scenes/BootScene.js';
 import { GameScene } from './scenes/GameScene.js';
@@ -19,6 +21,8 @@ drawTitle(document.getElementById('cover'));
 drawTitle(document.getElementById('lobby-art'), 'lobby');
 
 const screens = new Screens();
+mountMergoMenu();
+mountMergoDebug();
 const hud = new Hud();
 store.screens = screens;
 store.hud = hud;

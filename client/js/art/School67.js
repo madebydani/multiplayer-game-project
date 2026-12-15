@@ -1,6 +1,6 @@
 // Acabados del instituto de HUNTED 67. El mismo atlas que las casas del
 // bosque de 67, sin tocar las texturas compartidas con otras partidas.
-import { box, canvas, fade, glow, turn } from './NightArt.js';
+import { box, canvas, dot, fade, glow, path, turn } from './NightArt.js';
 
 export const oddIndoor = { sch_paper: 'paper', sch_chair: 'chair', sch_board: 'board' };
 
@@ -67,35 +67,73 @@ export function oddFloor(scene, c, room) {
   c.restore();
 }
 
-// El aulario es mucho más largo que una casa. Se unen tres cuerpos en vez
-// de estirar las tejas y las buhardillas a lo largo de toda la fachada.
-export function oddRoof(scene, c, type, w, h) {
-  const key = type === 'aulario' ? 'houseroof1' : type === 'canteen' ? 'cabin0' : 'houseroof0';
-  const image = source(scene, key);
-  if (!image) return false;
-  const n = type === 'aulario' ? 3 : 1;
-  box(c, '#08121e', 4, 4, w - 8, h - 8, 8);
+// Dos alas de dos faldones y una crujía transversal sobre el vestíbulo.
+// La teja original mide 407 × 271. Evitar ampliarla a los 564 px de fondo.
+export function oddRoof(scene, c, hs, w, h) {
+  const {type} = hs;
+  const sheets = scene.game.registry.get('materials')?.roofs;
+  const roof = key => sheets?.[key] || source(scene,key);
+  const clay = roof('houseroof0'), slate = roof('houseroof1');
+  const main = type === 'canteen' ? roof('cabin0') : type === 'library' ? slate : clay;
+  if (!main || (type === 'aulario' && !slate)) return false;
   c.save();
   c.imageSmoothingQuality = 'high';
-  for (let i = 0; i < n; i++) {
-    const x = i * w / n, width = w / n;
+  box(c,'#10131c',4,4,w-8,h-8,6);
+  function bay(tile,x,y,b,d,flip=false) {
     c.save();
-    if (n === 3 && i === 0) {
-      c.translate(width, 0);
-      c.scale(-1, 1);
-    }
-    // Los laterales tienen la chimenea hacia fuera. La entrada central
-    // se distingue por su tejado de teja y la espadaña sobre el vestíbulo.
-    const tile = n === 3 && i === 1 ? source(scene, 'houseroof0') : null;
-    c.drawImage(tile || image, x - 5, -4, width + 10, h + 8);
+    c.translate(x+(flip ? b : 0),y);
+    if (flip) c.scale(-1,1);
+    c.drawImage(tile,0,0,b,d);
+    box(c,fade(c,0,0,0,d,'#a7eaff14','#16263400','#000b2740'),4,5,b-8,d-10);
     c.restore();
-    if (i) {
-      box(c, fade(c, x - 20, 0, x + 20, 0, '#00061900', '#00081bd9', '#00061900'), x - 20, 2, 40, h - 4);
-      box(c, '#657d86', x - 2, 4, 3, h - 8);
+  }
+  if (type !== 'aulario') {
+    bay(main,0,0,w,h);
+  } else {
+    const center = Math.round(h*.68), wing = (w-center)/2;
+    for (const right of [false,true]) {
+      const x = right ? w-wing-6 : 0;
+      bay(slate,x,0,wing+6,h/2+3,!right);
+      bay(clay,x,h/2-3,wing+6,h/2+3,!right);
+      box(c,fade(c,0,h/2-7,0,h/2+7,'#00061900','#000818cc','#00061900'),x,h/2-7,wing+6,14);
+      glow(c,x+wing/2,h*.138,54,'#77caff48');
     }
-    if (type === 'aulario') {
-      if (i !== 1) glow(c, x + width / 2, h * .29, 86, '#58cfff44');
+    const edge = (w-center)/2;
+    box(c,fade(c,edge-18,0,edge+center+18,0,'#00061900','#040a16','#040a16','#00061900'),edge-18,5,center+36,h-10);
+    c.save();
+    c.translate(edge+center,0);
+    c.rotate(Math.PI/2);
+    bay(slate,0,0,h,center,true);
+    c.restore();
+    for (const x of [edge,edge+center]) {
+      box(c,fade(c,x-10,0,x+10,0,'#02071300','#020713cc','#02071300'),x-10,5,20,h-10);
+      box(c,fade(c,x-3,0,x+3,0,'#20222b','#83949b','#232632'),x-3,5,6,h-10);
+      for (let y=21;y<h-10;y+=56) box(c,'#312a2b',x-4,y,8,3);
     }
+    // Reloj de latón en la cumbrera y placa alineada con la puerta sur.
+    c.save();
+    c.translate(w/2,h/2);
+    dot(c,'#080914b0',5,9,38);
+    dot(c,fade(c,-30,-24,24,30,'#f1cd90','#62452e','#baa17c','#282024'),0,0,35);
+    dot(c,'#15222b',0,0,31);
+    dot(c,fade(c,0,-29,0,28,'#736451','#f6e1b8','#b19373'),0,0,28);
+    for(let i=0;i<60;i++) {
+      box(c,'#352926',-.7,-26,1.4,i%5===0?5:1.6);
+      c.rotate(turn/60);
+    }
+    path(c,'#211d20',[-11,-10,0,0,6,-20],2.7);
+    dot(c,'#916438',0,0,3);
+    c.restore();
+    const door=hs.doors.find(d=>d.y+d.h===hs.y+hs.h && d.w>d.h);
+    const x=door ? door.x+door.w/2-hs.x+10 : w/2;
+    box(c,'#040912bf',x-93,h-52,190,46,5);
+    box(c,fade(c,0,h-50,0,h-12,'#e1c299','#43362f','#ae8051'),x-92,h-52,184,39,4);
+    box(c,fade(c,0,h-50,0,h-14,'#384a55','#15212a','#11141b'),x-89,h-49,178,33,3);
+    for (const side of [-1,1]) dot(c,'#bb9666',x+side*81,h-33,2);
+    c.fillStyle='#f0dbaf';
+    c.textAlign='center';
+    c.font='bold 17px Georgia, serif';
+    c.fillText('INSTITUTO 67',x,h-27);
   }
   c.restore();
   return true;

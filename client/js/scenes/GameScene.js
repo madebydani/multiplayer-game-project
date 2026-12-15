@@ -24,7 +24,12 @@ import { Interpolation } from '../systems/Interpolation.js';
 import { buildWorld, DEPTH } from '../systems/WorldRenderer.js';
 import { PlayerView } from '../entities/PlayerView.js';
 import { textureDataURL } from '../art/textures.js';
+import { MonsterMotion } from '../art/MonsterMotion.js';
+import { bloodMoon } from '../art/BloodMoon.js';
+import { finalSeconds } from '../art/FinalSeconds.js';
+import { playEscape } from '../art/Escape.js';
 import { playCapture } from '../art/Capture.js';
+import { startPhoto, lastStanding } from '../art/RoundArt.js';
 import { RitualView, RITUAL_TEXT } from '../systems/RitualView.js';
 
 const { C, MapGen, Collision } = window.HuntedShared;
@@ -57,6 +62,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   cleanup() {
+    this.monsterMotion?.stop();
+    this.monsterMotion=null;
+    this.clearCountdown();
+    clearTimeout(this.endTimer);
+    this.stopEscape?.();
+    this.stopEscape = null;
+    this.clearRoundArt();
     Sound.setMapAmbience(null);
     this.stopCapture?.();
     this.stopCapture = null;
@@ -161,6 +173,8 @@ export class GameScene extends Phaser.Scene {
     this.lastMini = 0;
     this.lastTickSecond = null;
     this.dustTimers = new Map();
+    this.monsterMotion = new MonsterMotion(this,st);
+    this.finalStrike = false;
     this.doorBlocks = new Map();
     if (!Settings.get('reducedMotion')) {
       this.world.totems.forEach((t) => this.tweens.add({ targets: t, scale: { from: 0.95, to: 1.12 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
@@ -198,10 +212,13 @@ export class GameScene extends Phaser.Scene {
     hud.setRole(me.role);
     hud.setRitual(this.ritual ? this.ritual.summary() : null, this);
     hud.show(true);
+    this.survivors = st.players.filter(p=>p.role==='survivor').length;
+    this.soloShown = false;
+    this.stopPhoto = startPhoto(st,this.actorTheme);
     const secs = Math.round(st.startFreezeMs / 1000);
-    if (me.role === 'monster') hud.showBanner(`ERES EL MONSTRUO<small>Despiertas en ${secs} segundos. Atrapa a todos.</small>`, 'mon', st.startFreezeMs);
-    else hud.showBanner(`¡CORRE Y ESCÓNDETE!<small>El monstruo despierta en ${secs} segundos</small>`, 'surv', st.startFreezeMs);
-    Sound.start();
+    if (me.role === 'monster') hud.showBanner(`Despiertas en ${secs} segundos. Atrapa a todos.`, 'opening mon', st.startFreezeMs);
+    else hud.showBanner(`¡Corre! El monstruo despierta en ${secs} segundos.`, 'opening surv', st.startFreezeMs);
+    Sound.photo(this.secret67);
 
     this.registerNet();
     Input.setEnabled(true);
@@ -516,6 +533,7 @@ export class GameScene extends Phaser.Scene {
   onState(s) {
     if (!this.map || this.ended) return;
     this.lastState = s;
+    this.monsterMotion.sync(s.t);
     const full = s.me.r === 0 && (s.me.pk ?? 0) >= C.PLANKS.MAX;
     if (full !== !!this.planksFull) {
       this.planksFull = full;
@@ -549,12 +567,14 @@ export class GameScene extends Phaser.Scene {
     this.prediction.reconcile(s.me);
     const role = s.me.r === 1 ? 'monster' : 'survivor';
     if (role !== this.myRole) this.setMyRole(role);
+    this.checkLastStanding(s.sv);
     this.meView.setFlags(s.me.f, this.myRole);
     this.meView.setDoorBreak(this.breakTarget(s.me.b),s.me.b?.[1],now);
     this.tracks = s.me.tr || null;
     this.renderPrints(s.me.pr || []);
 
     // cuenta atrás final
+    this.countdownEnd = s.t<=10000 ? performance.now()+s.t : null;
     const sec = Math.ceil(s.t / 1000);
     if (sec !== this.lastTickSecond) {
       if (sec <= 10 && sec > 0) Sound.tick();
@@ -601,6 +621,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   setMyRole(role) {
+    if (role==='monster') this.clearRoundArt();
     this.myRole = role;
     this.meView.setRole(role);
     store.hud.setRole(role);
@@ -610,7 +631,7 @@ export class GameScene extends Phaser.Scene {
 
   onTransformed(d) {
     const v = this.views.get(d.victimId);
-    if (v) v.setRole('monster');
+    if (v) v.setRole('monster',false,d.reason==='monster_left' ? C.REPLACEMENT_FREEZE_MS : C.TRANSFORM_FREEZE_MS);
     const victim = this.roster.get(d.victimId);
     const monster = d.monsterId ? this.roster.get(d.monsterId) : null;
     const dist = Phaser.Math.Distance.Between(this.meView.x, this.meView.y, d.x, d.y);
@@ -621,7 +642,9 @@ export class GameScene extends Phaser.Scene {
       !Settings.get('reducedMotion') && !document.hidden;
     if (cinematic) {
       this.stopCapture?.();
-      this.stopCapture = playCapture(this.actorTheme, Math.max(0, C.COLORS.indexOf(victim.color)), hunter && d.survivorsLeft > 0);
+      const converts = d.survivorsLeft > 0;
+      this.finalStrike = !converts;
+      this.stopCapture = playCapture(this.actorTheme, Math.max(0, C.COLORS.indexOf(victim.color)), hunter && converts, converts);
       if (this.secret67) Sound.oddStrike();
       else Sound.clawStrike();
     } else Sound.capture(dist, pan);
@@ -631,15 +654,32 @@ export class GameScene extends Phaser.Scene {
     if (caught) {
       this.setMyRole('monster');
       if (!cinematic) Sound.transformed();
-      store.hud.showBanner('¡TE HAN ATRAPADO!<small>Ahora eres un MONSTRUO. Caza a los que quedan.</small>', 'mon', 3500);
+      const noticeMs = cinematic && d.survivorsLeft>0 ? C.TRANSFORM_FREEZE_MS+1550 : 3500;
+      store.hud.showBanner('¡TE HAN ATRAPADO!<small>Ahora eres un MONSTRUO. Caza a los que quedan.</small>', 'mon', noticeMs);
     } else if (hunter) {
       store.hud.showBanner(`¡CAPTURA!<small>${victim ? victim.name : 'Un superviviente'} se une a los monstruos</small>`, 'mon', 2000);
     }
     if (d.reason === 'monster_left') store.hud.feed(`${victim ? victim.name : '?'} se convierte en monstruo (el anterior abandonó)`);
     else store.hud.feed(`${monster ? monster.name : '?'} ha transformado a ${victim ? victim.name : '?'} · quedan ${d.survivorsLeft}`);
-    if (this.myRole === 'survivor' && d.survivorsLeft === 1 && d.victimId !== this.meId) {
-      store.hud.showBanner('¡ERES EL ÚLTIMO SUPERVIVIENTE!<small>Aguanta hasta el final</small>', 'surv', 3000);
-    }
+    this.checkLastStanding(d.survivorsLeft);
+  }
+
+  clearRoundArt() {
+    this.stopPhoto?.();
+    this.stopSolo?.();
+    this.stopPhoto = this.stopSolo = null;
+  }
+
+  // El estado también cubre una desconexión sin evento de transformación.
+  checkLastStanding(count) {
+    if (!Number.isInteger(count)) return;
+    const previous = this.survivors;
+    this.survivors = count;
+    if (this.soloShown || this.ended || this.myRole !== 'survivor' || count !== 1 || previous <= 1) return;
+    this.soloShown = true;
+    this.clearRoundArt();
+    store.hud.showBanner('');
+    if (!document.hidden) this.stopSolo = lastStanding(this.secret67);
   }
 
   // ------------------------------------------------------------ objetos
@@ -781,8 +821,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------ final
+  clearCountdown() {
+    this.countdownArt?.stop();
+    this.countdownArt=null;
+    this.countdownEnd=null;
+  }
+
   onEnded(summary) {
     if (this.ended) return;
+    this.monsterMotion.stop();
+    this.clearCountdown();
+    this.clearRoundArt();
     this.ended = true;
     Sound.setMapAmbience(null);
     Input.setEnabled(false);
@@ -795,13 +844,28 @@ export class GameScene extends Phaser.Scene {
         : summary.winner === 'survivors'
           ? '¡LOS SUPERVIVIENTES RESISTEN!<small>Ha amanecido en el bosque</small>'
           : 'PARTIDA TERMINADA';
-    store.hud.showBanner(txt, summary.winner === 'monsters' ? 'mon' : 'surv', 0);
-    if (!Settings.get('reducedMotion')) this.cameras.main.zoomTo(this.cameras.main.zoom * 1.15, 1800, 'Sine.easeInOut');
+    const motion = !Settings.get('reducedMotion');
+    const podiumDelay=2200;
+    if (summary.winner==='monsters' && motion && !document.hidden) {
+      if(!this.finalStrike)this.stopCapture?.();
+      store.hud.showBanner('');
+      this.stopEscape=bloodMoon(this.secret67,this.finalStrike ? 920 : 0,podiumDelay);
+    } else if (ritualWin && summary.winner==='survivors' && motion && !document.hidden) {
+      this.stopCapture?.();
+      store.hud.showBanner('');
+      this.stopEscape = playEscape(summary.ritual.kind,this.actorTheme,summary.players,txt.split('<')[0]);
+      Sound.escape(summary.ritual.kind);
+    } else {
+      store.hud.showBanner(txt, summary.winner === 'monsters' ? 'mon' : 'surv', 0);
+      if (motion) this.cameras.main.zoomTo(this.cameras.main.zoom * 1.15, 1800, 'Sine.easeInOut');
+    }
     // setTimeout (no el reloj de Phaser): funciona aunque la pestaña esté en segundo plano
-    setTimeout(() => {
+    this.endTimer = setTimeout(() => {
+      this.stopEscape?.();
+      this.stopEscape = null;
       store.hud.show(false);
       store.screens.showEnd(summary);
-    }, 2200);
+    }, podiumDelay);
   }
 
   // ================================================================= update
@@ -871,6 +935,13 @@ export class GameScene extends Phaser.Scene {
 
   updateAltarArrow() {
     this.updateDroppedArrow();
+    // Aullido sombrío: el círculo de visión sigue al personaje (la cámara no siempre lo deja centrado)
+    const veil = document.getElementById('dread-veil');
+    if (veil && veil.classList.contains('on') && this.meView) {
+      const wv = this.cameras.main.worldView;
+      veil.style.setProperty('--vx', ((this.meView.x - wv.x) / wv.width * 100).toFixed(1) + '%');
+      veil.style.setProperty('--vy', ((this.meView.y - wv.y) / wv.height * 100).toFixed(1) + '%');
+    }
     const el = document.getElementById('altar-arrow');
     if (!el) return;
     const carrying = this.ritual && this.lastState && this.lastState.me.f & C.F.CARRY && this.meView;
@@ -900,6 +971,11 @@ export class GameScene extends Phaser.Scene {
     if (this.mode !== 'play' || !this.map || !this.prediction) return;
     const now = performance.now();
     const reduced = Settings.get('reducedMotion');
+
+    if (this.countdownEnd && !reduced && !document.hidden && now<this.countdownEnd) {
+      this.countdownArt ??= finalSeconds(this.game.canvas,this.secret67);
+      this.countdownArt.draw(this.countdownEnd-now,now);
+    } else if(this.countdownArt) this.clearCountdown();
 
     // ---- jugador local (predicción)
     const dir = this.ended ? { x: 0, y: 0 } : Input.direction();
@@ -935,6 +1011,7 @@ export class GameScene extends Phaser.Scene {
     };
     for (const [id, view] of this.views) if (id !== this.meId) updateRemote(id, view);
     for (const [id, view] of this.decoyViews) updateRemote(id, view);
+    if(!this.ended)this.monsterMotion.update(now,reduced);
     for (const v of this.views.values()) {
       if (!v.peek) continue;
       if (this.myRole !== 'survivor' || !v.visibleNow || v.role !== 'survivor') leaveLog(v);

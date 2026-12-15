@@ -18,6 +18,7 @@ export function oddPoster() {
     return canvas.getContext('2d');
   }
   const sky = layer(), moon = layer(), usher = layer(), grain = layer();
+  const mask = [];
   let seed = 67;
   function random() {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -70,18 +71,34 @@ export function oddPoster() {
     disk(moon,'#a8cd3f',x,y,r);
     disk(moon,'#bad642',x+2,y-4,r*.83);
   }
-  for(const side of [-1,1]) {
-    moon.save();
-    moon.scale(side,1);
-    const r = side > 0 ? 99 : 81;
-    disk(moon,plum,123,-46,r);
-    disk(moon,paper,123,-46,r-13);
-    disk(moon,pink,104,-27,r*.61);
-    disk(moon,plum,104,-27,r*.36);
-    disk(moon,acid,97,-40,9);
-    path(moon,plum,'M7 -29L47 -131 182 -171 228 -150 155 -148 63 -107Z');
-    path(moon,plum,'M201 -21L258 -59 216 -15 261 -20 218 1Z');
-    moon.restore();
+  const brow = new Path2D('M7 -29L47 -131 182 -171 228 -150 155 -148 63 -107Z');
+  const lashes = new Path2D('M201 -21L258 -59 216 -15 261 -20 218 1Z');
+  function eyes(c, open) {
+    for (const side of [-1,1]) {
+      c.save();
+      c.scale(side,1);
+      const r=side>0 ? 99 : 81;
+      // Los párpados recortan el iris, que mantiene su forma circular.
+      c.save();
+      c.fillStyle=plum;
+      c.beginPath();
+      c.ellipse(123,-46,r,r*open,0,0,Math.PI*2);
+      c.fill();
+      c.beginPath();
+      c.ellipse(123,-46,r-13,Math.max(1,r*open-13),0,0,Math.PI*2);
+      c.clip();
+      c.fillStyle=paper;
+      c.fill();
+      disk(c,pink,104,-27,r*.61);
+      disk(c,plum,104,-27,r*.36);
+      disk(c,acid,97,-40,9);
+      c.restore();
+      c.translate(0,(1-open)*36);
+      c.fillStyle=plum;
+      c.fill(brow);
+      c.fill(lashes);
+      c.restore();
+    }
   }
   path(moon,plum,'M-239 3Q-2 146 236 4Q185 201 0 215Q-167 205 -239 3Z');
   for(let i=-5;i<=5;i++) {
@@ -106,12 +123,12 @@ export function oddPoster() {
     usher.restore();
   }
   cut(pink,'M-21 20L0 6 22 20 9 44 14 125 0 155 -15 121 -9 44Z');
-  usherMask(cut);
+  usherMask((color,d)=>mask.push([color,new Path2D(d)]));
   for(let i=0;i<33000;i++) {
     grain.fillStyle = i%2 ? '#ffebc41c' : '#11072532';
     grain.fillRect(random()*1200,random()*1000,random()*3+1,random()*3+1);
   }
-  return (ctx,t,left,right) => {
+  return (ctx,t,left,right,pose) => {
     // Solo se prolonga el fondo. La cara y el traje conservan sus proporciones.
     function backdrop(image) {
       for (let tile = Math.floor(left/1200); tile < Math.ceil(right/1200); tile++) {
@@ -124,8 +141,27 @@ export function oddPoster() {
       }
     }
     backdrop(sky.canvas);
-    ctx.drawImage(moon.canvas,0,Math.sin(t*1.6)*8);
-    ctx.drawImage(usher.canvas,Math.sin(t*.91)*10,Math.sin(t*1.83)*5);
+    ctx.save();
+    ctx.translate(0,Math.sin(t*1.6)*8);
+    ctx.drawImage(moon.canvas,0,0);
+    ctx.translate(695,342);
+    ctx.rotate(-.16);
+    eyes(ctx,pose?.open ?? 1);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha *= pose?.visible ?? 1;
+    ctx.translate(731+Math.sin(t*.91)*10,604+Math.sin(t*1.83)*5);
+    const zoom=pose?.zoom ?? 1;
+    ctx.translate(0,-105);
+    ctx.scale(zoom,zoom);
+    ctx.translate(0,105);
+    ctx.drawImage(usher.canvas,-731,-604);
+    ctx.rotate(pose?.tilt ?? 0);
+    for(const [color,shape] of mask) {
+      ctx.fillStyle=color;
+      ctx.fill(shape);
+    }
+    ctx.restore();
     backdrop(grain.canvas);
   };
 }

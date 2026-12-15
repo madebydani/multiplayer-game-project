@@ -8,6 +8,7 @@ import { Settings } from '../settings.js';
 
 let ctx = null;
 let master = null;
+let dynamics = null;
 let menuMusic = null;
 let menuLoop = null;
 let menuVisible = true;
@@ -87,7 +88,9 @@ function ensure() {
   ctx = new AC();
   master = ctx.createGain();
   master.gain.value = Settings.get('volume') / 100;
-  master.connect(ctx.destination);
+  // La pausa dramática no altera el volumen guardado por el jugador.
+  dynamics = ctx.createGain();
+  master.connect(dynamics).connect(ctx.destination);
   // buffer de ruido blanco reutilizable
   noiseBuffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuffer.getChannelData(0);
@@ -111,7 +114,7 @@ function tone({ type = 'sine', freq = 440, to = null, dur = 0.2, vol = 0.3, dela
   o.stop(t0 + dur + 0.05);
 }
 
-function noise({ dur = 0.3, vol = 0.3, filter = 'lowpass', freq = 1200, to = null, delay = 0, q = 1, dest = null }) {
+function noise({ dur = 0.3, vol = 0.3, filter = 'lowpass', freq = 1200, to = null, delay = 0, q = 1, attack = .02, dest = null }) {
   if (!ensure()) return;
   const t0 = ctx.currentTime + delay;
   const src = ctx.createBufferSource();
@@ -123,7 +126,7 @@ function noise({ dur = 0.3, vol = 0.3, filter = 'lowpass', freq = 1200, to = nul
   f.Q.value = q;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   src.connect(f).connect(g).connect(dest || master);
   src.start(t0, Math.random());
@@ -147,6 +150,37 @@ function spatial(dist, pan) {
   return node;
 }
 
+/** Sintetizador básico para módulos aislados (combate secreto). Respeta el volumen general. */
+export const synth = {
+  tone: (o) => tone(o),
+  noise: (o) => noise(o),
+  time: () => (ensure() ? ctx.currentTime : 0),
+  /** Nota con filtro paso bajo (y opcionalmente dos osciladores desafinados) para música. */
+  note({ type = 'sawtooth', freq = 220, dur = .2, vol = .1, delay = 0, attack = .005, cutoff = 1800, q = 1, detune = 0, sweep = false }) {
+    if (!ensure()) return;
+    const t0 = ctx.currentTime + delay;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = q;
+    f.frequency.setValueAtTime(cutoff, t0);
+    if (sweep) f.frequency.exponentialRampToValueAtTime(Math.max(80, cutoff * .2), t0 + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    f.connect(g).connect(master);
+    for (const d of detune ? [-detune, detune] : [0]) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t0);
+      o.detune.value = d;
+      o.connect(f);
+      o.start(t0);
+      o.stop(t0 + dur + .05);
+    }
+  },
+};
+
 export const Sound = {
   /** Debe llamarse tras un gesto del usuario (requisito de los navegadores). */
   unlock() {
@@ -168,6 +202,12 @@ export const Sound = {
     introTimer = null;
     remix = false;
     syncMenuMusic();
+  },
+  digit67(seven) {
+    const freq=seven ? 784 : 523.25;
+    tone({type:'triangle',freq:freq*.72,to:freq,dur:.16,attack:.006,vol:.19});
+    tone({freq,to:freq*1.005,dur:seven ? .34 : .22,attack:.005,vol:.13});
+    tone({freq:seven ? 165 : 128,to:52,dur:.12,vol:.15});
   },
   // `voice`: la voz «six seven». El menú principal la omite; la sala la conserva.
   reveal67(voice = true) {
@@ -270,7 +310,29 @@ export const Sound = {
     tone({ type: 'square', freq: 90, to: 40, dur: 0.5, vol: 0.2, dest, delay: 0.05 });
     noise({ dur: 0.25, vol: 0.4, filter: 'lowpass', freq: 900, to: 120, dest });
   },
-  /** Las garras del monstruo se cierran sobre el panel de la sala: roce de hueso, chasquidos y golpe sordo. */
+  /** Interferencias y cambio de velocidad al cruzar el cartel de HUNTED 67. */
+  rupture67(leaving) {
+    if (!ensure()) return;
+    // Frenazo de cinta y recuperación del ritmo sin reiniciar el bucle.
+    const now=ctx.currentTime;
+    const rate=menuMusic?.source.playbackRate;
+    if (rate && remix) {
+      rate.cancelScheduledValues(now);
+      rate.setValueAtTime(1,now);
+      rate.setValueAtTime(1,now+(leaving ? .46 : .17));
+      rate.exponentialRampToValueAtTime(.48,now+(leaving ? .89 : .49));
+      rate.exponentialRampToValueAtTime(1,now+1.32);
+    }
+    const glitch=leaving ? .94 : .36;
+    for (const delay of [glitch,glitch+.085,glitch+.14]) {
+      noise({filter:'bandpass',freq:2700,to:800,dur:.074,vol:.09,delay});
+    }
+    tone({type:'triangle',freq:leaving ? 64 : 185,to:leaving ? 185 : 48,dur:.35,vol:.22,delay:leaving ? .61 : .52});
+    noise({filter:'lowpass',freq:leaving ? 2800 : 200,to:leaving ? 200 : 2800,dur:.51,vol:.15,delay:leaving ? .15 : .64});
+    tone({freq:115,to:37,dur:.34,vol:.28,delay:leaving ? .42 : 1.04});
+  },
+
+  /** Las garras del monstruo se cierran sobre el panel de la sala. */
   clawGrab() {
     if (!ensure()) return;
     noise({ filter: 'bandpass', freq: 2600, to: 900, q: 1.6, dur: .12, vol: .17 });
@@ -320,6 +382,22 @@ export const Sound = {
     for (const freq of [1180, 1755, 2830]) {
       tone({ freq, dur: .34, vol: .05, delay: 1.09 });
     }
+  },
+  awaken(odd) {
+    noise({freq:180,to:1350,attack:.37,dur:.83,vol:.22});
+    tone({type:'triangle',freq:odd?220:105,to:39,dur:.84,attack:.28,vol:.29});
+    for (const delay of [.16,.34,.49]) noise({filter:'bandpass',freq:1300,to:260,dur:.12,vol:.13,delay});
+  },
+  victoryClaws(odd) {
+    for(const delay of [0,.08,.16]){
+      noise({filter:'bandpass',freq:4500,to:210,dur:.21,vol:.27,delay});
+      tone({type:'triangle',freq:odd?470:172,to:49,dur:.31,vol:.22,delay});
+    }
+  },
+  shadowBreak(odd) {
+    noise({filter:'bandpass',freq:2800,to:260,dur:.32,vol:.27});
+    tone({type:'triangle',freq:odd?295:137,to:41,dur:.65,vol:.32});
+    tone({freq:92,to:39,dur:.52,vol:.29});
   },
   transformed() {
     if (remix) return honk(null,.54);
@@ -389,10 +467,45 @@ export const Sound = {
   tick() {
     tone({ type: 'square', freq: 1000, dur: 0.05, vol: 0.06 });
   },
-  start() {
-    if (remix) return honk(null,1.34);
-    tone({ type: 'sawtooth', freq: 110, to: 220, dur: 0.8, vol: 0.15 });
-    tone({ type: 'sine', freq: 440, dur: 0.6, vol: 0.12, delay: 0.5 });
+  escape(kind) {
+    if(kind==='evac'){
+      for(let i=0;i<20;i++){
+        const vol=.19*(1-i/23);
+        noise({filter:'bandpass',freq:315,to:105,dur:.13,delay:i*.099,vol});
+        tone({freq:89,to:48,dur:.1,delay:i*.099,vol});
+      }
+    } else if(kind==='bus'){
+      tone({type:'triangle',freq:50,to:155,attack:.37,dur:2,vol:.24});
+      noise({freq:200,to:730,dur:1.9,attack:.5,vol:.18});
+      for(const freq of [311,392]) tone({type:'triangle',freq,delay:.47,dur:.31,vol:.095});
+    } else {
+      noise({freq:265,to:1900,dur:1.9,attack:.32,vol:.25});
+      for(let i=0;i<16;i++) noise({freq:700+i*91,dur:.055,delay:i*.11,vol:.06});
+    }
+  },
+  photo(odd) {
+    // Obturador, papel que prende y golpe al revelar al cazador.
+    for (const delay of [0,.068]) noise({filter:'highpass',freq:1850,dur:.065,vol:.19,delay});
+    noise({filter:'bandpass',freq:430,to:3600,dur:.89,attack:.21,delay:.5,vol:.16});
+    tone({freq:odd?340:134,to:odd?85:41,type:'triangle',dur:.65,delay:.68,vol:.23});
+  },
+  lastStanding() {
+    if (!ensure()) return;
+    const at=ctx.currentTime, gain=dynamics.gain;
+    for (const delay of [0,.2]) {
+      tone({freq:104,to:43,dur:.19,vol:delay ? .35 : .52,delay});
+      tone({freq:196,to:82,dur:.1,vol:.12,delay});
+    }
+    gain.cancelScheduledValues(at);
+    gain.setValueAtTime(1,at+.35);
+    gain.linearRampToValueAtTime(0,at+.39);
+    gain.setValueAtTime(0,at+.70);
+    gain.linearRampToValueAtTime(1,at+.96);
+    return ()=>{
+      if(ctx.currentTime>=at+.96) return;
+      gain.cancelScheduledValues(ctx.currentTime);
+      gain.setTargetAtTime(1,ctx.currentTime,.01);
+    };
   },
   win() {
     [523, 659, 784, 1046].forEach((f, i) => tone({ type: 'triangle', freq: f, dur: 0.5, vol: 0.16, delay: i * 0.13 }));

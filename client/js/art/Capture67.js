@@ -9,7 +9,7 @@ function ease(t, a, b) {
   return x * x * (3 - 2 * x);
 }
 
-function usher(c, fill, t, pull) {
+export function usher(c, fill, t, pull) {
   const lean = 1 - (1 - phase(t, 0, 475)) ** 3;
   const size = .66 + lean * .69 - .19 * pull;
   c.save();

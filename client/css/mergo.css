@@ -1,0 +1,62 @@
+/* Lobby del cooperativo de Mergo (Modo Difícil): el abismo del jefe como escenario. */
+.mergo-lobby { position: fixed; inset: 0; z-index: 8800; background: #050303; color: #dbcfac; overflow: auto; display: grid; place-items: center; padding: 16px; animation: ml-in .5s ease-out; }
+.mergo-lobby .ml-bg { position: fixed; inset: 0; width: 100%; height: 100%; display: block; image-rendering: auto; }
+.mergo-lobby::after { content: ''; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 35%, rgba(20,2,2,.7) 100%); }
+@keyframes ml-in { from { opacity: 0; } }
+.ml-panel {
+  position: relative; z-index: 1; width: min(540px, 100%); padding: 26px 30px 22px; text-align: center;
+  background: rgba(14,10,10,.9); border-bottom: 6px solid #e35839; box-shadow: 0 24px 70px rgba(0,0,0,.75), inset 0 0 0 1px rgba(227,88,57,.18);
+  transform: rotate(-.8deg); animation: ml-panel .5s cubic-bezier(.2,.9,.3,1.15);
+}
+@keyframes ml-panel { from { opacity: 0; transform: translateY(24px) rotate(-3deg); } }
+.ml-panel h2 { margin: 2px 0 6px; font-family: 'Impact', 'Haettenschweiler', 'Arial Narrow Bold', sans-serif; font-size: clamp(2.2rem, 7vw, 3.2rem); letter-spacing: .08em; color: #f3e7c9; text-shadow: 0 0 22px rgba(227,88,57,.45); }
+.ml-kicker { margin: 0; font-size: .78rem; letter-spacing: .22em; text-transform: uppercase; color: #e35839; }
+.ml-sub, .ml-note { margin: 0 0 14px; line-height: 1.45; color: #a89f86; font-size: .92rem; }
+.ml-note { margin: 14px 0 4px; }
+.ml-notice { margin: 12px 0 0; padding: 8px 10px; background: rgba(110,24,16,.45); color: #ffb39a; font-size: .9rem; }
+.ml-field { display: flex; flex-direction: column; gap: 5px; margin: 0 0 14px; text-align: left; font-size: .82rem; letter-spacing: .08em; color: #a89f86; text-transform: uppercase; }
+.mergo-lobby input[type='text'] { font: inherit; font-size: 1rem; color: #f3e7c9; background: rgba(0,0,0,.55); border: 1px solid rgba(219,207,172,.3); border-radius: 2px; padding: 9px 11px; }
+.mergo-lobby input[type='text']:focus { outline: none; border-color: #e35839; box-shadow: 0 0 0 3px rgba(227,88,57,.25); }
+.ml-choices { display: grid; gap: 10px; }
+.mergo-lobby .btn { border-radius: 2px; letter-spacing: .1em; color: #dbcfac; background: rgba(34,22,20,.85); border: 1px solid rgba(219,207,172,.3); box-shadow: none; }
+.mergo-lobby .btn:not(:disabled):hover, .mergo-lobby .btn:focus-visible { background: rgba(70,28,22,.9); border-color: #e35839; color: #fff; }
+.mergo-lobby .btn.btn-primary { background: #e35839; border-color: #e35839; color: #101615; box-shadow: 4px 4px 0 #101615; }
+.mergo-lobby .btn.btn-primary:not(:disabled):hover, .mergo-lobby .btn.btn-primary:focus-visible { background: #ff7a55; color: #101615; }
+.mergo-lobby .btn:disabled { opacity: .45; cursor: not-allowed; }
+.mergo-lobby .btn.btn-ghost { background: transparent; }
+.ml-big { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 16px; text-align: left; min-height: 62px; }
+.ml-big b { font-size: 1.05rem; letter-spacing: .12em; }
+.ml-big small { font-size: .78rem; letter-spacing: .02em; color: #a89f86; font-weight: 400; text-transform: none; }
+.ml-join { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.ml-join input { text-transform: uppercase; letter-spacing: .3em; text-align: center; }
+.ml-actions { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 16px; }
+.ml-wait { margin: 0; color: #a89f86; font-style: italic; }
+.ml-codebox { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 10px 0 14px; }
+.ml-codebox span { font-size: .75rem; letter-spacing: .2em; text-transform: uppercase; color: #a89f86; }
+.ml-codebox b { font-family: 'Impact', 'Haettenschweiler', 'Arial Narrow Bold', sans-serif; font-size: 2.1rem; letter-spacing: .3em; padding-left: .3em; color: #ffb39a; text-shadow: 0 0 14px rgba(227,88,57,.6); }
+.ml-codebox .btn { padding: 6px 10px; min-height: 0; font-size: .75rem; }
+.ml-slots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ml-slot { --c: #4fc3f7; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-height: 142px; padding: 6px 4px 8px; background: rgba(0,0,0,.45); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-bottom: 4px solid var(--c); overflow: hidden; }
+.ml-slot img { width: 78px; height: 78px; image-rendering: auto; filter: drop-shadow(0 4px 6px rgba(0,0,0,.6)); animation: ml-bob 3.2s ease-in-out infinite; }
+.ml-slot b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95rem; color: var(--c); }
+.ml-slot small { font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: #a89f86; text-align: center; line-height: 1.25; }
+.ml-slot.empty { border-style: dashed; border-bottom-style: dashed; background: rgba(0,0,0,.25); justify-content: center; }
+.ml-slot.empty small { color: #6f6858; }
+.ml-dots { display: flex; gap: 5px; }
+.ml-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); opacity: .35; animation: ml-dot 1.2s ease-in-out infinite; }
+.ml-dots i:nth-child(2) { animation-delay: .2s; }
+.ml-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes ml-dot { 50% { opacity: 1; transform: translateY(-3px); } }
+@keyframes ml-bob { 50% { transform: translateY(-3px); } }
+body.reduced .mergo-lobby, body.reduced .ml-panel, body.reduced .ml-slot img, body.reduced .ml-dots i { animation: none; }
+@media (max-width: 560px) {
+  .ml-panel { padding: 20px 14px 16px; transform: none; }
+  .ml-slots { grid-template-columns: repeat(2, 1fr); }
+  .ml-codebox b { font-size: 1.7rem; }
+}
+@media (max-height: 640px) {
+  .ml-panel { padding-top: 14px; padding-bottom: 12px; }
+  .ml-sub, .ml-note { margin-bottom: 8px; }
+  .ml-slot { min-height: 110px; }
+  .ml-slot img { width: 56px; height: 56px; }
+}

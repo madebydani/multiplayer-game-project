@@ -141,6 +141,7 @@ hunted/
 │  ├─ server.js / app.js          arranque, Express + Socket.IO (app.js también lo usan tests y Electron)
 │  ├─ network/socketHandlers.js   eventos de red, validación y rate-limit
 │  ├─ rooms/RoomManager.js, Room.js   salas, anfitrión, ajustes, bots, modo 67 (tapEye)
+│  ├─ rooms/MergoCoop.js              relé de las salas del Mergo cooperativo (secreto)
 │  ├─ game/Game.js                bucle autoritativo 30 ticks/s, capturas, visibilidad, snapshots 15/s
 │  ├─ game/PlayerState.js, ItemSystem.js, Abilities.js
 │  ├─ game/BotBrain.js, Nav.js    IA de bots y navegación BFS por plantas
@@ -158,6 +159,7 @@ hunted/
 │     ├─ art/      Title, Lobby (portada/sala), Capture, Capture67, Forest, ForestCast, Cast, School, School67, Structure, Terrain,
 │     │            Materials, NightArt (utilidades), textures (legado), Classic/Retro/Usher/OddPoster (67)
 │     ├─ ui/       Screens, Hud, Secret67
+│     ├─ secret/   MergoProgress, MergoMenu, MergoFight (combate secreto, aislado)
 │     └─ audio/    Sound, MenuMusic, MapAmbience
 ├─ tests/            bots, sprint, pack, v6, v7, v8, integration (+ helpers)
 ├─ docs/             ASSET_LIST, DECISIONS, DEVELOPMENT_LOG, PROJECT_STATUS, PROMPT_EVIDENCE
@@ -297,6 +299,96 @@ Sin tareas en curso. El último cambio terminado figura en la sección 12.
 ## 12. Registro de trabajo compartido
 
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
+
+### 2026-12-15 — Claude Code — Mergo cooperativo (solo Modo Difícil, 2–4 jugadores)
+- **Petición**: «MERGO: MODO DIFÍCIL» abre una sala (solo, o privada con hasta 3 amigos; todos con el Difícil desbloqueado), con escalado de vida/ataques y ataques solo cooperativos. Muerto = espectador; derrota si caen todos. No tocar el combate inicial individual ni el 67.
+- **Arquitectura (decisión mía, revisable)**: el servidor solo **retransmite** (`server/rooms/MergoCoop.js`, eventos `mergo:create/join/leave/start/finish/up/down`, canal `mergo:CODIGO`, límites `mergoUp/mergoDown`). **El anfitrión simula todo el combate** en su `MergoFight` y manda snapshots (~30 Hz) con eventos (`mergo:down`); los invitados predicen su movimiento y disparos, mandan posición y disparos (`mergo:up`) y pintan el estado recibido con suavizado. El desbloqueo del Difícil lo declara el cliente (localStorage) y el servidor se fía (secreto cosmético). Si el anfitrión se va, el combate se cierra para todos.
+- **Escalado** (`coopCfg(n)`, k = n−1): vida de Mergo 380·(1+0,78k), vida de manos ·(1+0,45k), pausa entre ataques −7 %·k, Manada ·(1+0,55k) (20/26 base).
+- **Ataques cooperativos** (`snatch`, `chain`, `howl`; en la depuración: «Mano que atrapa», «Almas encadenadas», «El Aullido y los sellos»): la mano atrapa a un jugador (hasta 5,5 s; sus compañeros la liberan a tiros, si no lo aplasta); dos jugadores encadenados con distancia máxima 290 px (si se estira, daño); sellos del Aullido en los que hay que estar dentro (daño fuera). Los patrones existentes reparten objetivos entre los vivos.
+- **Interfaz**: `client/js/secret/MergoCoop.js` (sala con 4 casillas con retrato, código, escalado visible, EMPEZAR solo con ≥2) y `client/css/mergo.css`; nombres sobre los jugadores, corazones de los compañeros, «HAS CAÍDO · Mira cómo acaba el combate», REINTENTAR (anfitrión) y VOLVER A LA SALA. Anti-trampas básico: límite de cadencia de disparo en el anfitrión.
+- **Arreglos durante las pruebas**: la mano quedaba bloqueada al morir/liberarse el atrapado; la tarjeta final del invitado se recupera del estado del snapshot si se pierde el evento.
+- **Pruebas**: `tests/mergo-coop.test.js` (3) → `npm test` 94/94. En el navegador integrado con dos pestañas: sala, inicio, snapshots, fases, Manada, atrapar/liberar, sellos, espectador, derrota, victoria y reinicio sincronizados. **Pendiente**: probarlo con personas en red real (latencia), equilibrio, móvil y audio. Sin commit. El servidor de la 3000 sigue en modo de pruebas (`HUNTED_TEST=1`).
+
+### 2026-12-15 — Claude Code — Pose de «objeto obtenido» y brazos con el trabuco
+- **Petición**: al coger el arma, el superviviente alza los brazos como al obtener un objeto en Zelda; y una animación de moverse agarrando el arma mientras dispara.
+- **Hecho** (`MergoFight.js`): `paintActor` se llama con `hideArms = true` y los brazos los pinta `paintArms` sobre el sprite con la manga, codera y piel reales (`actorLook`). Alzado: de 7,3 s a 10,2 s los brazos suben con el cuerpo de cara, el trabuco queda horizontal sobre la cabeza con rayos de luz y el vuelo del arma termina justo ahí. En combate (`heldPos`): la mano de atrás sujeta la culata y la de delante el cañón, apuntando hacia donde miras (8 direcciones comprobadas, parado y andando); el arma cabecea al andar, retrocede al disparar y suelta un destello en la boca. De espaldas, brazos y arma quedan tras el cuerpo (`destination-over`).
+- **Pruebas**: `npm test` verde; revisado en el navegador integrado con una hoja de 8 direcciones parado y andando, y la pose alzada.
+
+### 2026-12-15 — Claude Code — Presagio y despertar: transición al combate de Mergo
+- **Petición**: al escapar del tercer mapa, la victoria sale normal, pero la música se distorsiona, suena una campanada y todo se funde a negro. El superviviente azul despierta desorientado en una arena; una figura espectral le entrega un arma de proyectiles de energía (para justificar que pueda disparar), la examina y la figura se deshace en partículas. Estruendo, salen las manos esqueléticas y luego la cabeza de Mergo, tiembla la cámara y aparece «Creías que habías escapado». Empieza la música, salen corazones, barra e indicación de controles. Y en depuración, poder terminar una partida con 2/3 y ver la transición.
+- **Presagio** (`client/js/secret/MergoOmen.js`): `Screens.showEnd` lo lanza solo cuando esa huida completa el 3/3. A los 3,2 s la pantalla de victoria pierde color, tiembla (`body.mergo-warp`) y se oscurece con una viñeta roja. Suena el arpegio de la victoria cada vez más lento, grave y desafinado, con un zumbido, y luego la campanada (parciales inarmónicos) con destello. Fundido a negro y empieza el combate con `intro: 'awaken'`. Mientras tanto la pantalla de victoria no se puede pulsar.
+- **Despertar** (`Fight.updateAwaken`, unos 17,6 s; Enter salta hasta el rugido):
+  - Se abre desde negro con el superviviente tumbado, que se levanta y mira alrededor («¿…Dónde estoy?»).
+  - Partículas azules forman la figura espectral (`drawSpirit`: capucha vacía con dos luces por ojos, túnica de jirones; «Nadie escapa de él. Tampoco tú.» y «Tómalo.»). El arma vuela hasta él; la alza sobre la cabeza con rayos y sale el rótulo «TRABUCO DE ÁNIMAS · Dispara el fuego de los que Mergo atrapó».
+  - La figura se deshace hacia arriba («Arde con las almas de los que atrapó. Apunta a la máscara.»). Estruendo y temblor creciente; las manos suben desde el abismo por detrás del borde y se agarran a él; la cabeza sube con los ojos cerrados, los abre y ruge.
+  - Rótulo con interferencias «CREÍAS QUE HABÍAS ESCAPADO»; entonces aparecen corazones y barra, arranca la música y salen los controles.
+- **Arma** (`drawWeapon`): trabuco de madera oscura con boca de latón, anilla de hueso y cámara de cristal con fuego azul; va en la mano según la puntería. Los disparos pasan de brasas naranjas a fuego de ánimas azul pálido (también se distinguen mejor de las balas de Mergo). El Difícil sigue con la presentación corta (`intro: 'short'`); el combate normal empezado desde la marca del menú usa también el despertar.
+- **Depuración**: nueva sección «Escapar del 3.er mapa» en `?debug`, con selector del mapa que falta y tres botones: «Dejar en 2/3»; «Simular la victoria», que muestra la pantalla de victoria real sin jugar y al acabar el combate vuelve al menú; y «Ganar la partida en curso», que llama al comando de servidor nuevo `ritualWin` (solo con `HUNTED_TEST=1`).
+- **Pruebas**: `npm test` verde. En el navegador integrado, con un servidor de pruebas: partida real en la ciudad con 2/3 y «Ganar la partida en curso», con victoria, presagio y despertar automáticos. Revisados los planos clave (despertar, figura y arma, rótulo del trabuco, manos en el borde y rugido), el arma en la mano, la victoria simulada y la vuelta al menú. El sonido no se ha podido escuchar desde aquí.
+
+### 2026-12-15 — Claude Code — Combate de Mergo: abismo, la Manada y música nueva
+- **Petición**: mejor música (sin copyright, estilo combate de roguelike); que Mergo no atraviese el suelo, sino que su zona sea vacío como en los jefes de ese estilo; un par de rondas en que invoque mini Mergos (el monstruo del juego) que llegan en gran número y por distintos lados mientras él se recupera cansado (solo animación, no recupera vida).
+- **Escenario**: `paintArena` devuelve dos capas. El abismo es el fondo negro con una cresta lejana de pinos, paredes de roca y un resplandor rojo desde abajo. El claro acaba en un borde irregular (`EDGE = 300`) con labio iluminado, piedras y raíces. Mergo se pinta entre las dos capas, con bruma (`drawMist`), así que su cuerpo se pierde tras el borde. Ahora sube desde el abismo en la presentación y se hunde en él al morir.
+- **La Manada** (`startSummon`/`updateSummon`/`endSummon`, estado `summon`): al empezar las fases 2 y 3, tras la transición. Normal: 14 y 18 mini Mergos de 3 de vida; Difícil: 20 y 26 de 4 vida y más rápidos. Llegan en grupos de 2–3 por la izquierda, la derecha, abajo o trepando por el borde del abismo. Te persiguen separándose entre ellos y quitan medio corazón al tocarte. Mergo queda invulnerable y agotado (`boss.tired`): baja la cabeza, se ladea, jadea más rápido, entorna los ojos, echa vaho y apoya las manos caídas en el borde, que dejan pasar los disparos. Marcador «LA MANADA · quedan N». Se acaba al matarlos a todos (o a los 40 s, por seguridad). Sprites con `paintActor(…, monster=true)` cacheados por orientación y paso. Vida de Mergo ajustada (270 / 380) para compensar las rondas; combate simulado con puntería perfecta: 92 s (rondas de 10 y 14 s).
+- **Música**: `Sound.synth.note` (oscilador con filtro paso bajo, barrido y desafinado). Tema original en re menor (i–VI–iv–V), programado por semicorcheas con anticipación sobre el reloj de audio (`music`/`playStep`). Fase 1: 128 ppm con bombo, caja, bajo de sierra filtrado, colchón y arpegio. Fase 2: 138 ppm con más bombo, hi-hat en corcheas y arpegio completo. Fase 3: 148 ppm con arpegio una octava arriba y melodía principal (también desde la fase 2 en Difícil). La Manada va a 152 ppm con bajo en semicorcheas y golpes disonantes. Sustituye a la pulsación anterior.
+- **Bots y pruebas**: dos pruebas de bots de ayer fallaban de vez en cuando porque las salidas se sortean con `crypto` y un tercer superviviente podía distraer al monstruo; ahora usan dos jugadores (15/15 seguidas en verde). Además, el bot monstruo va a romper maderas cercanas antes de seguir el rastreo o patrullar el altar.
+- **Depuración**: botón «Invocar Manada». `npm test` 91/91; revisado en el navegador integrado (subida desde el abismo, ronda con Mergo cansado). La música no se ha podido escuchar desde aquí: pendiente de oírla y ajustar volúmenes.
+
+### 2026-12-15 — Claude Code — Modo depuración del secreto (?debug)
+- **Petición**: un modo debug para probarlo todo sin tener que jugar las partidas.
+- **Hecho**: `client/js/secret/MergoDebug.js`, solo con `?debug` en la dirección (`http://localhost:3000/?debug`); F9 lo oculta. Panel arriba a la derecha (encima del combate) con: progreso guardado (huida por mapa, Difícil desbloqueado, 0/3, 3/3, borrar), empezar combate normal o difícil, y durante el combate: invencible, zonas de impacto y estado, velocidad ×1/×2/×4, saltar intro, fase 2 y 3, romper manos, curarse, matar a Mergo, morir y lanzar cualquier ataque. Ganchos `debug*` en `MergoFight.js` y `mergoDebug` en `MergoMenu.js` (sin `?debug` no hacen nada). El combate normal de prueba sigue las reglas reales: perder reinicia el contador. Probado en el navegador integrado.
+
+### 2026-12-15 — Claude Code — Secreto: combate contra Mergo y Modo Difícil
+- **Petición**: easter egg de compleción. Escapar como superviviente en los tres mapas (0/3 discreto en el menú, guardado en localStorage, sin revelar el premio) desbloquea un combate individual contra una cabeza gigante de Mergo con sus manos, inspirado en los jefes de twin-stick tipo Isaac sin copiarlos: varias fases, 2–3 min, accesible. Morir devuelve el contador a 0/3; vencer desbloquea para siempre un **Modo Difícil** en el menú, con ataques exclusivos y reintentos ilimitados. Aislado del juego, sin 67 y solo individual.
+- **Archivos** (todo en `client/js/secret/`, sin servidor ni Phaser): `MergoProgress.js` (clave `hunted.mergo.v1`: `maps`, `fighting`, `hard`, `bestHard`), `MergoMenu.js` (marca `#mergo-mark` abajo a la izquierda del menú y botón `#btn-mergo-hard`, ambos `data-only="normal"`) y `MergoFight.js` (lienzo propio a pantalla completa, 960×720 lógico con bandas). Enganches mínimos: `Screens.showEnd` cuenta la huida (ganas, empezaste y acabas como superviviente, modo ≠ 67, mapa de `store.room.settings`), `Screens.show('screen-menu')` refresca la marca, `main.js` la monta, `PanelPoster.palm` y `Sound.synth` pasan a exportarse, estilos al final de `night.css`.
+- **Combate**: Vega (superviviente azul del bosque, `paintActor`) con WASD, disparo de brasas del farol con flechas o clic (8 direcciones / ratón), esquiva con Espacio/Shift o clic derecho (0,34 s invulnerable), punto de impacto pequeño visible y corazones (medios). Táctil: mitad izquierda mueve, derecha apunta y dispara, toque corto esquiva. Mergo usa la máscara y astas de la portada (`paintTitleHunter`) y las manos de los paneles. Las manos tapan disparos y, si se rompen, se retiran unos segundos (en normal sueltan un corazón una vez por fase). Fases por vida (2/3 y 1/3) con rugido, destello y título: I Brasas (abanicos), Anillo con hueco y Golpe de mano; II «La luna roja» (sube la luna, crecen las astas): Espiral, Barrido, Agarre; III «La máscara se quiebra» (grietas): Lluvia de astas, Mirada (chorros desde los ojos) y tríos extra. **Difícil**: 3 corazones, 400 de vida, todo un 22 % más rápido, sin curas, Corona de astas (rayos giratorios), Ecos (manos espectrales donde estás y donde vas a estar) y oscuridad en la fase III. Todo ataque se avisa antes (círculos, franjas, líneas). Música y efectos sintetizados; movimiento reducido quita temblores y reduce partículas.
+- **Reglas del progreso**: rendirse (Esc → Rendirse) o cerrar la página a mitad de un combate normal cuenta como derrota (`fighting` + `recover()` al cargar). Al vencer en normal el contador vuelve a 0/3 y queda Difícil; en Difícil perder no quita nada y se guarda el mejor tiempo.
+- **Pruebas**: `tests/mergo.test.js` (añadida a `npm test`), 91/91. En el navegador integrado: marca 0/3 y 3/3, presentación, fases II y III, Difícil con la Corona, victoria, derrota, pausa, rendición, recuperación tras recargar y registro de huidas con resúmenes simulados (cuenta la ciudad; no cuentan 67, capturado ni monstruo). Combate completo simulado sin errores: con puntería constante a la cabeza la fase III dura unos 20 s. **Pendiente**: jugarlo con personas (equilibrio y duración real) y probarlo en un móvil.
+
+### 2026-12-15 — Claude Code — Inmunidad oculta al subir a la mansión
+- **Petición**: contra la acampada en el piso de arriba del bosque, al subir el superviviente es inmortal 5 s **sin indicárselo** (que le dé tiempo a ver si hay un monstruo, coger el objeto e irse).
+- **Hecho**: `C.STAIRS_GRACE_MS = 5000`; `Game` pone `p.stairGraceUntil` al subir (`dir === 'up'`, solo supervivientes) y `checkCaptures` la respeta. No usa `shieldUntil`/`noCaptureUntil`, así que no sale ningún efecto ni escudo en el HUD. Las trampas no cambian. Prueba nueva en `tests/bots.test.js`; `npm test` 90/90. Pendiente: probarlo con personas (si 5 s se queda corto o largo).
+
+### 2026-12-15 — Claude Code — Taquillas de la ciudad, cascos, Aullido y bots
+- **Taquillas de la ciudad** (modo normal): se veían como la textura «faltante» de Phaser (caja oscura con borde verde y diagonal) porque pedían `sch_locker*`, que solo existe en el instituto. `City.prepareCity` crea ahora `cty_locker0/1` (metal azulado) y `WorldRenderer` los usa en la ciudad.
+- **Auriculares del reparto (Dani del instituto y Lía de la ciudad)**: `Cast.js` colocaba las almohadillas y la diadema siempre igual; ahora siguen la orientación (cada almohadilla a un lado de la cabeza, la del lado lejano oculta y la diadema sobre la cabeza). Revisado en 8 ángulos.
+- **Aullido sombrío**: ahora dura **7 s** y deja al superviviente con un círculo de visión muy pequeño (≈54–96 px) que sigue al personaje; fuera, negro total (`.dread-veil`, `--vx/--vy` en `GameScene.updateAltarArrow`).
+- **Bots** (`BotBrain.js`, `C.BOT_LEVELS.survivor.risk`): Normal y Experto **rompen maderas** (`handleBreaking`: E mantenida junto a la puerta; el monstruo rompe las de los supervivientes y va a por ellas con `seekBreak`; el superviviente rompe las suyas cuando se queda atascado). Fácil no. **Riesgo por objetos** (`riskItem`): con un monstruo cerca y un objeto al alcance, el superviviente se la juega (Normal 30 %, Experto 90 %, Fácil nunca): usa el Destello o lanza el Señuelo a propósito y va a por el objeto.
+- **Pruebas**: 4 nuevas en `tests/bots.test.js`; `npm test` 89/89.
+- **Pendiente / pregunta**: el piso de arriba de la mansión del bosque permite campear la escalera. Opciones propuestas a Dreex (ver conversación): aviso de monstruo arriba, protección corta al llegar, anti-acampada en la escalera o una segunda salida.
+
+### 2026-12-14 — Codex — Despertar, embestida y luna de victoria
+MonsterMotion.js usa durationMs, startFreezeMs y el tiempo del servidor para el despertar inicial. La estela depende de F.DASH y del desplazamiento visible. BloodMoon.js reutiliza beast y usher de las capturas para la victoria de los monstruos. GameScene deja 920 ms al último zarpazo antes de superponer la luna y conserva el podio a los 2200 ms. Ambos modos respetan movimiento reducido. No se modifican las reglas de juego.
+
+### 2026-12-14 — Codex — Reacciones en sala y últimos diez segundos
+LobbyReactions.js compara los jugadores y colores de dos actualizaciones de la misma sala para animar entradas y cambios confirmados. FinalSeconds.js aplica perspectiva y bordes al escenario de Phaser según s.t. GameScene limpia el efecto al terminar o salir. Ambos modos respetan movimiento reducido. Brave con dos clientes y bots. npm test 85/85.
+
+### 2026-12-14 — Codex — Cabezazos contra las tablas en 67
+Retro.js ya no dibuja brazos adicionales. PlayerView.headbutt usa el impulso e impacto de la puerta solo para supervivientes de 67. El sprite recupera su postura al cancelar o cambiar de rol. npm test 85/85.
+
+### 2026-12-14 — Codex — Transformación ampliada
+La captura con conversión dura 3020 ms en ambos modos. La víctima queda inmóvil 3100 ms y puede capturar a los 3500 ms. El reemplazo por abandono conserva 1600 ms. La última captura conserva la escena de 1510 ms. Change.js dibuja raíces y grietas, Capture.js sincroniza la ruptura con Sound.shadowBreak. Brave y npm test 85/85.
+
+### 2026-12-14 — Codex — Transformación y escapes
+Change.js comparte la transformación entre PlayerView y Capture.js. La última captura conserva su cierre original. Escape.js usa el resultado ritual del servidor para dibujar la hoguera, el autobús o el helicóptero durante los 2200 ms anteriores al podio. GameScene gestiona la limpieza y Sound.escape los efectos. Normal y 67 verificados en Brave. npm test 84/84.
+
+### 2026-12-14 — Codex — Fundido del aviso inicial
+night.css mantiene el formato de .banner.opening al retirar .show. En Brave se comprobó que ambos roles conservan tamaño y posición durante el fundido.
+
+### 2026-12-14 — Codex — Foto de grupo y último superviviente
+RoundArt.js dibuja la foto y revela al monstruo en ambos modos. GameScene.checkLastStanding combina el evento de captura con el recuento sv para cubrir desconexiones y evita duplicados. Sound.lastStanding atenúa la mezcla tras el latido sin cambiar las preferencias. Brave con cinco bots por modo y aviso simulado. Pruebas 84/84.
+
+### 2026-12-14 — Codex — Activación HUNTED 67
+El menú y la sala reutilizan title-letters y dos cifras SVG. lobby.css escalona las entradas y Mode67.js dispara Sound.digit67 con animationstart. Verificado en Brave desde los ojos del menú. Pruebas 84/84.
+
+### 2026-12-14 — Codex — Ruptura del menú de HUNTED 67
+- Rupture67.js dibuja la interferencia, el primer plano y los tentáculos en el lienzo de la sala. LobbyEntrance.js recorre 1500 ms en ambos sentidos. Lobby.js oculta el relevo de carteles bajo los tentáculos. OddPoster.js separa ojos, traje y máscara. Sound.rupture67 modula la velocidad del bucle sin reiniciarlo.
+- Desde el menú 67 se aplica a crear y rápida. Al abandonar se invierte. Conserva el descubrimiento secreto de la sala, el corte normal y el ajuste de movimiento reducido. Prueba en Brave con sala privada en escritorio y pública en móvil.
+
+### 2026-12-14 — Codex — Cubiertas y mobiliario de HUNTED 67
+- Base remota 71183b8. Materials.js conserva tres recortes originales de props10 antes de retirar los atlas. School67.js compone las alas y el cuerpo central del instituto, con reloj y placa en la entrada sur. School.js limita cada cubierta a 2048 px de ancho y conserva sus dimensiones de juego.
+- Street67.js pinta vehículos y mobiliario de ciudad. City.js, City67.js y WorldRenderer.js seleccionan estas variantes, los adornos interiores y las cubiertas del 67. El generador, las colisiones y el servidor siguen intactos.
+- 84/84 pruebas antes y después. Vista en Brave de las piezas generadas para 2 y 6 jugadores, semilla 42. No se ha jugado una ronda completa.
 
 ### 2026-12-14 — Claude Code — Ciudad del 67 redibujada con los atlas realistas
 - **Petición**: redibujar las torres, los locales y los coches de la ciudad del 67, **solo en el modo 67** y **siempre con los gráficos realistas del 67** (atlas V10), no con el estilo plano del cartel. Queda como regla para el 67.

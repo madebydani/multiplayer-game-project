@@ -2,6 +2,7 @@
 import { Sound } from '../audio/Sound.js';
 
 const duration = 870;
+const ruptureMs = 1500;
 let entry = null;
 let paintRestingTitle = null;
 
@@ -32,9 +33,10 @@ function prepare(cover, leaving) {
   const left = box.left + (box.width - still.width * ratio) * parseFloat(position[0]) / 100;
   const top = box.top + (box.height - still.height * ratio) * parseFloat(position[1]) / 100;
   const panel = document.querySelector('#screen-lobby .lobby-panel');
+  if (odd) panel.parentElement.style.setProperty('--brand-opacity', leaving ? '1' : '0');
   if (leaving) panel.style.setProperty('--arrival-opacity', '1');
   panel.classList.add('lobby-arriving');
-  return { still, box, ratio, left, top, panel, start: null, leaving, odd, grabbed: false, anchor: odd ? { x: 700, y: 430 } : { x: 680, y: 410 } };
+  return { still, box, ratio, left, top, panel, start: null, leaving, odd, grabbed: false, anchor: { x: 680, y: 410 } };
 }
 
 // Menús con cartel (Ajustes, Créditos): guarda el fotograma de la portada antes
@@ -74,7 +76,7 @@ export function playLobbyExit(cover) {
   if (!entry) return Promise.resolve();
   return new Promise(resolve => {
     entry.finish = resolve;
-    entry.timer = setTimeout(stopLobbyEntrance, duration + 180);
+    entry.timer = setTimeout(stopLobbyEntrance, (entry.odd ? ruptureMs : duration) + 180);
   });
 }
 
@@ -83,6 +85,7 @@ export function stopLobbyEntrance() {
   entry.panel.classList.remove('lobby-arriving');
   entry.panel.style.removeProperty('--arrival-x');
   entry.panel.style.removeProperty('--arrival-opacity');
+  if (entry.odd) entry.panel.parentElement.style.removeProperty('--brand-opacity');
   const { finish, timer } = entry;
   entry = null;
   clearTimeout(timer);
@@ -99,14 +102,26 @@ export function lobbyEntrance(animate, box, cx, cy, scale, portrait) {
   // La carga inicial del dibujo no consume tiempo de la transición.
   entry.start ??= now;
   const age = now - entry.start;
-  const elapsed = entry.leaving ? Math.max(0, duration - age) : age;
+  const length = entry.odd ? ruptureMs : duration;
+  const elapsed = entry.leaving ? Math.max(0, length - age) : age;
   // El dibujo inicial de animatePoster es estático incluso con animaciones activas.
-  if (age >= duration || (!animate && (document.hidden ||
+  if (age >= length || (!animate && (document.hidden ||
       document.body.classList.contains('reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches))) {
     stopLobbyEntrance();
     return null;
   }
 
+  if (entry.odd) {
+    if (!entry.grabbed) {
+      entry.grabbed = true;
+      Sound.rupture67(entry.leaving);
+    }
+    const reveal=ramp(elapsed,1080,1330);
+    const opacity=reveal*reveal*(3-2*reveal);
+    entry.panel.style.setProperty('--arrival-opacity',opacity);
+    entry.panel.parentElement.style.setProperty('--brand-opacity',opacity);
+    return {entry,elapsed,board:elapsed>=900,panelX:0};
+  }
   const run = ramp(elapsed, 40, 710);
   const approach = run * run * (3 - 2 * run);
   const impact = ramp(elapsed, 655, 870);
@@ -118,7 +133,7 @@ export function lobbyEntrance(animate, box, cx, cy, scale, portrait) {
   entry.panel.style.setProperty('--arrival-opacity', ramp(elapsed, 490, 720));
 
   // Las garras se cierran sobre el canto del panel: un solo sonido por entrada (solo en el modo normal).
-  if (!entry.leaving && !entry.odd && !entry.grabbed && elapsed >= 650) {
+  if (!entry.leaving && !entry.grabbed && elapsed >= 650) {
     entry.grabbed = true;
     Sound.clawGrab();
   }

@@ -49,6 +49,19 @@ test('el Tótem rellena embestidas desde una reserva de 3 por monstruo y no toca
   assert.equal(p.totemCharges, C.MONSTER.TOTEM_CHARGES, 'cada nuevo monstruo tiene su reserva');
 });
 
+test('la transformación bloquea el movimiento y las habilidades solo hasta el final de la escena', () => {
+  for (const duration of [undefined,C.REPLACEMENT_FREEZE_MS]) {
+    const p = player('s','survivor');
+    transformToMonster(p,1000,duration);
+    const end = 1000 + (duration === undefined ? 3100 : 1600);
+    assert.equal(p.frozenUntil,end);
+    assert.ok(computeFlags(p,end-1) & C.F.TRANSFORMING);
+    assert.equal(computeFlags(p,end) & C.F.TRANSFORMING,0);
+    for (const slot of [1,2,4]) assert.equal(p.cd[slot],end);
+    assert.equal(p.noCaptureUntil,4500);
+  }
+});
+
 test('la transformación da tres embestidas y los intentos fallidos no gastan cargas', () => {
   const p = player('s', 'survivor');
   p.energy = 100;

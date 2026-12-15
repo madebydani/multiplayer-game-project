@@ -1,3 +1,4 @@
+import { reactToRoster } from '../art/LobbyReactions.js';
 import { syncSecret } from './Secret67.js';
 import { playPodium } from '../art/Podium.js';
 import { captureCover, playLobbyExit, startLobbyEntrance, stopLobbyEntrance } from '../art/LobbyEntrance.js';
@@ -5,6 +6,9 @@ import { playPosterExit, showPanelPoster } from '../art/PanelPoster.js';
 import { playHelpExit, showHelpScene } from '../art/HelpScene.js';
 import { showOddScene } from '../art/OddPanelScene.js';
 import { Mode67 } from './Mode67.js';
+import { MergoProgress } from '../secret/MergoProgress.js';
+import { refreshMergoMenu } from '../secret/MergoMenu.js';
+import { playMergoOmen } from '../secret/MergoOmen.js';
 import { cast, portrait } from '../art/Cast.js';
 /**
  * Pantallas HTML: menú principal, unirse, sala de espera, ajustes, ayuda,
@@ -188,8 +192,9 @@ export class Screens {
     // eventos de sala
     Net.on('room:update', (room) => {
       if (room.code !== store.room?.code || room.state !== 'lobby') this.swaps.clear();
+      const previous = store.room;
       store.room = room;
-      if (this.current === 'screen-lobby') this.renderLobby();
+      if (this.current === 'screen-lobby') this.renderLobby(previous);
     });
     Net.on('room:swap', (swap) => {
       const sent = swap.from === Net.playerId;
@@ -231,6 +236,7 @@ export class Screens {
     if (!store.room) syncSecret(null, false);
     Sound.setMenuVisible(id !== null && id !== 'screen-end');
     if (id === 'screen-lobby') this.renderLobby();
+    if (id === 'screen-menu') refreshMergoMenu();
     if (id === 'screen-credits') this.loadStats();
     const first = id && document.querySelector(`#${id} input, #${id} .btn-primary`);
     // Sin desplazar: en pantallas bajas (portátiles) el foco en el botón de abajo
@@ -401,7 +407,7 @@ export class Screens {
   }
 
   // -------------------------------------------------------------- sala
-  renderLobby() {
+  renderLobby(previous) {
     const room = store.room;
     if (!room) return;
     const me = Net.playerId;
@@ -425,6 +431,7 @@ export class Screens {
     });
     for (let i = room.players.length; i < room.max; i++) items.push('<li class="empty"><span class="dot" style="background:#2a3a33"></span><span class="pname">Esperando jugador…</span></li>');
     $('lobby-players').innerHTML = items.join('');
+    if (!Settings.get('reducedMotion')) reactToRoster($('lobby-players'),previous,room);
 
     const missing = room.min - room.players.length;
     const miss = $('lobby-missing');
@@ -525,6 +532,11 @@ export class Screens {
     const captured = !!me && me.initialRole === 'survivor' && me.role === 'monster';
     // `won` lo decide el servidor: un superviviente convertido nunca gana, gane quien gane
     const win = !!me && (me.won ?? ((summary.winner === 'monsters' && me.initialRole === 'monster') || (summary.winner === 'survivors' && me.role === 'survivor' && me.initialRole === 'survivor')));
+    // Secreto de Mergo: cuenta la huida como superviviente en este mapa (solo modo normal)
+    if (win && me.initialRole === 'survivor' && summary.winner === 'survivors' && store.room?.settings.mode !== '67') {
+      // si con esta huida se completan los tres mapas, la victoria se tuerce y empieza el combate
+      if (MergoProgress.recordEscape(store.room?.settings.mapType || 'forest') && MergoProgress.ready()) playMergoOmen();
+    }
     const title = $('end-title');
     title.textContent = summary.winner === 'none' ? 'PARTIDA TERMINADA' : win ? 'VICTORIA' : 'DERROTA';
     title.className = `end-title ${win ? 'win' : 'lose'}`;

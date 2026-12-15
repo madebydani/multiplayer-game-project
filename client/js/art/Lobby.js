@@ -1,5 +1,6 @@
 import { bindEyes, reaction } from '../ui/Secret67.js';
-import { oddPoster } from './OddPoster.js';
+import { sharedOddPoster } from './OddPoster.js';
+import { coils, holdBoard, ruptureCover } from './Rupture67.js';
 import { lobbyEntrance, drawLobbyCut } from './LobbyEntrance.js';
 
 // La sala comparte la paleta y los pinos de la portada. Las manos se anclan
@@ -190,12 +191,18 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
 
   let odd;
   function drawOdd(time, move) {
-    odd ||= oddPoster();
+    odd ||= sharedOddPoster();
+    const rupture=move?.entry.odd;
+    if (rupture && !move.board) {
+      ruptureCover(ctx,move,odd,box);
+      coils(ctx,move.elapsed,w,h);
+      return;
+    }
     const size = portrait ? y*1.52 : Math.max(h,x*.92);
     const left = portrait ? (w-size*1.4)/2 : x*.50-size*.70;
     rect('#351952',0,0,w,h);
     ctx.save();
-    if (move) {
+    if (move && !rupture) {
       ctx.translate(move.x,move.y);
       ctx.scale(move.scale/scale,move.scale/scale);
       ctx.translate(-cx,-cy);
@@ -205,14 +212,16 @@ export function prepareLobby(canvas, panel, {pine, polygon, random, black, red, 
     odd(ctx,time,-left*1000/size,(w-left)*1000/size);
     ctx.restore();
     if (!move || move.board) {
-      const left = x + (move?.panelX ?? 0);
-      rect('#ff4e97',left-edge*1.6,y+edge*1.5,pw+edge*3,ph);
-      rect('#180e2d',left,y,pw,ph);
+      const boardX = x + (move?.panelX ?? 0);
+      rect('#ff4e97',boardX-edge*1.6,y+edge*1.5,pw+edge*3,ph);
+      rect('#180e2d',boardX,y,pw,ph);
       ctx.strokeStyle='#dbff52';
       ctx.lineWidth=edge;
-      ctx.strokeRect(left,y,pw,ph);
+      ctx.strokeRect(boardX,y,pw,ph);
+      holdBoard(ctx,time,boardX,y,pw,ph,left,size,portrait,move?.elapsed ?? 1500);
     }
-    if (move) drawLobbyCut(ctx, move, w, h, black, red);
+    if (rupture) coils(ctx,move.elapsed,w,h);
+    else if (move) drawLobbyCut(ctx, move, w, h, black, red);
   }
   return function draw(time, animate, aperture) {
     const move = lobbyEntrance(animate, box, cx, cy, scale, portrait);

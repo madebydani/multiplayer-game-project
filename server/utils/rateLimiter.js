@@ -9,6 +9,8 @@ const LIMITS = {
   room: { rate: 3, burst: 6 }, // crear/unirse/iniciar
   swap: { rate: 1, burst: 4 }, // pedir intercambios sin bloquear las respuestas
   debug: { rate: 50, burst: 100 },
+  mergoUp: { rate: 70, burst: 120 }, // cooperativo de Mergo: posición y disparos de los invitados
+  mergoDown: { rate: 70, burst: 120 }, // instantáneas del anfitrión (~30/s)
 };
 
 function createLimiter() {

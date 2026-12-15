@@ -5,7 +5,8 @@ const paths = new Map();
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
 const ink = '#101615', red = '#e35839', bone = '#dbcfac';
 
-function palm(ctx, x, y, side, sx, sy, curl) {
+// También la usa el combate secreto contra Mergo (secret/MergoFight.js).
+export function palm(ctx, x, y, side, sx, sy, curl) {
   ctx.save();
   ctx.translate(x,y);
   ctx.scale(side*sx,sy);

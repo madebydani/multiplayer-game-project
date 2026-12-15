@@ -83,6 +83,8 @@
   min-height:0;
 }
 #screen-lobby .player-list li {
+  /* Cada actualización reconstruye las filas. Solo se animan los retratos. */
+  animation:none;
   border-radius:.34em;
   border:1px solid #c9c19a38;
   background:#202924;
@@ -96,6 +98,7 @@
 #screen-lobby .player-list li.empty {opacity:1;color:#948f7e;background:#151c19;border-color:#494d4199;}
 #screen-lobby .player-list li.empty .pname {font-size:.87em;}
 #screen-lobby .player-list .dot {
+  position:relative;z-index:1;
   width:2em;height:2em; overflow:hidden;
   border:1px solid #e8dfbe66;box-shadow:none;
 }
@@ -290,6 +293,7 @@
 #screen-lobby.odd #lobby-kind {color:#dbff52;}
 #screen-lobby.odd .btn:not(#btn-start):enabled:hover {background:#fff6db;color:#180e2d;}
 .odd .odd-brand {
+  opacity:var(--brand-opacity,1);
   display:flex;
   align-items:center;
   position:absolute;
@@ -301,7 +305,7 @@
   filter:drop-shadow(0 .75cqh #180e2d) drop-shadow(0 .5cqh #ff4e97);
 }
 .odd-brand svg {width:75%;overflow:visible;}
-.odd-brand b,.odd-burst b {
+.odd-brand b {
   font:italic 400 10cqw/.8 Impact,"Arial Black",sans-serif;
   color:#dbff52;
   letter-spacing:-.025em;
@@ -319,12 +323,32 @@
   background:repeating-conic-gradient(#4e2180 0deg 10deg,#341555 10deg 20deg);
   animation:odd-spin 1.65s 1.36s both;
 }
-.odd-burst b {
-  position:relative;font-size:min(23cqw,56cqh);white-space:nowrap;
-  -webkit-text-stroke:1.6cqh #180e2d;
-  paint-order:stroke fill;
-  text-shadow:1cqh 1.7cqh #ff4e97,1.8cqh 3cqh #180e2d;
-  transform:rotate(-9deg);
+.odd-burst svg {
+  position:relative;width:min(84cqw,190cqh);overflow:visible;
+  color:#fff6db;fill:#dbff52;stroke:#180e2d;stroke-width:11;paint-order:stroke fill;
+  filter:drop-shadow(.45cqw .65cqw #ff4e97) drop-shadow(.35cqw .45cqw #180e2d);
+  transform:rotate(-7deg);
+  animation:burst-center .32s 1.59s both;
+}
+.guest-reveal .odd-burst svg {animation-delay:.63s;}
+.odd-burst .digit {
+  transform-box:fill-box;transform-origin:center;
+  animation:burst-digit .29s var(--hit) both;
+}
+.odd-burst .six {--hit:1.78s;}
+.odd-burst .seven {--hit:2.12s;}
+.guest-reveal .six {--hit:.82s;}
+.guest-reveal .seven {--hit:1.16s;}
+@keyframes burst-center {
+  from {transform:translateX(13%) rotate(-7deg);}
+  to {transform:translateX(0) rotate(-7deg);}
+}
+@keyframes burst-digit {
+  0% {opacity:0;transform:scale(1.7) rotate(12deg);}
+  18% {opacity:1;}
+  54% {transform:scale(.88) rotate(-4deg);}
+  80% {transform:scale(1.07) rotate(1deg);}
+  100% {opacity:1;transform:none;}
 }
 @keyframes odd-shiver {
   0%,100% {transform:translate(0);}
@@ -351,9 +375,14 @@
 }
 @media (prefers-reduced-motion:reduce) {
   .reveal .lobby-panel,.odd-burst::before {animation:none;}
+  .odd-burst svg {animation:none;}
+  .odd-burst .digit {animation-name:burst-still;}
   .reveal .odd-burst {animation-name:odd-fade;animation-duration:var(--burst-duration,1.57s) !important;}
 }
 .reduced .reveal .lobby-panel,.reduced .odd-burst::before {animation:none;}
+.reduced .odd-burst svg {animation:none;}
+.reduced .odd-burst .digit {animation-name:burst-still;}
+@keyframes burst-still {from {opacity:0;} to {opacity:1;}}
 .reduced .reveal .odd-burst {animation-name:odd-fade;animation-duration:var(--burst-duration,1.57s) !important;}
 @keyframes odd-fade {0%,100% {opacity:0;} 18%,70% {opacity:1;}}
 

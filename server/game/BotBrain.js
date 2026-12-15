@@ -77,6 +77,7 @@ class BotBrain {
   move(p, now) {
     const b = p.bot;
     if (now < p.frozenUntil || p.hiddenIn !== null) return;
+    if (p.holdE) return; // rompiendo maderas: quieto
     if (now < b.pauseUntil) return; // "duda" (según dificultad)
     let dir = steer(p, b.path, !(p.role === 'survivor' && b.fleeing));
     if (!dir) return;
@@ -94,13 +95,16 @@ class BotBrain {
     b.jitter = (Math.random() - 0.5) * cfg.jitter;
     if (cfg.hesitate && Math.random() < cfg.hesitate) b.pauseUntil = now + 250 + Math.random() * 350;
     // atascado: si casi no se ha movido, cambiar de rumbo
-    if (b.path.length && dist(p, b.lastPos) < 6 && now >= p.frozenUntil && p.hiddenIn === null) {
+    const stuck = b.path.length && dist(p, b.lastPos) < 6 && now >= p.frozenUntil && p.hiddenIn === null;
+    b.stuck = stuck ? (b.stuck || 0) + 1 : 0;
+    if (stuck) {
       b.path = [];
       b.goal = null;
       if (!b.fleeing) this.goTo(p, this.nav.randomPoint(), now, true);
     }
     b.lastPos = { x: p.x, y: p.y };
     if (now < p.frozenUntil) return;
+    if (this.handleBreaking(p, now)) return;
     if (p.role === 'monster') this.thinkMonster(p, now);
     else this.thinkSurvivor(p, now);
   }
@@ -116,6 +120,101 @@ class BotBrain {
   useItem(p, type) {
     const i = p.inventory.indexOf(type);
     if (i >= 0) this.game.handleUseItem(p.id, i);
+  }
+
+  /**
+   * Romper maderas (solo Normal y Experto): E mantenida junto a la puerta. El monstruo rompe las de los supervivientes;
+   * el superviviente rompe las suyas cuando se queda atascado contra ellas. Devuelve true si sigue rompiendo.
+   */
+  handleBreaking(p, now) {
+    const b = p.bot;
+    const g = this.game;
+    if (b.level === 'easy') return false;
+    let key = g.nearestPlankedDoor(p);
+    // al monstruo no le sirve romper sus propias maderas (caducan solas)
+    if (key && p.role === 'monster' && g.blockedDoors.get(key).team === 'monster') key = null;
+    if (p.holdE) {
+      if (key && now < b.breakUntil) return true;
+      p.holdE = false;
+      return false;
+    }
+    if (!key) return false;
+    const attempt = p.role === 'monster' ? this.chance(p, 2) : b.stuck >= 1 && !b.fleeing;
+    if (!attempt) return false;
+    p.holdE = true;
+    b.breakUntil = now + C.PLANKS.BREAK_MS + 1500;
+    b.path = [];
+    b.goal = null;
+    return true;
+  }
+
+  /** Monstruo sin presa: ir a romper las maderas que los supervivientes han puesto cerca. */
+  seekBreak(p, now) {
+    const b = p.bot;
+    const g = this.game;
+    if (b.level === 'easy' || !this.chance(p, 2)) return false;
+    let best = null;
+    let bestD = 700;
+    for (const d of g.blockedDoors.values()) {
+      if (d.team !== 'survivor') continue;
+      const cx = d.rect.x + d.rect.w / 2;
+      const cy = d.rect.y + d.rect.h / 2;
+      const dd = dist(p, { x: cx, y: cy });
+      if (dd < bestD) {
+        bestD = dd;
+        best = { cx, cy, house: g.map.houses[d.house] };
+      }
+    }
+    if (!best) return false;
+    // punto de pie por fuera de la puerta
+    const h = best.house;
+    const dx = best.cx - (h.x + h.w / 2);
+    const dy = best.cy - (h.y + h.h / 2);
+    const horizontal = Math.abs(dx) / h.w > Math.abs(dy) / h.h;
+    const stand = { x: best.cx + (horizontal ? Math.sign(dx) * 40 : 0), y: best.cy + (horizontal ? 0 : Math.sign(dy) * 40) };
+    if (dist(p, stand) > 46) this.goTo(p, stand, now);
+    else if (!g.nearestPlankedDoor(p)) return false;
+    return true;
+  }
+
+  /**
+   * Superviviente con un monstruo cerca y un objeto al alcance: según el nivel se la juega. Se cubre con el Destello
+   * (si el monstruo está cerca) o lanzándole un Señuelo a propósito y va a por el objeto. Devuelve true si lo intenta.
+   */
+  riskItem(p, now, threats, td) {
+    const b = p.bot;
+    const risk = b.cfg.survivor.risk || 0;
+    if (!risk || p.inventory.length >= C.INVENTORY_SIZE || now < (b.riskCool || 0)) return false;
+    const g = this.game;
+    let best = null;
+    let bestD = 140 + risk * 160;
+    for (const it of g.items.items.values()) {
+      if (C.ITEMS[it.type].team !== 'survivor' || ['wood', 'recall'].includes(it.type)) continue;
+      const d = dist(it, p);
+      if (d < bestD) {
+        bestD = d;
+        best = it;
+      }
+    }
+    if (!best) return false;
+    const frozen = threats.every((m) => now < m.frozenUntil);
+    const mNear = Math.min(...threats.map((m) => dist(m, best)));
+    if (!frozen && (td < 105 || mNear < 60)) return false; // demasiado tarde o el monstruo está encima
+    if (!(now < (b.riskUntil || 0))) {
+      if (Math.random() > risk) {
+        b.riskCool = now + 4000; // ya ha decidido que no: no vuelve a tirar los dados cada pensamiento
+        return false;
+      }
+      b.riskUntil = now + 3500;
+    }
+    if (!frozen) {
+      if (td < 260 && !p.used.flash && this.chance(p, 1)) this.ability(p, 3); // Destello: congela al monstruo para llegar
+      else if (td < 450 && now >= p.cd[2] && this.chance(p, 0.9)) this.ability(p, 2); // Señuelo lanzado a propósito
+    }
+    b.fleeing = false;
+    if (bestD <= C.PICKUP_RANGE) g.handlePickup(p.id);
+    else this.goTo(p, best, now);
+    return true;
   }
 
   /** Objeto de su equipo cerca: ir a por él y recogerlo. */
@@ -196,7 +295,9 @@ class BotBrain {
       } else this.goTo(p, b.lastSeen, now);
       return;
     }
-    // 4. Rastreo: flechas hacia supervivientes
+    // 4. Maderas de los supervivientes cerca: delatan que hay alguien, ir a romperlas
+    if (this.seekBreak(p, now)) return;
+    // 4b. Rastreo: flechas hacia supervivientes
     if (now >= p.cd[2] && this.chance(p, 0.7)) this.ability(p, 2);
     const tracks = g.trackingFor(p, now);
     if (tracks && tracks.length) {
@@ -308,6 +409,7 @@ class BotBrain {
 
     const carrying = !!(g.ritual && g.ritual.carriedBy(p));
     if (threats.length) {
+      if (!carrying && this.riskItem(p, now, threats, td)) return;
       if (!carrying && td > 95 && td < 350 && now >= p.hideCd && MapGen.hideAt(g.map,p.x,p.y,C.HIDE.RANGE)) {
         g.handlePickup(p.id);
         if (p.hiddenIn !== null) { b.path=[]; b.goal=null; b.fleeing=false; return; }

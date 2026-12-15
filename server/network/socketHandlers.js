@@ -17,6 +17,7 @@
  *   action:hold {on}            E mantenida / soltada (romper maderas) -> ack
  *   action:useItem {slot}       usar objeto del inventario (1/2)      -> ack
  *   map:full                    pide el mapa completo (checksum KO)   -> ack
+ *   mergo:*                     cooperativo secreto de Mergo (ver server/rooms/MergoCoop.js)
  *
  * Servidor -> cliente
  *   room:update, room:hostChanged, room:playerLeft
@@ -31,12 +32,16 @@ const crypto = require('crypto');
 const C = require('../../shared/constants');
 const { cleanName, cleanCode, cleanInput, cleanSlot } = require('../utils/validation');
 const { createLimiter } = require('../utils/rateLimiter');
+const { MergoCoop } = require('../rooms/MergoCoop');
 
 function registerSocketHandlers(io, rooms, { testMode } = {}) {
+  // Cooperativo secreto de Mergo: salas propias, aisladas de las de la partida normal
+  const mergo = new MergoCoop(io, rooms);
   io.on('connection', (socket) => {
     const allow = createLimiter();
     socket.data.playerId = crypto.randomUUID();
     socket.data.roomCode = null;
+    socket.data.mergoCode = null;
     socket.emit('hello', { playerId: socket.data.playerId });
 
     const currentRoom = () => (socket.data.roomCode ? rooms.get(socket.data.roomCode) : null);
@@ -143,6 +148,40 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
       return reply(ack, res.error ? { ok: false, error: res.error } : { ok: true });
     });
 
+    // ------------------------------------------------------------ cooperativo de Mergo
+    const mergoEnter = (res, ack) => {
+      if (res.error) return reply(ack, { ok: false, error: res.error });
+      return reply(ack, { ok: true, playerId: socket.data.playerId, room: mergo.info(res.lobby) });
+    };
+    socket.on('mergo:create', (data, ack) => {
+      if (!allow('room')) return reply(ack, { ok: false, error: 'Demasiadas peticiones, espera un momento.' });
+      const name = cleanName(data && data.name);
+      if (!name) return reply(ack, { ok: false, error: 'Escribe un nombre válido.' });
+      mergo.leave(socket, socket.data.playerId);
+      return mergoEnter(mergo.create(socket, socket.data.playerId, name, !!(data && data.hard)), ack);
+    });
+    socket.on('mergo:join', (data, ack) => {
+      if (!allow('room')) return reply(ack, { ok: false, error: 'Demasiadas peticiones, espera un momento.' });
+      const name = cleanName(data && data.name);
+      if (!name) return reply(ack, { ok: false, error: 'Escribe un nombre válido.' });
+      const code = cleanCode(data && data.code);
+      if (!code) return reply(ack, { ok: false, error: 'El código no es válido.' });
+      if (socket.data.mergoCode !== code) mergo.leave(socket, socket.data.playerId);
+      return mergoEnter(mergo.join(socket, socket.data.playerId, name, code, !!(data && data.hard)), ack);
+    });
+    socket.on('mergo:leave', (_d, ack) => {
+      mergo.leave(socket, socket.data.playerId);
+      reply(ack, { ok: true });
+    });
+    socket.on('mergo:start', (_d, ack) => {
+      if (!allow('room')) return reply(ack, { ok: false, error: 'Demasiadas peticiones.' });
+      const res = mergo.start(socket.data.playerId);
+      return reply(ack, res.error ? { ok: false, error: res.error } : { ok: true });
+    });
+    socket.on('mergo:finish', () => mergo.finish(socket.data.playerId));
+    socket.on('mergo:up', (d) => allow('mergoUp') && mergo.up(socket, socket.data.playerId, d));
+    socket.on('mergo:down', (d) => allow('mergoDown') && mergo.down(socket, socket.data.playerId, d));
+
     // ------------------------------------------------------------ partida
     const currentGame = () => {
       const room = currentRoom();
@@ -208,6 +247,7 @@ function registerSocketHandlers(io, rooms, { testMode } = {}) {
     }
 
     socket.on('disconnect', () => {
+      mergo.leave(socket, socket.data.playerId);
       leaveCurrent();
     });
   });

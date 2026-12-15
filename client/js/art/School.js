@@ -804,16 +804,14 @@ function chimney(c, x, y) {
   box(c, P.bone[3], x + 2, y + 1, 36, 5);
 }
 
-function roofAulario(c, w, h, r, hs, atlas) {
-  if (!atlas) gable(c, w, h, P.slate, r);
+function roofAulario(c, w, h, r, hs) {
+  gable(c, w, h, P.slate, r);
   const ridge = h / 2;
-  if (!atlas) for (let x = 90; x < w - 90; x += 150) {
+  for (let x = 90; x < w - 90; x += 150) {
     for (const y of [ridge - 120, ridge + 70]) if (r() < 0.75) skylight(c, x + r() * 30, y, 54, 42);
   }
-  if (!atlas) {
-    chimney(c, 60, ridge - 70);
-    chimney(c, w - 100, ridge + 28);
-  }
+  chimney(c, 60, ridge - 70);
+  chimney(c, w - 100, ridge + 28);
   for (let k = 0; k < 3; k++) hole(c, r, 120 + r() * (w - 240), 50 + r() * (h - 100), 22 + r() * 18);
   mossy(c, r, 10, 10, w - 20, h - 20, Math.round(w / 6));
   // Espadaña con la campana sobre el vestíbulo
@@ -835,11 +833,11 @@ function roofAulario(c, w, h, r, hs, atlas) {
   c.font = '800 15px Georgia, serif';
   c.textAlign = 'center';
   c.fillStyle = '#2c4a7a';
-  c.fillText(atlas ? 'INSTITUTO 67' : 'INSTITUTO', cx, h - 19.5);
+  c.fillText('INSTITUTO', cx, h - 19.5);
   dot(c, '#7a3a2f66', cx + 40, h - 24, 9, 5);
 }
 
-function roofGym(c, w, h, r) {
+function roofGym(c, w, h, r, odd) {
   rbox(c, ink, 0, 0, w, h, 10);
   // Bóveda de chapa: degradado de cilindro, nervios y óxido
   box(c, fade(c, 0, 6, 0, h - 6, '#8fb0b4', '#5d7a86', '#3b5160', '#24343f', '#16222b'), 6, 6, w - 12, h - 12);
@@ -855,6 +853,25 @@ function roofGym(c, w, h, r) {
   rbox(c, '#3f7a7a88', 19, h / 2 - 13, w - 38, 26, 3);
   for (let x = 30; x < w - 30; x += 28) line(c, '#0b161c', 1.6, [x, h / 2 - 13], [x, h / 2 + 13]);
   line(c, '#bff0eeaa', 1.4, [22, h / 2 - 10], [w - 24, h / 2 - 10]);
+  if (odd) {
+    // Chapa vieja y cristal armado. El cielo se refleja en los paños intactos.
+    for (let x=20; x<w-42; x+=28) {
+      const y=h/2-12;
+      box(c,fade(c,x,y,x+12,y+24,'#142433','#588693','#192f44'),x,y,25,24);
+      path(c,'#d7f6ff42',[x,y+18,x+15,y,x+22,y,x+2,y+24,x,y+24]);
+      if(r()<.25) path(c,'#0c1820',[x+3,y,x+18,y+12,x+11,y+15,x+16,y+24],1);
+    }
+    for (const x of [w*.23,w*.68]) {
+      const y=h*.24;
+      box(c,'#05081377',x+6,y+9,52,40,4);
+      box(c,fade(c,x,y,x,y+40,'#99a5a4','#3d515d','#111c28'),x,y,52,40,3);
+      for(let j=5;j<37;j+=5) {
+        box(c,'#101c24',x+4,y+j,44,3);
+        box(c,'#b3c5cb',x+4,y+j+3,44,.8);
+      }
+    }
+    return;
+  }
   hole(c, r, w * 0.72, h * 0.28, 20);
   mossy(c, r, 8, h * 0.6, w - 16, h * 0.35, Math.round(w / 9));
 }
@@ -994,18 +1011,19 @@ export function schoolBuilding(scene, hs, DEPTH) {
   }
   const rw = w + 20;
   const rh = h + 20;
-  const roof = make(scene, 'sch_roof_' + hs.type + '_' + hs.id + '_' + w + 'x' + h + '_' + x, rw, rh, (c) => {
+  const detail = scene.secret67 ? Math.min(2,2048/rw) : 1;
+  const roof = make(scene, 'sch_roof_' + (scene.secret67 ? '67_' : '') + hs.type + '_' + hs.id + '_' + w + 'x' + h + '_' + x, rw, rh, (c) => {
     const r = seed(w * 127 + h * 61 + hs.id * 7 + x);
-    const atlas = scene.secret67 && hs.type !== 'gym' && oddRoof(scene, c, hs.type, rw, rh);
-    if (hs.type === 'aulario') roofAulario(c, rw, rh, r, { ...hs, x: x - 10 }, atlas);
+    const atlas = scene.secret67 && hs.type !== 'gym' && oddRoof(scene, c, hs, rw, rh);
+    if (hs.type === 'aulario' && !atlas) roofAulario(c, rw, rh, r, { ...hs, x: x - 10 });
     else if (hs.type === 'gym') {
-      roofGym(c, rw, rh, r);
+      roofGym(c, rw, rh, r, scene.secret67);
       if (scene.secret67) patina(scene, c, rw, rh);
     } else if (hs.type === 'infirmary') roofInfirmary(c, rw, rh, r, atlas);
     else if (!atlas && hs.type === 'library') roofLibrary(c, rw, rh, r);
     else if (!atlas && hs.type === 'canteen') roofFlat(c, rw, rh, r);
-  }, { keep: false, k: 1 });
-  return scene.add.image(x + w / 2, y + h / 2, roof).setDepth(DEPTH.CANOPY + 1);
+  }, { keep: false, k: detail });
+  return scene.add.image(x + w / 2, y + h / 2, roof).setDisplaySize(rw,rh).setDepth(DEPTH.CANOPY + 1);
 }
 
 // =====================================================================

@@ -15,6 +15,7 @@ export function oddCityProp(p) {
     case 'fountain': return 'fountain';
     case 'desk': return 'desk' + ((p.v || 0) % 3);
     case 'tent': return 'tent';
+    case 'firebarrel': return 'brazier';
     default: return null;
   }
 }
@@ -104,6 +105,8 @@ export function oddMoon(c, x, y) {
 // =====================================================================
 
 function img(scene, key) {
+  const raw = scene.game.registry.get('materials')?.roofs?.[key === 'cabin1' ? 'houseroof0' : key];
+  if (raw) return raw;
   return scene.textures.exists(key) ? scene.textures.get(key).getSourceImage() : null;
 }
 function patternOf(c, image, scale = 1) {
@@ -139,7 +142,9 @@ function atlasRoof(c, image, x, y, w, h, flipAll) {
     c.save();
     c.translate(sx + sw / 2, sy + sh / 2);
     if ((i % 2 === 1) !== !!flipAll) c.scale(-1, 1);
-    c.drawImage(image, -sw / 2 - 5, -sh / 2 - 4, sw + 10, sh + 8);
+    if (!horiz) c.rotate(Math.PI/2);
+    const tw = horiz ? sw : sh, th = horiz ? sh : sw;
+    c.drawImage(image, -tw / 2 - 5, -th / 2 - 4, tw + 10, th + 8);
     c.restore();
     if (i) {
       // limahoya entre tramos

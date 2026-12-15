@@ -158,7 +158,16 @@ export function prepareMaterials(scene) {
   for (const [name, entries] of Object.entries(regions)) {
     if (!textures.exists('sheet_' + name)) continue;
     const sheet = textures.get('sheet_' + name).getSourceImage();
-    for (const entry of entries) paintProp(scene, sheet, entry);
+    for (const entry of entries) {
+      paintProp(scene, sheet, entry);
+      // Conservar los tres originales sin reescalado para cubiertas grandes.
+      if (name === 'props10' && ['houseroof0','houseroof1','cabin0'].includes(entry[0])) {
+        const [key,x,y,w,h] = entry;
+        const tile = canvas(w,h);
+        tile.drawImage(sheet,x,y,w,h,0,0,w,h);
+        (fields.roofs ||= {})[key] = tile.canvas;
+      }
+    }
   }
   if (textures.exists('sheet_ground')) {
     const sheet = textures.get('sheet_ground').getSourceImage();

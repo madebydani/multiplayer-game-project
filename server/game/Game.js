@@ -217,6 +217,9 @@ class Game {
         p.x = st.to.x;
         p.y = st.to.y;
         p.stairsCd = now + 700;
+        // Al subir al piso de arriba nadie puede capturarte durante unos segundos (no se indica en pantalla): tiempo para
+        // ver si hay un monstruo esperando, coger el objeto y volver a bajar.
+        if (st.dir === 'up' && p.role === 'survivor') p.stairGraceUntil = now + C.STAIRS_GRACE_MS;
         this.io.to(p.socketId).emit('game:stairs', { dir: st.dir });
       }
       // 2. Energía
@@ -464,7 +467,7 @@ class Game {
     const d2max = C.CAPTURE_DISTANCE * C.CAPTURE_DISTANCE;
 
     for (const s of this.players.values()) {
-      if (s.role !== 'survivor' || now < s.shieldUntil || s.hiddenIn !== null) continue; // Botiquín o escondido
+      if (s.role !== 'survivor' || now < s.shieldUntil || now < (s.stairGraceUntil || 0) || s.hiddenIn !== null) continue; // Botiquín, recién subido o escondido
       let captor = null;
       let best = d2max;
       for (const m of monsters) {
@@ -1130,7 +1133,7 @@ class Game {
       // Si se va el último monstruo, un superviviente al azar ocupa su lugar
       const survivorsArr = Array.from(this.players.values());
       const chosen = survivorsArr[crypto.randomInt(0, survivorsArr.length)];
-      transformToMonster(chosen, now);
+      transformToMonster(chosen, now, C.REPLACEMENT_FREEZE_MS);
       this.emitAll('game:playerTransformed', {
         victimId: chosen.id,
         monsterId: null,
@@ -1234,6 +1237,9 @@ class Game {
       for (const r of this.ritual.relics) r.wakeAt = Math.min(r.wakeAt, now);
     } else if (cmd === 'ritualSpeed') {
       this.ritual.speed = Number(data.value) || 1;
+    } else if (cmd === 'ritualWin') {
+      // depuración: completar el Ritual ya (victoria de los supervivientes)
+      if (!this.ended) this.end('survivors', 'ritual');
     } else if (cmd === 'giveItem') {
       if (data.type === 'wood') p.planks = C.PLANKS.MAX;
       else if (C.ITEMS[data.type] && p.inventory.length < C.INVENTORY_SIZE) p.inventory.push(data.type);

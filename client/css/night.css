@@ -129,9 +129,50 @@ input::placeholder { color:#7796a2; }
 .touch .act {padding-bottom:0;}
 .act-item:not(.filled)::after {content:""; width:12px; height:12px; border:1px solid #9edbda51; transform:rotate(45deg);}
 .act.pressed, .act:active { background-color:var(--team); border-color:#fff; }
-.banner.show {background:linear-gradient(90deg,transparent,#020a16d9 35%,#020a16d9 65%,transparent);padding:11px 6px;}
+.banner.show, .banner.opening {background:linear-gradient(90deg,transparent,#020a16d9 35%,#020a16d9 65%,transparent);padding:11px 6px;}
 .banner small {color:#daebef;}
+.round-photo {
+  position:absolute;z-index:3;pointer-events:none;
+  top:25%;left:50%;transform:translate(-50%,-50%);
+  width:min(94vw,71vh,690px);height:auto;
+  filter:drop-shadow(0 6px 12px #000b);
+}
+/* Al retirar .show solo debe cambiar la opacidad durante el fundido. */
+.banner.opening {
+  top:42%;font:800 clamp(12px,2.1vh,20px)/1.2 "Segoe UI",sans-serif;
+  letter-spacing:.02em;padding:4px;
+}
+.last-standing {
+  position:absolute;inset:0;pointer-events:none;z-index:3;
+  --blood:#bb201c;--light:#fff1cf;
+  background:radial-gradient(ellipse at center,transparent 36%,#14040855 68%,var(--blood) 130%);
+  animation:solo-pulse 2.25s both;
+}
+.last-standing.retro {--blood:#b41467;--light:#dbff52;}
+.last-standing strong {
+  position:absolute;top:24%;left:50%;width:max-content;
+  color:var(--light);font:1000 min(8.7vw,7.3vh,84px)/1 var(--display);
+  letter-spacing:-.025em;text-shadow:.05em .06em var(--blood),0 .09em .2em #000;
+  transform:translate(-50%,-50%) rotate(-3deg);
+  animation:solo-title 2.25s both;
+}
+.last-standing strong::after {
+  content:"";position:absolute;inset:105% -3% -19%;background:var(--blood);
+  clip-path:polygon(0 55%,43% 35%,46% 0,48% 80%,50% 18%,100% 0,61% 65%,52% 53%,48% 100%,45% 51%,17% 83%);
+}
+@keyframes solo-pulse {
+  0%,100% {opacity:0;}
+  4%,14%,34%,74% {opacity:1;}
+  10%,23% {opacity:.55;}
+}
+@keyframes solo-title {
+  0%,28% {opacity:0;transform:translate(-50%,-50%) scale(1.38) rotate(-5deg);}
+  35% {opacity:1;transform:translate(-50%,-50%) scale(.96) rotate(-3deg);}
+  42%,100% {opacity:1;transform:translate(-50%,-50%) rotate(-3deg);}
+}
+.last-standing.still,.last-standing.still strong {animation:none;}
 .capture-art {position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:4;}
+.capture-art.escape-art {object-fit:contain;background:#0b1017;}
 .capture-art.compact {
   inset:26% auto auto 50%; transform:translate(-50%, -50%);
   width:min(54vw, 56vh); height:auto; aspect-ratio:15/8;
@@ -329,7 +370,7 @@ input::placeholder { color:#7796a2; }
 }
 
 /* Objetivo del mapa (Ritual): título, una ranura por reliquia y barra de entrega */
-.dread-veil {position:fixed;inset:0;z-index:18;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(circle at 50% 50%,#05030c00 6%,#05030cd9 38%,#020106 78%);}
+.dread-veil {position:fixed;inset:0;z-index:18;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(circle at var(--vx,50%) var(--vy,50%),#0000 0,#0000 54px,#000 96px);}
 .dread-veil.on {opacity:1;}
 .altar-arrow {position:fixed;z-index:20;transform:translate(-50%,-50%);pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;filter:drop-shadow(0 0 6px #000c);}
 .altar-arrow[hidden] {display:none;}
@@ -357,3 +398,78 @@ input::placeholder { color:#7796a2; }
 .ritual.mon {border-color:#7a2f3a;}
 @media (max-width: 720px) {.ritual {font-size:.6rem;gap:5px;padding:3px 6px;} .ritual .slot {width:19px;height:19px;} .ritual .slot img {width:17px;height:17px;}}
 
+
+/* ---------- Secreto de Mergo: marca del menú y combate (secret/) ---------- */
+#screen-menu .mergo-mark[data-only] {
+  position: absolute; left: 18px; bottom: 16px; z-index: 5;
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 10px 6px 8px; border: 0; border-radius: 3px;
+  background: rgba(16,22,21,.42); color: rgba(219,207,172,.55);
+  font: 700 13px/1 var(--display, sans-serif); letter-spacing: .12em; cursor: default;
+  transition: color .3s, background .3s;
+}
+.mergo-mark svg { width: 22px; height: 16px; fill: currentColor; }
+.mergo-mark i { display: block; flex: none; box-sizing: border-box; width: 7px; height: 7px; border-radius: 50%; border: 1px solid currentColor; opacity: .7; }
+.mergo-mark i.on { background: #e35839; border-color: #e35839; opacity: 1; box-shadow: 0 0 6px #e35839; }
+.mergo-mark:hover, .mergo-mark:focus-visible { color: #dbcfac; background: rgba(16,22,21,.7); }
+.mergo-mark.nudge { animation: mergo-nudge .4s; }
+.mergo-mark.ready { cursor: pointer; color: #ffb39a; animation: mergo-call 2.4s ease-in-out infinite; }
+.mergo-mark.ready svg { filter: drop-shadow(0 0 6px #e35839); }
+@keyframes mergo-nudge { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes mergo-call { 50% { background: rgba(110,24,16,.6); box-shadow: 0 0 22px rgba(227,88,57,.45); } }
+body.reduced .mergo-mark.ready, body.reduced .mergo-mark.nudge { animation: none; }
+.btn-mergo-hard { color: #ff9b84; border-color: rgba(227,88,57,.55); }
+
+.mergo-fight { position: fixed; inset: 0; z-index: 9000; background: #000; animation: mergo-in .6s ease-out; touch-action: none; user-select: none; }
+.mergo-fight.closing { animation: mergo-out .38s ease-in forwards; }
+.mergo-fight .mf-canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+@keyframes mergo-in { from { opacity: 0; } }
+@keyframes mergo-out { to { opacity: 0; } }
+.mf-pause, .mf-card {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) rotate(-1.5deg);
+  width: min(520px, 90vw); padding: 26px 30px 24px; text-align: center;
+  background: rgba(16,22,21,.94); color: #dbcfac; border-bottom: 6px solid #e35839;
+  box-shadow: 0 20px 60px rgba(0,0,0,.7);
+}
+.mf-pause[hidden], .mf-card[hidden] { display: none; }
+.mf-card { animation: mergo-card .55s cubic-bezier(.2,.9,.3,1.2); }
+.mf-card h2, .mf-pause h2 { font-family: 'Impact', 'Haettenschweiler', 'Arial Narrow Bold', sans-serif; font-size: clamp(2rem, 6vw, 3rem); letter-spacing: .06em; margin: 4px 0 10px; color: #f3e7c9; }
+.mf-card.won h2 { color: #ffd49a; text-shadow: 0 0 18px rgba(255,180,90,.45); }
+.mf-card.lost h2 { color: #e35839; }
+.mf-kicker { margin: 0; font-size: .8rem; letter-spacing: .2em; text-transform: uppercase; color: #a89f86; }
+.mf-text { margin: 0 0 18px; line-height: 1.45; }
+.mf-buttons { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+@keyframes mergo-card { from { opacity: 0; transform: translate(-50%,-30%) rotate(-6deg) scale(.9); } }
+body.reduced .mergo-fight, body.reduced .mf-card { animation: none; }
+.mergo-fight .btn { border-radius: 2px; letter-spacing: .1em; }
+.mergo-fight .btn-primary { background: #e35839; border-color: #e35839; color: #101615; box-shadow: 4px 4px 0 #101615; }
+.mergo-fight .btn-primary:hover, .mergo-fight .btn-primary:focus-visible { background: #ff7a55; }
+.mergo-fight .btn-ghost { color: #dbcfac; border-color: rgba(219,207,172,.4); }
+
+/* Panel de depuración del secreto (solo con ?debug) */
+.mergo-debug { position: fixed; top: 10px; right: 10px; z-index: 9500; width: 270px; max-height: calc(100vh - 20px); overflow: auto;
+  background: rgba(8,12,11,.93); color: #cfe9d8; font: 12px/1.35 system-ui, sans-serif; border: 1px solid #00ff88; border-radius: 4px; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+.mergo-debug[hidden] { display: none; }
+.mergo-debug header { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: rgba(0,255,136,.12); }
+.mergo-debug header b { letter-spacing: .12em; color: #00ff88; }
+.mergo-debug.folded .md-body { display: none; }
+.mergo-debug .md-body { padding: 6px 8px 8px; }
+.mergo-debug fieldset { border: 1px solid rgba(0,255,136,.25); margin: 0 0 6px; padding: 4px 6px 6px; }
+.mergo-debug legend { color: #8fd4ac; padding: 0 4px; }
+.mergo-debug label { display: block; margin: 2px 0; cursor: pointer; }
+.mergo-debug .md-row { display: flex; gap: 4px; margin-top: 4px; }
+.mergo-debug button, .mergo-debug select { flex: 1; font: inherit; color: #cfe9d8; background: #16231d; border: 1px solid rgba(0,255,136,.4); border-radius: 3px; padding: 3px 4px; cursor: pointer; }
+.mergo-debug header button { flex: none; width: 22px; padding: 0; }
+.mergo-debug button:hover { background: #22392d; }
+.mergo-debug small { color: #7c9a89; }
+.mergo-debug .md-status { margin: 4px 0 0; color: #00ff88; font-family: monospace; font-size: 11px; }
+
+/* Presagio de Mergo sobre la pantalla de victoria (secret/MergoOmen.js) */
+.mergo-omen { position: fixed; inset: 0; z-index: 8999; pointer-events: all; background: transparent; transition: background 1.6s ease-in; }
+.mergo-omen.warp { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 35%, rgba(90,10,6,.55) 100%); animation: omen-flicker .18s steps(2) infinite; }
+.mergo-omen.toll { box-shadow: inset 0 0 0 100vmax rgba(255,236,210,.55); transition: box-shadow .9s ease-out, background 1.6s ease-in; }
+.mergo-omen.black { background: #000; box-shadow: inset 0 0 0 100vmax rgba(0,0,0,0); animation: none; }
+body.mergo-warp #screen-end { animation: omen-warp .22s steps(3) infinite; filter: saturate(.35) hue-rotate(-25deg) contrast(1.35); transition: filter 1.2s; }
+body.mergo-warp-still #screen-end { animation: none; }
+@keyframes omen-warp { 0% { transform: translate(0,0) skewX(0); } 33% { transform: translate(-4px,1px) skewX(1.5deg); } 66% { transform: translate(3px,-2px) skewX(-1deg); } }
+@keyframes omen-flicker { 50% { opacity: .82; } }

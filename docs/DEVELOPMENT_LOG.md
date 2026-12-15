@@ -233,3 +233,46 @@
 
 ### 2026-12-14 — Entrada de las manos
 - Créditos, Ajustes y Cómo jugar comparten el gesto tardío desde el manto. Se elimina el desplazamiento desde los bordes de la pantalla. Revisada la apertura en Brave a 2100 × 1072. Pruebas antes y después 80/80.
+
+### 2026-12-14 — Instituto y ciudad de HUNTED 67
+- Actualización local hasta 71183b8. Se evita el reescalado intermedio de los recortes de tejas y se separan las cubiertas del aulario. El gimnasio recibe rejillas, cristal y reflejos. El rótulo toma su posición de la puerta sur.
+- Street67.js aporta variantes para la calle y los comercios. Se revisan cubiertas de tiendas, torres rotas, bordes y decoración. Sin cambios de geometría ni reglas.
+- npm test 84/84 antes y después. Prueba de dibujo en Brave con mapas de 2 y 6 jugadores, 302 llamadas para edificios, torres y objetos. No se ha validado una partida completa en red.
+
+### 2026-12-14 — Ruptura de portada en HUNTED 67
+- Entrada de 1,5 s con inclinación del Ujier, párpados de la luna, interferencias, 67, primer plano y tentáculos que sujetan el panel. El reloj corre en sentido inverso al abandonar. El sonido modula el bucle y vuelve a velocidad normal.
+- Brave con servidor de prueba local, sala privada 1440 × 810, rápida 390 × 844, salida en ambos casos y comprobación con movimiento reducido. Sin errores de página. npm test inicial y final 84/84. Una ejecución intermedia agotó la espera de game:notice en monstruo reforzado.
+
+### 2026-12-14 — Activación del modo secreto
+- HUNTED, 6 y 7 sustituyen el texto anterior tanto en portada como en sala. Dos notas sincronizadas con la aparición de las cifras, separadas por 340 ms. Se conserva la voz de sala y la opción de movimiento reducido. Brave y npm test 84/84.
+
+### 2026-12-14 — Foto de grupo y último superviviente
+- Normal y 67 usan retratos propios en una foto de 2,65 s. La quemadura nace sobre el monstruo. El jugador puede seguir moviéndose. Con movimiento reducido se muestra la foto revelada.
+- Al pasar de varios supervivientes a uno, el último oye un doble latido y un breve silencio. SOLO QUEDAS TÚ aparece una sola vez. Se limpian los efectos al cambiar de rol, finalizar o salir.
+- npm test pasó las 84 pruebas antes y después. Brave con cinco bots por modo, captura de la revelación y simulación repetida del paso de dos a uno sin duplicar el aviso.
+
+### 2026-12-14 — Aviso inicial bajo la foto
+Corrección CSS compartida por los dos roles y modos. En Brave a 1366 × 768 el texto saltaba de 16,128 a 38,4 px al retirar .show. Verificado en ambos roles que solo varía la opacidad.
+
+### 2026-12-14 — Transformación y escapes en ambos modos
+- Change.js proyecta la sombra desde los pies mientras el personaje se retuerce. PlayerView usa TRANSFORM_FREEZE_MS y Capture.js integra la pose tras el golpe si quedan supervivientes.
+- Escape.js muestra solo a los supervivientes de la victoria por ritual. Hoguera, autobús y helicóptero con audio propio. Movimiento reducido conserva el aviso. Sin cambios de red, reglas o tiempos.
+- npm test antes y después 84/84. En Brave se probaron las seis variantes y se simularon los eventos de transformación y final de bosque en partidas con cinco bots de ambos modos. Paso al podio sin errores ni lienzos residuales.
+
+### 2026-12-14 — Transformación ampliada
+Se alarga la escena de conversión de 1510 a 3020 ms. La sombra envuelve al personaje con raíces, se agrieta y estalla con un golpe de sonido. El servidor aplica 3100 ms de inmovilidad, mantiene la protección hasta 3500 ms y conserva 1600 ms para reemplazos. Reiniciar servidor y recargar clientes para aplicar los nuevos tiempos. Verificadas las dos versiones, la viñeta y la última captura en Brave. npm test 84/84 antes y 85/85 después con la prueba de tiempos.
+
+### 2026-12-14 — Cabezazos de los supervivientes de 67
+El golpe contra las tablas pivota el sprite hacia la puerta y usa el mismo ritmo de los efectos de madera. Sin modificar colisión, tiempos, monstruos o modo normal. Brave con cinco bots, poses simuladas en cinco direcciones y comprobación de la vuelta a reposo. npm test 85/85 antes y después.
+
+### 2026-12-14 — Reacciones en sala y cuenta atrás
+- Los retratos saludan al nuevo jugador y se cruzan al confirmarse un intercambio. Eliminada la entrada repetida de las filas que tapaba el cruce.
+- Durante los últimos diez segundos la perspectiva del escenario oscila y los bordes avanzan al ritmo del reloj. La interfaz queda fuera del efecto.
+- Brave en normal y 67 con dos clientes, petición pendiente, aceptación e intercambio con bot. Tiempo simulado a 10,2 s, 5,5 s y 0,89 s, limpieza al reducir movimiento y terminar. Sin errores. npm test antes y después 85/85.
+
+### 2026-12-14 — Animaciones del monstruo en normal y 67
+- MonsterMotion.js dibuja raíces sobre el suelo, recorta el cuerpo desde abajo y recupera su origen al acabar el bloqueo inicial. Sound.awaken acompaña la salida. No mueve la cámara ni la colisión.
+- La embestida deja siluetas de 210 ms y polvo solo durante el desplazamiento con F.DASH. Se descartan saltos de posición. Las copias se eliminan al terminar, al reducir movimiento o al cerrar la escena.
+- BloodMoon.js tiñe la luna, presenta al monstruo del modo correspondiente y abre tres cortes con Sound.victoryClaws. Hay un margen inicial de 920 ms para quien ve la última captura. El podio conserva su espera de 2200 ms.
+- Validación en Brave con dos clientes locales en ambos modos. Anfitrión voluntario, movimiento y embestida reales, teletransporte del segundo cliente con la utilidad del servidor de pruebas para forzar la última captura y comprobar la transición al podio.
+- npm test antes y después 85/85. En la última ejecución se verificaron cuatro siluetas durante cada embestida, ningún residuo al llegar al podio y ninguna excepción del cliente.

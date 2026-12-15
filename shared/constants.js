@@ -46,7 +46,9 @@
     // --- Capturas ---
     CAPTURE_DISTANCE: 38, // distancia entre centros para capturar (algo de margen contra el lag)
     START_FREEZE_MS: 4000, // el monstruo inicial espera (ventaja de salida)
-    TRANSFORM_FREEZE_MS: 1600, // el nuevo monstruo queda quieto mientras se transforma
+    STAIRS_GRACE_MS: 5000, // inmunidad oculta al subir al piso de arriba de la mansión
+    TRANSFORM_FREEZE_MS: 3100, // zarpazo, transformación y regreso al mapa
+    REPLACEMENT_FREEZE_MS: 1600, // sustitución sin cinemática por abandono
     TRANSFORM_PROTECT_MS: 3500, // no puede capturar durante este tiempo
     REVEAL_DISTANCE: 85, // a esta distancia un superviviente oculto se ve igualmente
 
@@ -137,7 +139,7 @@
       radar: { team: 'monster', name: 'Radar', desc: 'Revela por un instante dónde están todos', duration: 3500 },
       trap: { team: 'monster', name: 'Cepo', desc: 'Trampa invisible: inmoviliza 2 s y marca el impacto 5 s', stunMs: 2000, alertMs: 5000, lifeMs: 60000, radius: 24 },
       wood: { team: 'survivor', name: 'Maderas', desc: 'Tablones para atrancar puertas (máx. 3, tecla F)' },
-      dread: { team: 'monster', name: 'Aullido sombrío', desc: 'Un aullido que oscurece la visión de los supervivientes cercanos 4 s', radius: 600, duration: 4000 },
+      dread: { team: 'monster', name: 'Aullido sombrío', desc: 'Un aullido que deja a los supervivientes cercanos con un círculo de visión mínimo 7 s: fuera de él no ven nada', radius: 600, duration: 7000 },
       spectral: { team: 'monster', name: 'Modo espectral', desc: 'Fantasma muy rápido y casi transparente. Pasa sobre un superviviente para atormentarlo (mitad de velocidad 15 s) y volver al cuerpo; F pone tablones; E vuelve al cuerpo', duration: 10000, mult: 2.3, alpha: 0.2, hauntMs: 15000, hauntMult: 0.5, hauntRange: 42, hauntGraceMs: 8000 },
       recall: { team: 'survivor', name: 'Reclamo', desc: 'Trae a tus pies la reliquia que se quedó tirada en el suelo' },
       teleport: { team: 'survivor', name: 'Teletransporte', desc: 'Te lleva a un punto aleatorio del mapa' },
@@ -186,9 +188,10 @@
     BOT_LEVELS: {
       // thinkMs: cada cuánto decide; sight: hasta dónde "ve"; fear: a qué distancia huye
       // jitter: imprecisión al moverse; skill: probabilidad de usar bien habilidades y objetos
-      easy: { name: 'Fácil', thinkMs: 1250, sight: 240, fear: 190, jitter: 0.88, skill: 0.08, hesitate: 0.40, memoryMs: 1400, survivor: { thinkMs: 330, fear: 520, skill: 0.85, jitter: 0.08 } },
-      normal: { name: 'Normal', thinkMs: 800, sight: 420, fear: 290, jitter: 0.55, skill: 0.25, hesitate: 0.23, memoryMs: 2700, survivor: { thinkMs: 280, fear: 560, skill: 0.92, jitter: 0.06 } },
-      expert: { name: 'Experto', thinkMs: 450, sight: 565, fear: 390, jitter: 0.30, skill: 0.52, hesitate: 0.12, memoryMs: 3700, survivor: { thinkMs: 230, fear: 600, skill: 0.98, jitter: 0.04 } },
+      // risk (supervivientes): probabilidad de jugársela por un objeto con un monstruo cerca (usa Destello o Señuelo para cubrirse)
+      easy: { name: 'Fácil', thinkMs: 1250, sight: 240, fear: 190, jitter: 0.88, skill: 0.08, hesitate: 0.40, memoryMs: 1400, survivor: { thinkMs: 330, fear: 520, skill: 0.85, jitter: 0.08, risk: 0 } },
+      normal: { name: 'Normal', thinkMs: 800, sight: 420, fear: 290, jitter: 0.55, skill: 0.25, hesitate: 0.23, memoryMs: 2700, survivor: { thinkMs: 280, fear: 560, skill: 0.92, jitter: 0.06, risk: 0.3 } },
+      expert: { name: 'Experto', thinkMs: 450, sight: 565, fear: 390, jitter: 0.30, skill: 0.52, hesitate: 0.12, memoryMs: 3700, survivor: { thinkMs: 230, fear: 600, skill: 0.98, jitter: 0.04, risk: 0.9 } },
     },
 
     // --- Escondites (armarios, troncos huecos, pajares, arcones) ---

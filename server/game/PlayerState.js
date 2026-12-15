@@ -100,7 +100,7 @@ function activeEffects(p, now) {
 }
 
 /** Convierte a un superviviente en monstruo (transformación). */
-function transformToMonster(p, now) {
+function transformToMonster(p, now, duration = C.TRANSFORM_FREEZE_MS) {
   p.role = 'monster';
   p.inventory = [];
   p.planks = 0;
@@ -110,12 +110,10 @@ function transformToMonster(p, now) {
   p.fx = { sprint: 0, boost: 0, invis: 0, track: 0, trackRange: 0, slow: 0, dash: 0, haunt: 0, hauntImmune: 0 };
   p.shieldUntil = 0;
   p.energy = C.ENERGY_MAX;
-  p.frozenUntil = now + C.TRANSFORM_FREEZE_MS;
-  p.transformUntil = now + C.TRANSFORM_FREEZE_MS;
+  p.frozenUntil = now + duration;
+  p.transformUntil = p.frozenUntil;
   p.noCaptureUntil = now + C.TRANSFORM_PROTECT_MS;
-  p.cd[1] = now + C.TRANSFORM_FREEZE_MS;
-  p.cd[2] = now + C.TRANSFORM_FREEZE_MS;
-  p.cd[4] = now + C.TRANSFORM_FREEZE_MS;
+  p.cd[1] = p.cd[2] = p.cd[4] = p.frozenUntil;
   p.dashUses = 0;
   p.totemCharges = C.MONSTER.TOTEM_CHARGES; // cada monstruo tiene su propia reserva del Tótem
   p.inputQueue.length = 0;

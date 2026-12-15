@@ -295,9 +295,19 @@ export function paintActor(ctx, theme, index, monster, angle, phase, stride, hea
       line(accent,5,[-19,-8],[0,-13],[17,-10]);
     } else if (hat === 'hood') {
       line(accent,6,[-19,7],[-18,-9],[0,-20],[19,-8],[20,6]);
-    } else if (hat === 'phones' || hat === 'bun') {
+    } else if (hat === 'phones') {
+      // Los auriculares siguen la orientación: las almohadillas van a los lados de la cabeza (perpendiculares a la
+      // mirada) y la diadema las une por encima; la del lado lejano queda oculta tras la cabeza.
+      const ears = [-1,1].map((side) => ({ x: -south*side*20, y: forward*side*8 + 1, far: forward*side < -.35 }));
+      const near = ears.filter((e) => !e.far);
+      if (near.length === 2) line(accent,5,[-21,-5],[-14,-19],[0,-23],[15,-18],[21,-4]);
+      else {
+        const e = near[0];
+        line(accent,5,[e.x,e.y-5],[e.x*.5,-15],[0,-20],[-e.x*.5,-15],[-e.x*.8,-8]);
+      }
+      for (const e of near) oval(accent,e.x,e.y,7,10,3);
+    } else if (hat === 'bun') {
       line(accent,5,[-21,-5],[-14,-19],[0,-23],[15,-18],[21,-4]);
-      if (hat === 'phones') for (const side of sides) oval(accent,side*20-forward*5,1,7,10,3);
     } else {
       if (hat === 'firehelm' || hat === 'hardhat') oval(ink,0,-8,30,9,3); // ala ancha del casco
       oval(hat === 'helmet' ? '#ffe4a0' : hat === 'firehelm' ? '#b8332b' : hat === 'hardhat' ? '#f2c230' : coat,hat === 'beret' ? -6 : 0,-16,24,12,3);

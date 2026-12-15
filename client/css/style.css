@@ -42,7 +42,7 @@ html, body {
 }
 input, select { -webkit-user-select: text; user-select: text; touch-action: manipulation; }
 
-#game { position: fixed; inset: 0; }
+#game { position: fixed; inset: 0; overflow: hidden; }
 #game canvas { display: block; }
 #ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
 #ui > * { pointer-events: auto; }

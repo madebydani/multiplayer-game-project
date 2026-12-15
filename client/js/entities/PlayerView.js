@@ -1,3 +1,4 @@
+import { changePose } from '../art/Change.js';
 import { paintRetro } from '../art/Retro.js';
 import { paintUsher } from '../art/Usher.js';
 import { paintActor } from '../art/Cast.js';
@@ -60,27 +61,26 @@ export class PlayerView {
   }
 
   /** Cambia el aspecto según el rol (superviviente / monstruo). */
-  setRole(role, silent) {
+  setRole(role, silent, duration=C.TRANSFORM_FREEZE_MS) {
     if (role === this.role) return;
     this.role = role;
     this.doorBreak = null;
     this.lastStrike = null;
     this.woodPose = null;
+    this.change = !silent && role==='monster' && !Settings.get('reducedMotion')
+      ? { start: performance.now(), duration, paint: changePose(this.scene.actorTheme,this.colorIdx) } : null;
     this.drawPose();
     const monster = role === 'monster';
     const size = this.scene.secret67 ? (monster ? 92 : 59) : (monster ? 76 : 58);
     const s = this.normalScale = size/128;
     this.body.setOrigin(.5, this.scene.secret67 && monster ? .64 : .5);
-    this.body.setScale(s);
+    this.body.setScale(s).setRotation(0);
     this.shadow.setDisplaySize(role === 'monster' ? 66 : 50, role === 'monster' ? 28 : 23);
     // Icono de equipo en el texto (forma + color, no solo color)
     const icon = role === 'monster' ? '▲' : '●';
     const suffix = this.isDecoy ? ' (señuelo)' : '';
     this.label.setText(`${icon} ${monster ? this.monsterName : this.name}${suffix}`);
     this.label.setColor(role === 'monster' ? '#ff8a9c' : this.isMe ? '#ffffff' : '#bff3ec');
-    if (!silent && !Settings.get('reducedMotion')) {
-      this.scene.tweens.add({ targets: this.body, scale: { from: s * 1.6, to: s }, duration: 450, ease: 'Back.easeOut' });
-    }
   }
 
   /** Resplandor cálido del farolillo del cinturón (solo supervivientes visibles). */
@@ -167,14 +167,32 @@ export class PlayerView {
   drawPose() {
     const ctx = this.canvas.getContext();
     const monster = this.role === 'monster';
-    if (this.scene.secret67 && monster) {
+    const progress = this.change && (performance.now()-this.change.start)/this.change.duration;
+    if (this.change && progress>=1) this.change=null;
+    if (this.change) {
+      this.change.paint(ctx,progress,this.angle);
+    } else if (this.scene.secret67 && monster) {
       paintUsher(ctx,this.angle,this.phase,this.stride,this.woodPose);
-    } else if (!this.scene.secret67 || !paintRetro(ctx,this.colorIdx,this.angle,this.phase,this.stride,false,this.woodPose)) {
+    } else if (!this.scene.secret67 || !paintRetro(ctx,this.colorIdx,this.angle,this.phase,this.stride)) {
       this.lanternAt = paintActor(ctx,monster ? this.scene.map.theme : this.scene.actorTheme,this.colorIdx,
-        monster,this.angle,this.phase,this.stride,false,this.woodPose);
+        monster,this.angle,this.phase,this.stride,false,this.scene.secret67 ? null : this.woodPose);
     }
     this.canvas.refresh();
     this.placeLamp();
+  }
+
+  // El cabezón pivota sobre los pies sin recortar el sprite ni desplazar la colisión.
+  headbutt(pose) {
+    const {pull,strike} = pose;
+    const fx=Math.cos(this.angle), fy=Math.sin(this.angle);
+    const tilt=fx*(.59*strike-.24*pull);
+    const reach=6*strike-3*pull;
+    const squash=.17*strike+.07*pull;
+    this.body.setRotation(tilt).setScale(this.normalScale, this.normalScale*(1-squash));
+    this.body.setPosition(
+      this.x+20*Math.sin(tilt)+fx*reach,
+      this.y+20*(1-Math.cos(tilt)*(1-squash))+fy*(13*strike-5*pull)
+    );
   }
 
   animate(moving, delta) {
@@ -189,6 +207,10 @@ export class PlayerView {
     const diff = facing - this.angle;
     const turn = Math.atan2(Math.sin(diff), Math.cos(diff));
     this.angle += turn * (reduced ? 1 : 1 - Math.exp(-dt * 26));
+    if (this.scene.secret67 && this.role==='survivor') {
+      if (pose) this.headbutt(pose);
+      else if (hadWoodPose) this.body.setRotation(0).setScale(this.normalScale).setPosition(this.x,this.y);
+    }
     const walking = moving && this.distance > .01;
     const target = walking ? (reduced || pose ? .55 : 1) : 0;
     this.stride += (target - this.stride) * (1 - Math.exp(-dt * 18));
@@ -200,7 +222,7 @@ export class PlayerView {
     this.stepped = walking && Math.floor(previousPhase / Math.PI) !== Math.floor(this.phase / Math.PI);
     if (hadWoodPose !== !!pose || Math.abs(turn) > .005 || this.scene.time.now >= (this.nextPose || 0)) {
       this.drawPose();
-      this.nextPose = this.scene.time.now + (pose || this.stride > .05 ? 24 : 70);
+      this.nextPose = this.scene.time.now + (this.change || pose || this.stride > .05 ? 24 : 70);
     }
   }
 
@@ -222,7 +244,7 @@ export class PlayerView {
     if (f & F.HIDDEN) alpha = 0.25;
     const showShield = !!(f & F.PROTECTED) && this.role === 'monster';
     this.shield.setVisible(showShield && this.visibleNow);
-    if (f & F.TRANSFORMING) {
+    if (!this.change && (f & F.TRANSFORMING)) {
       // parpadeo durante la transformación
       alpha *= 0.55 + 0.45 * Math.abs(Math.sin(this.scene.time.now / 90));
     }

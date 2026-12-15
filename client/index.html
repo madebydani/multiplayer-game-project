@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/night.css" />
   <link rel="stylesheet" href="css/lobby.css" />
+  <link rel="stylesheet" href="css/mergo.css" />
 </head>
 <body>
   <!-- Lienzo del juego (Phaser) -->
@@ -30,7 +31,16 @@
           <path d="M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15"/>
         </svg>
       </button>
-      <div class="odd-burst" aria-hidden="true"><b>LOCURA!</b></div>
+      <div class="odd-burst" aria-hidden="true">
+        <svg viewBox="0 -18 704 170">
+          <defs>
+            <path id="burst-six" fill-rule="evenodd" d="M22 0H82V29H36L31 34V49H68L84 64V117L68 133H16L0 117V22ZM31 77V104H53V77Z"/>
+            <path id="burst-seven" d="M0 0H86V28L44 133H8L51 30H0Z"/>
+          </defs>
+          <use href="#title-letters"/>
+          <g transform="translate(523 0) skewX(-7)"><use class="digit six" href="#burst-six"/><use class="digit seven" href="#burst-seven" x="92"/></g>
+        </svg>
+      </div>
       <div class="panel menu-panel">
         <h1 class="logo" id="menu-logo" aria-label="HUNTED">
           <svg viewBox="0 0 520 132" aria-hidden="true">
@@ -62,9 +72,15 @@
             <button class="btn btn-ghost" data-action="show-settings">AJUSTES</button>
             <button class="btn btn-ghost" data-action="show-credits" data-t67="REPARTO">CRÉDITOS</button>
           </div>
+          <button id="btn-mergo-hard" class="btn btn-ghost btn-mergo-hard" type="button" data-only="normal" title="Combate contra Mergo, más difícil y con reintentos ilimitados; solo o en cooperativo" hidden>MERGO: MODO DIFÍCIL</button>
         </div>
         <p class="conn-status" id="conn-status" role="status">Conectando…</p>
       </div>
+      <!-- Secreto de Mergo: huidas como superviviente en cada mapa (secret/MergoMenu.js) -->
+      <button id="mergo-mark" class="mergo-mark" type="button" data-only="normal" aria-label="Huidas: 0 de 3">
+        <svg viewBox="0 0 40 30" aria-hidden="true"><path d="M20 29L14 17 6 14 2 3 9 11 12 6 13 12 17 15 20 10 23 15 27 12 28 6 31 11 38 3 34 14 26 17Z"/></svg>
+        <i data-map="forest"></i><i data-map="school"></i><i data-map="city"></i><b>0/3</b>
+      </button>
     </section>
 
     <!-- UNIRSE -->
@@ -89,7 +105,12 @@
         <div class="odd-brand" aria-label="HUNTED 67">
           <svg viewBox="0 0 520 132" aria-hidden="true"><use href="#title-letters"/></svg><b>67</b>
         </div>
-        <div class="odd-burst" aria-hidden="true"><b>LOCURA!</b></div>
+        <div class="odd-burst" aria-hidden="true">
+          <svg viewBox="0 -18 704 170">
+            <use href="#title-letters"/>
+            <g transform="translate(523 0) skewX(-7)"><use class="digit six" href="#burst-six"/><use class="digit seven" href="#burst-seven" x="92"/></g>
+          </svg>
+        </div>
       <div class="panel lobby-panel">
         <div class="lobby-head">
           <div>
@@ -253,7 +274,7 @@
           </article>
           <article class="help-card help-mon">
             <h4>Monstruos</h4>
-            <p>Velocidad, Rastreo, Radar, Cepo (trampa invisible que inmoviliza 2 s), <strong>Aullido sombrío</strong> (oscurece la pantalla de los supervivientes cercanos 4 s) y <strong>Modo espectral</strong>: tu cuerpo se queda quieto y vas como un fantasma muy rápido y casi invisible; pasa sobre un superviviente para atormentarlo (mitad de velocidad 15 s) y volver al cuerpo, <kbd>F</kbd> pone tablones y <kbd>E</kbd> vuelve a tu cuerpo.</p>
+            <p>Velocidad, Rastreo, Radar, Cepo (trampa invisible que inmoviliza 2 s), <strong>Aullido sombrío</strong> (deja a los supervivientes cercanos con un círculo de visión mínimo 7 s: no ven nada fuera de él) y <strong>Modo espectral</strong>: tu cuerpo se queda quieto y vas como un fantasma muy rápido y casi invisible; pasa sobre un superviviente para atormentarlo (mitad de velocidad 15 s) y volver al cuerpo, <kbd>F</kbd> pone tablones y <kbd>E</kbd> vuelve a tu cuerpo.</p>
           </article>
         </div>
 

@@ -1,5 +1,3 @@
-import { SKINS } from './Classic.js';
-
 // Las cuatro vistas de cada fotograma V8 ya están en el proyecto.
 // Cada fila se proyecta en una sección ovalada medida sobre el alfa del PNG.
 const frames = new Map();
@@ -77,42 +75,14 @@ function project(index,pose,turn) {
   return c;
 }
 
-export function paintRetro(ctx,index,angle,phase,stride,peek=false,wood=null) {
+export function paintRetro(ctx,index,angle,phase,stride,peek=false) {
   const turn = (Math.round((Math.PI/2-angle)*32/Math.PI)%64+64)%64;
   const pose = stride>.2 ? 'w'+(Math.floor(phase*2/Math.PI)%4) : 'i'+(Math.floor(phase/Math.PI)%2);
   const frame = project(index,pose,turn) || project(index,'i0',turn);
   if (!frame) return false;
   ctx.clearRect(0,0,size,size);
   if (peek) ctx.drawImage(frame,12,4,104,86,30,6,68,57);
-  else if (wood) {
-    const fx=Math.cos(angle), fy=Math.sin(angle);
-    const lean = 11*wood.strike - 6*wood.pull;
-    ctx.drawImage(frame,1+fx*lean,1+fy*lean*.6+3*wood.pull,126,126);
-    ctx.save();
-    ctx.lineJoin=ctx.lineCap='round';
-    const { jacket, skin } = SKINS[index];
-    for (const side of [-1,1]) {
-      const shoulder = [64 + fy*side*15 + fx*lean,78 - fx*side*7 + fy*lean*.6];
-      const depth = 15 + wood.strike*25 - wood.pull*18;
-      const hand = [shoulder[0]+fx*depth-fy*side*wood.strike*7,
-        shoulder[1]+fy*depth*.63-wood.pull*17-wood.strike*12];
-      const elbow = [shoulder[0]+(hand[0]-shoulder[0])*.48+fy*side*8,
-        shoulder[1]+(hand[1]-shoulder[1])*.48+8-fx*side*3];
-      ctx.beginPath();
-      ctx.moveTo(...shoulder);
-      ctx.lineTo(...elbow);
-      ctx.lineTo(...hand);
-      ctx.strokeStyle='#10141f';
-      ctx.lineWidth=13;
-      ctx.stroke();
-      ctx.strokeStyle=jacket;
-      ctx.lineWidth=8;
-      ctx.stroke();
-      ctx.fillStyle=skin;
-      ctx.fillRect(Math.round(hand[0]-4),Math.round(hand[1]-4),8,8);
-    }
-    ctx.restore();
-  } else {
+  else {
     const lift = -Math.abs(Math.sin(phase))*stride*3 + Math.sin(phase)*(1-stride);
     ctx.drawImage(frame,1,1+lift,126,126);
   }

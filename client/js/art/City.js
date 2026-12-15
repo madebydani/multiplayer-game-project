@@ -1,4 +1,4 @@
-// Ciudad derrumbada (solo modo normal). Mismo lenguaje que Forest.js y School.js:
+// Ciudad derrumbada. Mismo lenguaje que Forest.js y School.js:
 // tinta oscura, tres planos de luz de luna y acentos cálidos (fuego, ámbar, óxido).
 // Toda la geometría procede de mapgen (map.city). Las torres levantan su fachada
 // sur sobre la planta (proyección oblicua) y algunas se inclinan o están partidas.
@@ -6,6 +6,7 @@ import { forestGround } from './Forest.js';
 import { box, canvas, dot, fade, glow, leaf, path, seed, turn } from './NightArt.js';
 import { oddCityProp, oddCitySurfaces, oddFinish, oddGround, oddMoon, oddShopFloorReal, oddShopRoofReal, oddTag, oddTowerReal, oddWallReal } from './City67.js';
 import { chalk67 } from './School67.js';
+import { paintStreet67 } from './Street67.js';
 
 const ink = '#0a1725';
 const K = 2; // las piezas pequeñas se pintan al doble para que sigan nítidas con zoom
@@ -467,15 +468,15 @@ function propTexture(scene, p) {
   }
 }
 
-/** HUNTED 67: pieza del atlas clásico o, si no hay equivalente, copia con pátina. */
+/** HUNTED 67: atlas clásico y piezas de calle con materiales propios. */
 function oddProp(scene, p, key) {
   const classic = oddCityProp(p);
   if (classic && scene.textures.exists(classic)) return classic;
   const src = scene.textures.get(key).getSourceImage();
   return make(scene, key + '_67', src.width / K, src.height / K, (c, w, h) => {
-    c.drawImage(src, 0, 0, w, h);
+    paintStreet67(scene, c, p, w, h, src);
     oddFinish(scene, c, w, h);
-  }, { cast: scene.textures.exists('cast_' + key), keep: false });
+  }, { cast: scene.textures.exists('cast_' + key), keep: false, k: 3 });
 }
 
 /** Dibuja una pieza 'cty' del mapa. Devuelve la llama si la tiene (bidones). */
@@ -515,6 +516,45 @@ export function cityProp(scene, p, DEPTH, lights) {
 // =====================================================================
 
 export function prepareCity(scene) {
+  prepareIndoor(scene);
+  // Taquillas de la comisaría (vista cenital; la puerta mira hacia abajo). Variante 1: con la puerta entornada.
+  for (const v of [0, 1]) {
+    make(scene, `cty_locker${v}`, 30, 20, (c, w, h) => {
+      c.fillStyle = '#0d141b';
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = '#4d6670';
+      c.fillRect(1.5, 1.5, w - 3, h - 7);
+      c.fillStyle = '#7f9aa3';
+      c.fillRect(3, 2.5, w - 6, 1.4);
+      c.fillStyle = '#2c3d46';
+      c.fillRect(1.5, h - 6, w - 3, 4.5);
+      c.fillStyle = '#0d141baa';
+      for (let x = 4; x < w - 4; x += 4) c.fillRect(x, 6, 1.4, 4);
+      c.fillStyle = '#0d141b';
+      c.fillRect(w / 2 - 0.5, h - 6, 1, 4.5);
+      c.fillStyle = '#a9b4b8';
+      c.fillRect(w * 0.72, h - 5, 2.5, 2);
+      if (v) {
+        c.fillStyle = '#05090f';
+        c.fillRect(w / 2 + 1, h - 6, w / 2 - 3, 4.5);
+      }
+      c.fillStyle = '#b4503a99';
+      c.fillRect(w * 0.2, h * 0.4, 3, 2);
+    });
+  }
+  if (!scene.secret67) return;
+  for (const kind of ['can','box','cart','pills','cup','board','step']) {
+    const key = 'cty_' + kind;
+    const src = scene.textures.get(key).getSourceImage();
+    make(scene,key+'_67',src.width/K,src.height/K,(c,w,h)=>{
+      if (kind==='box' && scene.textures.exists('crate')) c.drawImage(scene.textures.get('crate').getSourceImage(),0,0,w,h);
+      else c.drawImage(src,0,0,w,h);
+      oddFinish(scene,c,w,h);
+    });
+  }
+}
+
+function prepareIndoor(scene) {
   if (scene.textures.exists('cty_paper')) return;
   make(scene, 'cty_paper', 16, 12, (c) => {
     poly(c, ink, [1, 2, 14, 0.5, 15, 10, 2, 11.5]);
@@ -718,12 +758,12 @@ export function cityShop(scene, hs, DEPTH) {
       my = top ? d.y - 17 : d.y + d.h + 17;
       rot = top ? Math.PI : 0;
     }
-    scene.add.image(mx, my, 'cty_step').setDisplaySize((vertical ? d.h : d.w) + 8, 30).setRotation(rot).setDepth(DEPTH.DECOR + 0.6);
+    scene.add.image(mx, my, scene.secret67 ? 'cty_step_67' : 'cty_step').setDisplaySize((vertical ? d.h : d.w) + 8, 30).setRotation(rot).setDepth(DEPTH.DECOR + 0.6);
   }
   const rw = w + 20;
   const rh = h + 20;
-  const roof = make(scene, 'cty_roof_' + hs.id + '_' + x + '_' + y, rw, rh, (c) => shopRoof(c, rw, rh, seed(w * 127 + h * 61 + hs.id * 7 + 3), hs, scene), { keep: false, k: 1 });
-  return scene.add.image(x + w / 2, y + h / 2, roof).setDepth(DEPTH.CANOPY + 1);
+  const roof = make(scene, 'cty_roof_' + (scene.secret67 ? '67_' : '') + hs.id + '_' + x + '_' + y, rw, rh, (c) => shopRoof(c, rw, rh, seed(w * 127 + h * 61 + hs.id * 7 + 3), hs, scene), { keep: false, k: scene.secret67 ? 2 : 1 });
+  return scene.add.image(x + w / 2, y + h / 2, roof).setDisplaySize(rw,rh).setDepth(DEPTH.CANOPY + 1);
 }
 
 // =====================================================================
@@ -917,7 +957,7 @@ function paintRoofTop(c, r, p, x0, top, s) {
 }
 
 /** Esquina derrumbada: hueco dentado con forjados a la vista y escombros. */
-function paintBreak(c, r, p, x0, top, s) {
+function paintBreak(c, r, p, x0, top, s, rubble) {
   const { w, h, lift } = p;
   const right = (p.x + p.y) % 2 === 0;
   const X = x0 + s;
@@ -948,6 +988,10 @@ function paintBreak(c, r, p, x0, top, s) {
     for (let q = 0; q < bw; q += 9) line(c, P.rust[2], 0.8, [Math.min(cx, cx + sx * bw) + q, yy], [Math.min(cx, cx + sx * bw) + q + (r() - 0.5) * 6, yy - 6]);
   }
   for (let k = 0; k < 14; k++) dot(c, r() < 0.5 ? P.concrete[3] : P.brick[2], cx + sx * r() * bw * 0.8, top + bh * 0.2 + r() * bh * 0.6, 2 + r() * 5, 1.5 + r() * 3, r() * turn);
+  if (rubble) {
+    c.drawImage(rubble,Math.min(cx,cx+sx*bw),top-8,bw,bh);
+    box(c,fade(c,0,top,0,top+bh,'#120b2033','#05091ada'),Math.min(cx,cx+sx*bw),top,bw,bh);
+  }
   c.restore();
   path(c, ink, pts, 2.4);
   path(c, P.concrete[5] + '88', pts.map((v, i) => v + (i % 2 ? 1.5 : 0)), 1);
@@ -978,12 +1022,12 @@ export function cityTower(scene, p, DEPTH) {
   const TH = p.h + p.lift + 2 * pad;
   const kind = FACADE[p.v].win;
   const odd = scene.secret67;
-  const key = make(scene, 'cty_tower_' + p.x + '_' + p.y, TW, TH, (c) => {
+  const key = make(scene, 'cty_tower_' + (odd ? '67_' : '') + p.x + '_' + p.y, TW, TH, (c) => {
     const r = seed(p.x * 73 + p.y * 37 + p.v * 11 + 1);
     if (odd) {
       // 67: ladrillo, sillería y tejados de teja o pizarra de sus atlas
       oddTowerReal(scene, c, p, x0, pad, s, r);
-      if (p.broken) paintBreak(c, r, p, x0, pad, s);
+      if (p.broken) paintBreak(c, r, p, x0, pad, s, scene.textures.exists('rubble0') && scene.textures.get('rubble0').getSourceImage());
       return;
     }
     paintSide(c, p, x0, pad, s);
@@ -1322,7 +1366,12 @@ export function paintCityGround(scene, map) {
 /** Más ciudad más allá del borde: siluetas de azoteas que enmarcan el mapa. */
 export function citySkyline(scene, map, depth) {
   const r = seed((map.seed ^ 0x5b1e) >>> 0 || 3);
-  const key = make(scene, 'cty_skyroof', 128, 128, (c) => {
+  const key = make(scene, scene.secret67 ? 'cty_skyroof_67' : 'cty_skyroof', 128, 128, (c) => {
+    if (scene.secret67 && scene.textures.exists('houseroof1')) {
+      c.drawImage(scene.textures.get('houseroof1').getSourceImage(),-2,-2,132,132);
+      box(c,'#120e26aa',0,0,128,128);
+      return;
+    }
     rbox(c, ink, 0, 0, 128, 128, 3);
     rbox(c, '#1a2228', 3, 3, 122, 122, 2);
     c.lineWidth = 4;

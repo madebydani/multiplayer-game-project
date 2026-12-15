@@ -1,6 +1,6 @@
 // HUNTED 67 en el menú principal.
 //  - Activar: pulsar cada ojo del monstruo de la portada; cada ojo se cierra y,
-//    al cerrarse los dos, aparece «¡LOCURA!» y se pasa al modo 67.
+//    al cerrarse los dos, aparece HUNTED seguido del 6 y el 7.
 //  - Desactivar: pulsar cada ojo de la luna macabra; cada uno se cierra y, al
 //    cerrarse los dos, se vuelve al modo normal.
 // El modo cambia el aspecto de todos los menús (principal, Ajustes, Créditos y
@@ -60,6 +60,16 @@ function applyTheme(on) {
   menu.dispatchEvent(new Event('eyes-change'));
   if (on) startOddCover($('cover67'));
   else stopOddCover();
+}
+
+// El anfitrión tiene una introducción más larga. Sonar al entrar cada cifra
+// mantiene los golpes sincronizados en la portada, la sala y los invitados.
+for (const digit of document.querySelectorAll('.odd-burst .digit')) {
+  digit.addEventListener('animationstart', e => {
+    if (e.animationName==='burst-digit' || e.animationName==='burst-still') {
+      Sound.digit67(digit.classList.contains('seven'));
+    }
+  });
 }
 
 function activate() {

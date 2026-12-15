@@ -1,3 +1,5 @@
+import { Sound } from '../audio/Sound.js';
+import { changePose } from './Change.js';
 import { paintActor } from './Cast.js';
 import { createOddCapture } from './Capture67.js';
 
@@ -73,7 +75,7 @@ function landscape() {
   return { sky: sky.canvas, trees: trees.canvas, grain: grain.canvas };
 }
 
-function beast(c, fill, t) {
+export function beast(c, fill, t) {
   const rise = 1 - (1 - ramp(t, 0, 500)) ** 3;
   const lunge = ease(ramp(t, 560, 940));
   const size = .58 + rise * .49 + lunge * .79 + .18 * ramp(t, 900, 1340);
@@ -228,7 +230,11 @@ function normalScene(c, fill, theme, index) {
   };
 }
 
-function compose(c, theme, index, compact) {
+function compose(c, theme, index, compact, converts, duration) {
+  const change = converts && changePose(theme,index,4);
+  let cracked=false;
+  const figure = converts && layer(512,512);
+  if(figure)figure.scale(4,4);
   const paths = new Map();
   function fill(color, d) {
     if (!paths.has(d)) paths.set(d, new Path2D(d));
@@ -246,7 +252,7 @@ function compose(c, theme, index, compact) {
     c.setTransform(scale, 0, 0, scale, w / 2 - 600 * scale, h / 2 - 320 * scale);
     c.save();
     // Se abre como un tajo. Los bordes oscuros cubren el HUD en formato vertical.
-    const aperture = ease(ramp(t, 0, 155)) * (1 - ease(ramp(t, 1280, 1510)));
+    const aperture = ease(ramp(t, 0, 155)) * (1 - ease(ramp(t, duration-230, duration)));
     if (!compact) {
       c.fillStyle = ink;
       c.globalAlpha = aperture;
@@ -271,19 +277,54 @@ function compose(c, theme, index, compact) {
     c.setTransform(scale, 0, 0, scale, w / 2 - 600 * scale, h / 2 - 320 * scale);
     c.fillStyle = ink;
     c.fillRect(600 - half, -100, 2 * half, 840);
-    scene(t, half);
+    if (!change || t<910) scene(t, half);
+    if (change && t>745) {
+      const p=ramp(t,745,duration-210);
+      c.globalAlpha=ease(ramp(t,745,910));
+      c.fillStyle=ink;
+      c.fillRect(600-half,-100,2*half,840);
+      const fire=theme==='67'?'#ff289a':'#e64c27';
+      const burst=ramp(p,.67,.95);
+      if(!cracked && burst>0 && burst<1){
+        cracked=true;
+        Sound.shadowBreak(theme==='67');
+      }
+      const impact=Math.sin(Math.PI*burst);
+      glow(c,600,330,530+impact*170,fire);
+      if(burst>0 && burst<1){
+        c.save();
+        c.translate(600,330);
+        c.globalAlpha=impact;
+        for(let i=0;i<36;i++){
+          c.rotate(Math.PI/18);
+          const x=75+burst*(290+150*Math.sin(i*9));
+          c.fillStyle=i%3?ink:bone;
+          c.beginPath();c.moveTo(x,-9);c.lineTo(x+65+i%5*31,0);c.lineTo(x-51,6);c.fill();
+        }
+        c.restore();
+      }
+      for(let i=0;i<60;i++){
+        const age=(i*.417+p)%1;
+        c.fillStyle=i%4?fire:bone;
+        c.fillRect(600+Math.sin(i*37)*420+age*38,610-age*580,3,14*(1-age));
+      }
+      change(figure,p,Math.PI/2);
+      const size=608+impact*58;
+      c.drawImage(figure.canvas,600-size/2,320-size/2,size,size);
+    }
     c.restore();
   };
 }
 
-export function playCapture(theme, index, compact) {
+export function playCapture(theme, index, compact, converts=false) {
   const c = layer(1, 1);
   const canvas = c.canvas;
   canvas.className = compact ? 'capture-art compact' : 'capture-art';
   canvas.setAttribute('aria-hidden', 'true');
   document.getElementById('hud').append(canvas);
   const start = performance.now();
-  let draw = compose(c, theme, index, compact);
+  const duration = converts ? window.HuntedShared.C.TRANSFORM_FREEZE_MS-80 : 1510;
+  let draw = compose(c, theme, index, compact, converts, duration);
   let frame;
   function stop() {
     cancelAnimationFrame(frame);
@@ -293,7 +334,7 @@ export function playCapture(theme, index, compact) {
   }
   function tick(now) {
     const t = now - start;
-    if (t >= 1510 || document.hidden) return stop();
+    if (t >= duration || document.hidden) return stop();
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return stop();
     const k = Math.min(devicePixelRatio, 1920 / w, 1080 / h);

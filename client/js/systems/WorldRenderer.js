@@ -51,7 +51,7 @@ export function buildWorld(scene, map) {
 
   const forest = map.theme === 'forest' && !scene.secret67;
   const yard = !!map.yard;
-  const city = map.theme === 'city'; // ciudad derrumbada (solo modo normal)
+  const city = map.theme === 'city';
   const grove = forest || ((yard || city) && !scene.secret67);
   if (grove) prepareForest(scene);
   if (yard) prepareSchool(scene);
@@ -133,7 +133,11 @@ export function buildWorld(scene, map) {
   });
   const INDOOR_DEPTH = { rug: 0.55, rug_big: 0.55, candle: 0.8, scorch: 0.52 };
   (map.indoor || []).forEach((d) => {
-    const key = (yard && scene.secret67 && oddIndoor[d.type]) || d.type;
+    let key = (yard && scene.secret67 && oddIndoor[d.type]) || d.type;
+    if (city && scene.secret67 && key.startsWith('cty_')) {
+      const variant = {cty_chair:'chair',cty_paper:'paper'}[key] || key+'_67';
+      if (scene.textures.exists(variant)) key = variant;
+    }
     const img = scene.add.image(d.x, d.y, key).setRotation(d.rot).setDepth(DEPTH.DECOR + (INDOOR_DEPTH[d.type] || 0.65));
     if (key.startsWith('sch_') || key.startsWith('cty_')) img.setScale(0.5); // instituto y ciudad pintan sus piezas al doble de resolución
     if (d.type === 'candle' || d.type === 'lamp') img.setBlendMode(Phaser.BlendModes.ADD);
@@ -216,7 +220,7 @@ export function buildWorld(scene, map) {
         const rotBy = { down: 0, up: Math.PI, right: -Math.PI / 2, left: Math.PI / 2 }[p.dir] || 0;
         const vertical = p.h > p.w;
         scene.add
-          .image(p.x + p.w / 2, p.y + p.h / 2, grove ? 'sch_locker' + ((p.x + p.y) % 3 === 0 ? 1 : 0) : 'locker')
+          .image(p.x + p.w / 2, p.y + p.h / 2, grove ? (city ? 'cty_locker' : 'sch_locker') + ((p.x + p.y) % 3 === 0 ? 1 : 0) : 'locker')
           .setDisplaySize(vertical ? p.h : p.w, vertical ? p.w : p.h)
           .setRotation(rotBy)
           .setDepth(DEPTH.STRUCT + 0.2);
