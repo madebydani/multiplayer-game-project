@@ -1,8 +1,6 @@
 /* Menú de pausa de partida (normal y 67) y su botón en el HUD. */
 .pause-btn {
-  position: absolute;
-  top: calc(max(10px, var(--safe-t)) + 62px);
-  left: max(12px, var(--safe-l));
+  flex: none;
   width: 38px; height: 38px;
   display: grid; place-items: center;
   padding: 0;
@@ -13,6 +11,7 @@
   cursor: pointer;
   pointer-events: auto;
 }
+.hud-left {display: flex; align-items: flex-start; gap: 8px; pointer-events: none;}
 .pause-btn svg {width: 20px; height: 20px; fill: currentColor;}
 .pause-btn:hover, .pause-btn:focus-visible {color: #fff; border-color: #f3e7c9;}
 .pause-overlay {

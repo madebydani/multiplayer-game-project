@@ -23,7 +23,14 @@ export function mountPauseMenu() {
   button.title = 'Pausa (Esc)';
   button.setAttribute('aria-label', 'Abrir el menú de pausa (Esc)');
   button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
-  hud.appendChild(button);
+  // junto a la insignia de equipo (misma fila), para no tapar los avisos
+  const badge = $('hud-team');
+  if (badge && badge.parentElement) {
+    const left = document.createElement('div');
+    left.className = 'hud-left';
+    badge.replaceWith(left);
+    left.append(badge, button);
+  } else hud.appendChild(button);
 
   const overlay = document.createElement('div');
   overlay.id = 'pause-menu';

@@ -301,6 +301,9 @@ Sin tareas en curso. El último cambio terminado figura en la sección 12.
 
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
 
+### 2026-12-15 — Claude Code — Botón de pausa junto a la insignia
+- El botón de pausa tapaba los avisos de sucesos. `PauseMenu.js` lo mete ahora en un contenedor `.hud-left` con la insignia de equipo (misma fila, a su derecha) y `pause.css`/`mobile.css` lo dimensionan (30 px en móvil compacto). Los avisos vuelven a su sitio. Comprobado en partida.
+
 ### 2026-12-15 — Claude Code — Ajustes finales: móvil, pantalla completa, vertical, tecla F y ayudas
 - **Petición** (fase de solo correcciones, juego ya desplegado): interfaz demasiado grande en iPhone (Safari y Brave), pantalla completa en iPhone, sustituir el formato vertical por un aviso sencillo, tecla F de las maderas y actualizar Cómo jugar y «¿Qué es esto?» del 67. Antes se avanzó la rama local a `origin` (8 commits de Codex/Dani: pausa, Cómo jugar, etc.).
 - **Móvil horizontal**: `client/css/mobile.css` (nuevo, cargado el último). Solo con `body.touch` y `max-height: 440px`: insignia de equipo, temporizador, contador, minimapa, marcador del Ritual, aviso de sucesos, botones de acción (44/54 px), estado, joystick (98 px) y avisos más pequeños. El escritorio no usa `.touch` ni tiene tan poca altura. Comprobado a 844×390.
