@@ -741,3 +741,6 @@ Al cerrar por captura total, Game.end recibe lastSurvivorId y excluye a ese juga
 ### 2026-12-15 — Codex — Unirse a partida en modo normal
 - Screens.js monta JoinScene.js solo en la pantalla de código normal. Reutiliza paintTitleHunter y captureCover. La clase forest-join acota join.css y se elimina junto con el lienzo al salir. No cambiar el campo original ni sus eventos.
 - El hombro y la capa se elevan antes de que termine de subir la mano. El codo se pliega detrás del letrero y cambia de lado en vertical. Las cuerdas y el panel HTML comparten pivote. La vuelta usa el fotograma de reposo de la portada.
+
+### 2026-12-15 — Claude Code — Cara y agarre del superviviente en Crónicas
+- Keeper.js (portrait) reutiliza la cabeza de story/Camp.js, escalada 3,1×, para que Vega sea el mismo personaje que en Historia del monstruo. Se quitan pecas, broche de pino y pelo castaño. El agarre de la insignia pasó a pinza: pulgar sobre el borde izquierdo, tres dedos por la derecha y palma debajo.

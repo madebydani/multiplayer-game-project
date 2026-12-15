@@ -5,55 +5,38 @@ const {sin,cos,min,max,PI}=Math;
 const smooth=x=>{x=min(1,max(0,x));return x*x*(3-2*x);};
 
 function portrait(c,t,look,study){
-  const stroke=(color,w,...xy)=>path(c,color,xy,w);
   const tilt=.075+.128*study+.05*look+.014*sin(t*1.03);
   c.save();
   c.translate(273+study*9,309+4*sin(t*1.43)+study*6);
   c.rotate(tilt);
-  // Pelos a contraluz, oreja y sombra proyectada bajo el ala.
-  path(c,dark,[-94,-58,78,-50,84,38,53,92,-20,102,-61,81,-93,86,-82,63,-109,65,-97,20,-109,-14]);
-  path(c,'#32323c',[-95,-30,-66,18,-64,63,-87,75,-76,53,-100,56,-90,26]);
-  path(c,rim,[-106,-22,-99,24,-107,62,-99,55,-92,25]);
-  dot(c,'#3b2022',-47,32,28,30);
-  dot(c,'#bc6841',-45,31,23,24);dot(c,'#804032',-42,31,12,15);
-  path(c,gold,[-64,25,-57,13,-44,11,-54,18]);
-  path(c,fade(c,-43,65,84,-20,'#ffc076','#e28b52','#934938'),
-    [-44,-16,-6,-58,73,-46,87,9,83,56,63,82,30,96,-10,86,-38,58]);
-  path(c,'#72313166',[-43,-19,75,-48,85,9,48,3,17,5,-11,14,-31,39,-40,21]);
-  path(c,'#ffcb7c',[-34,54,-8,81,27,93,13,91,-11,88]);
-  path(c,'#331e24',[-71,-31,65,-56,78,-27,62,-8,56,-26,20,-3,26,-20,-9,4,-21,34,-28,11,-43,38,-55,2]);
-  path(c,'#683732',[-44,-19,-12,-30,-37,3,-32,-14,-52,-2]);
-  const open=min(1,Math.abs(sin(t*.81+1.6))*12);
-  for(const [x,y,w] of [[15,29,9],[68,24,7]]){
-    const shift=2*look+3*study;
-    dot(c,'#281921',x+3,y+shift,w,1.1+14*open,-.045);
-    if(open>.45){
-      dot(c,'#754432',x+5,y+7+shift,w*.62,5*open);
-      dot(c,'#ffebb0',x+6,y-5+shift,2.4);
-    }
-    stroke('#48232a',5,x-10,y-21,x+1,y-23,x+10,y-20+study*4);
+  // Misma cabeza que el superviviente de Historia del monstruo (story/Camp.js),
+  // escalada al tamaño del expositor para que sea un único personaje.
+  const line=(color,w,...xy)=>path(c,color,xy,w);
+  const sdark='#0a1116',sskin='#d48659',blue='#21658e',lit='#52b6d6';
+  const inspect=.35*study;
+  c.save();c.translate(8,0);c.scale(3.1,3.1);c.lineJoin=c.lineCap='round';
+  dot(c,sdark,0,0,33,32);
+  dot(c,'#201e2e',-1,0,29,29);
+  dot(c,sskin,6,4,23,22);
+  dot(c,'#efaa6e',12,6,15,18);
+  dot(c,'#ad654c',-19,9,6,7);
+  const blink=Math.abs(sin(t*.76+.9));
+  for(const x of [1,20]){
+    dot(c,sdark,x-2*inspect+look*.6,10+inspect,2.7,Math.max(.5,Math.min(5,blink*43)));
+    line('#44262b',2,x-4,2-inspect*3,x+3,3-inspect*(x===20?6:1));
   }
-  path(c,'#a24a38',[47,35,57,47,45,49]);
-  path(c,'#ffca7b',[47,35,47,47,41,46]);
-  stroke('#68302a',3,29,66,42,64+study,51,65);
-  for(const [x,y] of [[1,49],[11,53],[6,55],[69,43],[75,46]])dot(c,'#a5553b',x,y,1.75);
-  // Sombrero de fieltro con cinta de guía y un pequeño broche de pino.
-  dot(c,dark,1,-42,158,34,-.03);
-  dot(c,'#153346',2,-44,152,29,-.03);
-  path(c,dark,[-118,-50,-95,-127,-63,-153,11,-162,73,-148,103,-113,119,-44]);
-  path(c,fade(c,-106,-123,91,-63,'#57b0c8','#23739b','#163953'),
-    [-111,-51,-89,-123,-59,-147,9,-155,70,-141,97,-109,112,-41]);
-  path(c,'#438eaf',[-89,-122,-58,-146,11,-154,69,-140,34,-126,-25,-130]);
-  path(c,'#17486a',[-75,-125,-14,-138,52,-132,18,-124,-32,-126]);
-  path(c,rim,[-109,-68,-89,-123,-59,-147,-73,-121]);
-  path(c,'#122634',[-111,-77,-51,-93,38,-96,105,-83,111,-54,27,-71,-110,-48]);
-  stroke('#a46738',4,-103,-69,-42,-83,39,-85,103,-75);
-  dot(c,'#173448',1,-53,155,25,-.032);
-  path(c,'#3990b3',[-153,-50,-85,-69,0,-77,99,-73,155,-58,71,-62,-27,-60]);
-  stroke(rim,3,-149,-52,-86,-70,0,-77,91,-74);
-  stroke('#f9ad55',3,-147,-37,-108,-30,-33,-29);
-  dot(c,'#624126',-61,-83,17);dot(c,gold,-62,-84,14);
-  path(c,'#29515a',[-62,-96,-70,-83,-66,-84,-72,-77,-63,-78,-62,-73,-60,-78,-52,-78,-57,-84,-54,-83]);
+  path(c,'#392432',[10,12,15,13,11,14]);
+  line('#8b4937',1.5,9,18,14,18);
+  path(c,sdark,[-34,-9,-28,-36,-14,-44,16,-44,28,-33,34,-9]);
+  path(c,blue,[-30,-11,-24,-34,-12,-40,15,-40,24,-31,30,-11]);
+  path(c,'#338fc0',[-15,-39,14,-39,24,-31,27,-17,9,-24]);
+  line(lit,6,-27,-22,-1,-25,27,-21);
+  dot(c,sdark,0,-12,50,12);
+  dot(c,'#2c78a7',0,-14,46,9);
+  dot(c,'#154869',-1,-11,37,5);
+  line('#76c3d6',2,-40,-16,-17,-21,14,-21);
+  line('#ffb65c',2,26,-7,42,-10,46,-13);
+  c.restore();
   c.restore();
 }
 
@@ -134,19 +117,24 @@ export function keeper(){
       path(c,'#f1623b',[-5,-12,19,-34,5,-4]);path(c,gold,[-5,-12,-19,18,5,-4]);
       dot(c,skin,0,-8,4);
     }
-    // Los dedos oponen presión al pulgar y acompañan el giro de la pieza.
+    // Agarre en pinza: el pulgar cae sobre el borde izquierdo de la pieza y
+    // tres dedos la rodean por la derecha, con las puntas sobre la cara.
     const grip=1-up;
-    c.save();c.translate(-4*grip,12*grip);
-    path(c,'#211d21',[-29,45,-45,14,-42,-5,-33,-16,-20,-12,-15,11,3,32,12,40]);
-    path(c,'#653d30',[-39,12,-43,3,-30,-12,-21,-10,-20,4,-31,17,-16,37]);
-    dot(c,'#9b4f33',-32,0,12,16,.47);
-    dot(c,'#ef9959',-31,-4,10,13,.44);
-    dot(c,'#ffcb8c',-28,-7,6,7,.4);
+    const ink='#2a1713',shade='#8f4a30',lite='#ef9959';
+    // Palma bajo la pieza, que une pulgar y dedos.
+    dot(c,ink,0,34,41,20);dot(c,'#a25a38',0,33,37,16);
+    // Pulgar.
+    c.save();c.translate(-47+6*grip,12+6*grip);c.rotate(.55);
+    dot(c,ink,0,0,15,21);dot(c,shade,0,1,12,18);dot(c,lite,-1,-3,10,15);dot(c,'#ffcb8c',-2,-8,5,7);
+    path(c,'#8f4a3088',[-8,6,0,10,8,6],1.4);
     c.restore();
+    // Índice, corazón y anular.
     for(let i=0;i<3;i++){
-      const fx=40-i*3-grip*8,fy=6+i*9+grip*4;
-      dot(c,'#603428',fx,fy,11,7,-.38);
-      dot(c,'#ec995e',fx,fy-2,9,5,-.38);
+      const fx=44-i*4-grip*8,fy=-4+i*15+grip*4,r=-.12+i*.3;
+      dot(c,ink,fx,fy,15,8.5,r);
+      dot(c,shade,fx,fy,13,7,r);
+      dot(c,lite,fx-1,fy-2,11,5,r);
+      dot(c,'#ffd9a8',fx-7,fy-2,3,2,r);
     }
     c.restore();
     // La otra mano mantiene el mapa abierto.
