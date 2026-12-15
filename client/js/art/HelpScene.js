@@ -275,21 +275,36 @@ function sitter(c, x, y, u, t, k, flare) {
   c.save();
   c.translate(0, -62);
   c.rotate(-.07 + Math.sin(t * .6) * .02);
-  c.beginPath(); c.arc(0, -19, 19, 0, Math.PI * 2); edge(skin);
-  c.fillStyle = '#242237';
-  c.beginPath(); c.ellipse(-17, -14, 4, 7, 0, 0, Math.PI * 2); c.ellipse(17, -14, 4, 7, 0, 0, Math.PI * 2); c.fill();
-  c.fillStyle = ink;
-  c.beginPath(); c.ellipse(-10, -17, 2.4, 3.2, 0, 0, Math.PI * 2); c.ellipse(5, -17, 2.4, 3.2, 0, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#e0795a88';
-  c.beginPath(); c.arc(-13, -9, 3.4, 0, Math.PI * 2); c.arc(9, -9, 3.4, 0, Math.PI * 2); c.fill();
-  // sombrero de ala ancha
-  c.beginPath(); c.moveTo(-19, -27); c.quadraticCurveTo(-18, -52, 0, -52); c.quadraticCurveTo(18, -52, 19, -27); c.closePath();
-  edge(coat);
-  c.fillStyle = light;
-  c.fillRect(-19, -33, 38, 5);
-  c.beginPath(); c.ellipse(0, -28, 33, 8.5, 0, 0, Math.PI * 2); edge(coat);
-  c.strokeStyle = '#8cd6f588'; c.lineWidth = 2;
-  c.beginPath(); c.ellipse(0, -30, 28, 5, 0, Math.PI * 1.05, Math.PI * 1.7); c.stroke();
+  // Misma cabeza que el superviviente de Historia del monstruo (story/Camp.js),
+  // a escala reducida para que sea el mismo personaje en todas las pantallas.
+  const sd = '#0a1116', sblue = '#21658e', slit = '#52b6d6';
+  const ln = (color, w, ...p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.strokeStyle = color; c.lineWidth = w; c.stroke(); };
+  const pg = (color, p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fillStyle = color; c.fill(); };
+  const el = (color, ex, ey, rx, ry) => { c.beginPath(); c.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = color; c.fill(); };
+  c.save();
+  c.translate(2, -39); c.scale(.66, .66);
+  el(sd, 0, 0, 33, 32);
+  el('#201e2e', -1, 0, 29, 29);
+  el('#d48659', 6, 4, 23, 22);
+  el('#efaa6e', 12, 6, 15, 18);
+  el('#ad654c', -19, 9, 6, 7);
+  const blink = Math.abs(Math.sin(t * .76 + .9));
+  for (const ex of [1, 20]) {
+    el(sd, ex, 10, 2.7, Math.max(.5, Math.min(5, blink * 43)));
+    ln('#44262b', 2, ex - 4, 2, ex + 3, 3);
+  }
+  pg('#392432', [10, 12, 15, 13, 11, 14]);
+  ln('#8b4937', 1.5, 9, 18, 14, 18);
+  pg(sd, [-34, -9, -28, -36, -14, -44, 16, -44, 28, -33, 34, -9]);
+  pg(sblue, [-30, -11, -24, -34, -12, -40, 15, -40, 24, -31, 30, -11]);
+  pg('#338fc0', [-15, -39, 14, -39, 24, -31, 27, -17, 9, -24]);
+  ln(slit, 6, -27, -22, -1, -25, 27, -21);
+  el(sd, 0, -12, 50, 12);
+  el('#2c78a7', 0, -14, 46, 9);
+  el('#154869', -1, -11, 37, 5);
+  ln('#76c3d6', 2, -40, -16, -17, -21, 14, -21);
+  ln('#ffb65c', 2, 26, -7, 42, -10, 46, -13);
+  c.restore();
   c.restore();
   c.restore();
 }
@@ -385,7 +400,7 @@ function paint(canvas, screen, panel) {
     out.lineWidth = 1.2;
     L.pillars.forEach((px, i) => {
       for (let k = 0; k < 2; k++) {
-        const q = ((t * .5 + i * .31 + k * .5) % 1);
+        const q = (((t * .5 + i * .31 + k * .5) % 1) + 1) % 1; // t puede ser negativo en el primer fotograma
         out.globalAlpha = (1 - q) * .28 * bridge;
         out.beginPath();
         out.ellipse(px, L.deck + L.thick + h * .19, 10 + q * 34, 3 + q * 8, 0, 0, Math.PI * 2);

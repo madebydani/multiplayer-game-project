@@ -744,3 +744,6 @@ Al cerrar por captura total, Game.end recibe lastSurvivorId y excluye a ese juga
 
 ### 2026-12-15 — Claude Code — Cara y agarre del superviviente en Crónicas
 - Keeper.js (portrait) reutiliza la cabeza de story/Camp.js, escalada 3,1×, para que Vega sea el mismo personaje que en Historia del monstruo. Se quitan pecas, broche de pino y pelo castaño. El agarre de la insignia pasó a pinza: pulgar sobre el borde izquierdo, tres dedos por la derecha y palma debajo.
+
+### 2026-12-15 — Claude Code — Superviviente de «Cómo jugar»
+- HelpScene.js (sitter) usa la cabeza y el sombrero de story/Camp.js a escala .66, como en Crónicas. Además se corrige el módulo negativo de las ondas del agua (t < 0 en el primer fotograma lanzaba IndexSizeError y congelaba la animación).
