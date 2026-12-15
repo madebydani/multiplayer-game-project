@@ -1,15 +1,15 @@
 /**
- * Pantalla «Crónicas del superviviente»: la cabaña (Cabin.js) y el tablón con las insignias.
+ * Pantalla «Crónicas del superviviente»: el mirador y el expositor de insignias.
  *  - conseguidas: a color; bloqueadas: en ceniza; secretas sin descubrir: un sobre lacrado,
  *    sin nombre, descripción, icono ni categoría;
  *  - contador de completado, nota con el detalle de la insignia elegida y, con el 100 %,
  *    el interruptor de la bufanda de Aldren;
- *  - el superviviente mira la insignia que señalas.
- * Entrada: la puerta de la cabaña se abre (una franja de luz que se ensancha). Salida: se cierra.
+ *  - Vega recoge la pieza elegida en la mesa del refugio.
+ * Entrada y salida mediante un acercamiento al mirador.
  */
 import { ACHIEVEMENTS, CATEGORIES, RARITY } from './Catalog.js';
 import { Chronicles } from './Chronicles.js';
-import { badgeURL } from './Badges.js';
+import { specimen } from './Specimen.js';
 import { cabin } from './Cabin.js';
 import { synth } from '../audio/Sound.js';
 import { Settings } from '../settings.js';
@@ -18,9 +18,10 @@ const ORDER = ['supervivencia', 'ritual', 'infeccion', 'historia'];
 const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const dateFmt = (ms) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
-function creak() {
-  synth.noise({ filter: 'bandpass', freq: 420, to: 260, dur: .7, vol: .08, q: 6 });
-  synth.tone({ type: 'sawtooth', freq: 110, to: 86, dur: .6, vol: .025, attack: .08 });
+function creak(leaving=false) {
+  synth.noise({filter:'bandpass',freq:leaving?530:230,to:leaving?220:630,dur:.56,vol:.09,attack:.11,q:3});
+  synth.tone({type:'triangle',freq:leaving?118:79,to:leaving?68:123,dur:.55,vol:.065,attack:.12});
+  synth.noise({filter:'lowpass',freq:430,to:150,dur:.18,vol:.12,delay:leaving ? .32 : .57});
 }
 
 /** Lluvia sobre el tejado mientras la pantalla está abierta (un bucle de ruido filtrado). */
@@ -28,9 +29,10 @@ function rain() {
   let on = true, timer;
   const loop = () => {
     if (!on) return;
-    synth.noise({ filter: 'lowpass', freq: 1400, to: 1100, dur: 6.4, vol: .035, attack: 1.2 });
-    synth.noise({ filter: 'highpass', freq: 5200, dur: 6.4, vol: .008, attack: 1.2 });
-    timer = setTimeout(loop, 5600);
+    const pitch=1030+Math.random()*480;
+    synth.noise({filter:'lowpass',freq:pitch,to:920,dur:4.2,vol:.025,attack:1.55});
+    synth.noise({filter:'highpass',freq:5300,dur:4.3,vol:.005,attack:1.38});
+    timer=setTimeout(loop,1950+Math.random()*510);
   };
   loop();
   return () => {
@@ -51,11 +53,14 @@ export function enterChronicles(screen, back) {
   const stopRain = rain();
   const data = Chronicles.get();
   const fresh = new Set(Object.keys(data.got).filter((id) => !data.seen[id]));
-  let selected = null, look = -.45, lookTarget = -.45, raf = 0, last = 0;
-  let door = reduced ? 1 : 0, doorDir = 1, resolveExit = null;
+  let selected = null, look = 0, lookTarget = 0, raf = 0, last = 0;
+  let door = reduced ? 1 : 0, resolveExit = null;
   const start = performance.now();
 
-  // ------------------------------------------------------------------ tablón
+  // La identidad de las crónicas selladas no se escribe en atributos del DOM.
+  const entries = new WeakMap();
+  const elapsed = () => reduced ? 0 : (performance.now()-start)/1000;
+  // ------------------------------------------------------------------ expositor
   function render() {
     const d = Chronicles.get();
     const got = (a) => !!d.got[a.id];
@@ -65,16 +70,35 @@ export function enterChronicles(screen, back) {
     board.querySelector('.chron-rope i').style.width = `${pct}%`;
     const groups = ORDER.map((cat) => [CATEGORIES[cat], ACHIEVEMENTS.filter((a) => a.cat === cat && !a.secret)]);
     // los secretos van juntos y sin categoría hasta que se descubren
-    groups.push(['Sellados', ACHIEVEMENTS.filter((a) => a.secret)]);
-    grid.innerHTML = groups.map(([label, list]) => `<li class="chron-cat" aria-hidden="true">${esc(label)}</li>` + list.map((a) => {
-      const state = got(a) ? 'got' : a.secret ? 'sealed' : 'locked';
-      const label2 = state === 'sealed' ? 'Crónica sellada' : `${a.name}${state === 'got' ? '' : ' (bloqueada)'}`;
-      return `<li><button type="button" class="chron-badge ${state} rar-${a.rarity}${fresh.has(a.id) ? ' new' : ''}" data-id="${a.id}" aria-label="${esc(label2)}"><img src="${badgeURL(a, state, 128)}" alt=""></button></li>`;
-    }).join('')).join('');
+    const secrets=ACHIEVEMENTS.filter(a=>a.secret);
+    groups.push([secrets.every(got)?'Secretos descubiertos':'Sellados',secrets]);
+    const scroll=grid.scrollTop;
+    grid.replaceChildren();
+    for(const [label,list] of groups){
+      const section=document.createElement('li');
+      section.className='chron-group';
+      section.innerHTML=`<h3>${esc(label)}</h3><div></div>`;
+      const row=section.lastElementChild;
+      for(const a of list){
+        const state=got(a)?'got':a.secret?'sealed':'locked';
+        const b=document.createElement('button');
+        b.type='button';
+        b.className='chron-badge '+state;
+        if(fresh.has(a.id))b.classList.add('new');
+        if(selected===a)b.classList.add('sel');
+        b.setAttribute('aria-label',state==='sealed'?'Crónica sellada':a.name+(state==='locked'?' (bloqueada)':''));
+        b.setAttribute('aria-pressed',String(selected===a));
+        const img=new Image();
+        img.alt='';img.src=specimen(a,state).url;
+        b.append(img);entries.set(b,a);row.append(b);
+      }
+      grid.append(section);
+    }
+    grid.scrollTop=scroll;
     const scarf = board.querySelector('.chron-scarf');
     scarf.hidden = !d.scarf;
     scarf.querySelector('input').checked = d.scarf && d.wear;
-    if (!selected) showNote(null);
+    showNote(selected);
   }
 
   function showNote(a) {
@@ -82,36 +106,42 @@ export function enterChronicles(screen, back) {
     const d = Chronicles.get();
     if (!a) {
       const n = Object.keys(d.got).length;
-      note.innerHTML = `<p class="cn-hint">${n ? 'Elige una insignia para leer su crónica.' : 'El tablón está vacío. Cada huida, cada caída y cada secreto dejarán aquí su marca.'}</p>`;
+      note.innerHTML = `<p class="cn-hint">${n ? 'Elige una insignia para leer su crónica.' : 'Elige una insignia para descubrir cómo conseguirla.'}</p>`;
       return;
     }
     const got = !!d.got[a.id], sealed = a.secret && !got;
     const rar = RARITY[a.rarity];
     note.className = `chron-note rar-${sealed ? 'sealed' : a.rarity}`;
     note.innerHTML = sealed
-      ? `<img src="${badgeURL(a, 'sealed', 128)}" alt=""><div><small>Crónica sellada</small><h3>???</h3><p>Hay cosas en este bosque que solo se cuentan a quien las vive.</p></div>`
-      : `<img src="${badgeURL(a, got ? 'got' : 'locked', 128)}" alt=""><div><small>${esc(CATEGORIES[a.cat])} · ${rar.name}</small><h3>${esc(a.name)}</h3><p>${esc(a.desc)}</p><em>${got ? `Conseguida el ${dateFmt(d.got[a.id])}` : 'Aún no la has conseguido'}</em></div>`;
+      ? `<img src="${specimen(a, 'sealed').url}" alt=""><div><h3>Crónica sellada</h3><p>Hay cosas en este bosque que solo se cuentan a quien las vive.</p></div>`
+      : `<img src="${specimen(a, got ? 'got' : 'locked').url}" alt=""><div><small>${esc(CATEGORIES[a.cat])} · ${rar.name}</small><h3>${esc(a.name)}</h3><p>${esc(a.desc)}</p><em>${got ? `Conseguida el ${dateFmt(d.got[a.id])}` : 'Aún no la has conseguido'}</em></div>`;
   }
 
   /** El superviviente gira la cabeza hacia la insignia señalada. */
   function aimAt(el) {
-    if (!el) return (lookTarget = -.45);
-    const r = el.getBoundingClientRect(), cr = canvas.getBoundingClientRect();
-    const narrow = cr.width < cr.height * 1.05;
-    const hx = cr.left + cr.width * (narrow ? .55 : .31), hy = cr.top + cr.height * (narrow ? .66 : .64);
-    const a = Math.atan2(r.top + r.height / 2 - hy, r.left + r.width / 2 - hx);
-    lookTarget = Math.max(-2.6, Math.min(-.15, a)); // siempre de espaldas, hacia el tablón
+    if (!el) return (lookTarget=0);
+    const r=el.getBoundingClientRect(),g=grid.getBoundingClientRect();
+    lookTarget=Math.max(-1,Math.min(1,2*(r.top+r.height/2-g.top)/g.height-1));
   }
 
   on(grid, 'click', (e) => {
     const b = e.target.closest('.chron-badge');
     if (!b) return;
-    const a = ACHIEVEMENTS.find((x) => x.id === b.dataset.id);
-    grid.querySelectorAll('.chron-badge.sel').forEach((x) => x.classList.remove('sel'));
+    const a = entries.get(b);
+    grid.querySelectorAll('.chron-badge.sel').forEach((x) => {x.classList.remove('sel');x.setAttribute('aria-pressed','false');});
+    b.setAttribute('aria-pressed','true');
     b.classList.add('sel');
     b.classList.remove('new');
+    fresh.delete(a.id);
+    aimAt(b);
     showNote(a);
-    synth.noise({ filter: 'bandpass', freq: 1800, to: 900, dur: .05, vol: .03, q: 3 });
+    const state=Chronicles.has(a.id)?'got':a.secret?'sealed':'locked';
+    scene.choose(specimen(a,state),elapsed(),reduced);
+    if(reduced)drawStill();
+    if(!reduced)note.animate([{opacity:.4,translate:'0 6px'},{opacity:1,translate:'0 0'}],{duration:320});
+    const paper=state==='sealed';
+    synth.noise({filter:'bandpass',freq:paper?3200:980,to:paper?1300:380,dur:paper ? .35 : .14,vol:.09,attack:.035});
+    if(!paper)for(const freq of [733,1099])synth.tone({freq,dur:.47,vol:.034,delay:reduced?0:.32});
   });
   for (const type of ['pointerover', 'focusin']) {
     on(grid, type, (e) => {
@@ -119,7 +149,7 @@ export function enterChronicles(screen, back) {
       if (b) aimAt(b);
     });
   }
-  on(grid, 'pointerleave', () => aimAt(selected ? grid.querySelector(`[data-id="${selected.id}"]`) : null));
+  on(grid, 'pointerleave', () => aimAt(grid.querySelector('.sel')));
   on(board.querySelector('.chron-scarf input'), 'change', (e) => Chronicles.setWear(e.target.checked));
   on(window, 'keydown', (e) => {
     if (e.key === 'Escape' && !document.querySelector('.chron-reward')) {
@@ -128,57 +158,50 @@ export function enterChronicles(screen, back) {
     }
   });
   const unsub = Chronicles.on((type) => {
-    if (type === 'unlock' || type === 'wear') render();
+    if (type === 'unlock' || type === 'wear') {
+      render();
+      if(selected && type==='unlock' && Chronicles.has(selected.id)){
+        scene.choose(specimen(selected,'got'),elapsed(),reduced);
+      }
+      if(reduced)drawStill();
+    }
   });
 
   // ------------------------------------------------------------------ escena
+  function drawStill(){
+    scene.draw(0,{angle:0,scarf:Chronicles.wearingScarf()});
+  }
   function measure() {
-    const cr = canvas.getBoundingClientRect(), br = board.getBoundingClientRect();
-    scene.layout({ x: br.left - cr.left, y: br.top - cr.top, w: br.width, h: br.height });
+    // Medir sin el zoom de entrada para mantener el mueble sobre la mesa.
+    scene.layout({x:board.offsetLeft,y:board.offsetTop,w:board.offsetWidth,h:board.offsetHeight});
+    if(reduced)drawStill();
   }
   const ro = new ResizeObserver(measure);
   ro.observe(screen);
+  ro.observe(board);
 
+  let closing,initial;
   function frame(now) {
-    const t = (now - start) / 1000;
-    if (now - last >= 32 || door < 1) {
-      last = now;
-      look += (lookTarget - look) * .12;
-      scene.draw(reduced ? 0 : t, { angle: look, scarf: Chronicles.wearingScarf(), still: reduced });
-      // la puerta: una franja de luz que se ensancha (o se cierra al salir)
-      if (door < 1 || doorDir < 0) {
-        door = Math.max(0, Math.min(1, door + doorDir * (doorDir > 0 ? .045 : .07)));
-        const c = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
-        const k = 1 - (1 - door) ** 3, gap = W * k;
-        c.fillStyle = '#060504';
-        c.fillRect(0, 0, (W - gap) / 2, H);
-        c.fillRect((W + gap) / 2, 0, (W - gap) / 2, H);
-        if (door < 1) {
-          const g = c.createLinearGradient((W - gap) / 2 - 30, 0, (W - gap) / 2 + 30, 0);
-          g.addColorStop(0, 'rgba(255,190,120,0)');
-          g.addColorStop(.5, `rgba(255,190,120,${.5 * (1 - door)})`);
-          g.addColorStop(1, 'rgba(255,190,120,0)');
-          c.fillStyle = g;
-          c.fillRect((W - gap) / 2 - 30, 0, 60, H);
-          c.fillRect((W + gap) / 2 - 30, 0, 60, H);
-        }
-        screen.style.setProperty('--door', door.toFixed(3));
-        if (doorDir < 0 && door <= 0 && resolveExit) {
-          const r = resolveExit;
-          resolveExit = null;
-          r();
-          return;
-        }
-      }
+    const t=(now-start)/1000;
+    const p=reduced?1:closing===undefined?Math.min(1,t/.88):initial*Math.max(0,1-(now-closing)/540);
+    door=p*p*(3-2*p);
+    if(now-last>=30 || door<1 || closing!==undefined){
+      last=now;
+      look+=(lookTarget-look)*.13;
+      scene.draw(t,{angle:look,scarf:Chronicles.wearingScarf()});
+      screen.style.setProperty('--door',String(door));
     }
-    raf = requestAnimationFrame(frame);
+    if(closing!==undefined && door===0){resolveExit?.();return;}
+    raf=requestAnimationFrame(frame);
   }
 
   render();
-  requestAnimationFrame(() => {
+  raf=requestAnimationFrame(() => {
     measure();
-    if (!reduced) creak();
-    raf = requestAnimationFrame(frame);
+    if (!reduced) {
+      creak(true);
+      raf = requestAnimationFrame(frame);
+    }
     board.querySelector('.chron-badge')?.focus({ preventScroll: true });
   });
   screen.style.setProperty('--door', reduced ? '1' : '0');
@@ -201,7 +224,7 @@ export function enterChronicles(screen, back) {
         return Promise.resolve();
       }
       creak();
-      doorDir = -1;
+      initial=door;closing=performance.now();
       return new Promise((resolve) => {
         resolveExit = () => {
           stop();

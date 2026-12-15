@@ -315,3 +315,7 @@ El golpe contra las tablas pivota el sprite hacia la puerta y usa el mismo ritmo
 ### 2026-12-15 — Unirse a partida
 - Escena exclusiva del modo normal con el Mergo de portada, hombro elevado, brazo articulado, letrero de madera suspendido, ambiente de bosque y efectos sintetizados. Se mantienen los controles HTML. Sin cambios en Mergo Hard ni en 67.
 - Brave en siete tamaños de ventana, entrada, escritura y regreso. Invitación por URL entre dos clientes locales con movimiento reducido y acceso con Enter. npm test 94/94.
+
+### 2026-12-15 — Crónicas del superviviente en el mirador
+- Nuevo retrato animado de Vega, mesa con mapa y farol, refugio con vistas al lago, expositor de fieltro y metal, fichas de archivo y sobres lacrados. Al seleccionar una crónica se sincronizan la mano, el giro de la pieza y el sonido de papel o metal. El catálogo y el progreso permanecen intactos.
+- Comprobadas las 26 fichas en siete tamaños de ventana y el encuadre cuadrado. Los nueve sobres pendientes comparten imagen, etiqueta y mensaje. Verificados movimiento reducido, preferencia de bufanda con datos de prueba, retorno con botón y Escape. npm test 100/100 antes y después.

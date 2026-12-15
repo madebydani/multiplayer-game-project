@@ -301,6 +301,11 @@ Sin tareas en curso. El último cambio terminado figura en la sección 12.
 
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
 
+### 2026-12-15 — Codex — El refugio de las Crónicas
+- Reconstrucción visual limitada al expositor. Cabin.js pinta el paisaje, la lluvia, la mesa y el farol. Keeper.js dibuja a Vega e interpola la recogida de la pieza y el movimiento de la cabeza. Specimen.js monta los grabados de Badges.js en nuevos aros y usa un único sobre para todos los secretos bloqueados.
+- Board.js guarda la relación entre botones y fichas en un WeakMap. No incluir identificador, nombre, categoría ni rareza de los secretos sin descubrir en atributos, texto, imágenes o sonidos. El perfil de movimiento reducido usa poses fijas. Los estilos de pantalla están en chronicles.css.
+- Sin cambios en Catalog.js, Chronicles.js, las notificaciones, la recompensa, el modo 67 ni otros menús. npm test 100/100 antes y después. Brave con perfil aislado, 26 fichas en siete tamaños, sobres idénticos, alternancia de bufanda, Escape y Volver.
+
 ### 2026-12-15 — Claude Code — Crónicas del superviviente (logros) y bufanda de Aldren
 - **Petición**: sistema completo de logros en una sección nueva del menú, «Crónicas del superviviente»: escena propia (el superviviente azul en una cabaña frente a un tablón de insignias), 20–30 logros con icono ilustrado propio (sin emojis), rarezas, contador, secretos ocultos del todo, sin revelar al jefe secreto, notificación animada con sonido que no estorbe, guardado persistente, válido en solitario y multijugador, sin contar acciones de depuración, y al 100 % la bufanda de Aldren (solo estética) con animación. Modular. Sin tocar el 67.
 - **Módulos** (`client/js/chronicles/`):
