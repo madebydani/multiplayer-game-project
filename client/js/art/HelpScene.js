@@ -271,10 +271,10 @@ function sitter(c, x, y, u, t, k, flare) {
   c.beginPath(); c.ellipse(31.5, -1.6, 2.4, 3.4, 0, 0, Math.PI * 2); c.fill();
   c.fillStyle = ink;
   c.fillRect(25, -11, 13, 3.4); c.fillRect(25, 4, 13, 3);
-  // cabeza girada hacia la luna
+  // cabeza de frente
   c.save();
   c.translate(0, -62);
-  c.rotate(-.07 + Math.sin(t * .6) * .02);
+  c.rotate(Math.sin(t * .6) * .02);
   // Misma cabeza que el superviviente de Historia del monstruo (story/Camp.js),
   // a escala reducida para que sea el mismo personaje en todas las pantallas.
   const sd = '#0a1116', sblue = '#21658e', slit = '#52b6d6';
@@ -285,16 +285,17 @@ function sitter(c, x, y, u, t, k, flare) {
   c.translate(2, -24); c.scale(.85, .85);
   el(sd, 0, 0, 33, 32);
   el('#201e2e', -1, 0, 29, 29);
-  el('#d48659', 6, 4, 23, 22);
-  el('#efaa6e', 12, 6, 15, 18);
-  el('#ad654c', -19, 9, 6, 7);
+  el('#d48659', 0, 4, 25, 22);
+  el('#efaa6e', 0, 6, 17, 18);
+  el('#ad654c', -24, 9, 6, 7);
+  el('#ad654c', 24, 9, 6, 7);
   const blink = Math.abs(Math.sin(t * .76 + .9));
-  for (const ex of [1, 20]) {
+  for (const ex of [-10, 10]) {
     el(sd, ex, 10, 2.7, Math.max(.5, Math.min(5, blink * 43)));
-    ln('#44262b', 2, ex - 4, 2, ex + 3, 3);
+    ln('#44262b', 2, ex - 5, 3, ex + 5, 3);
   }
-  pg('#392432', [10, 12, 15, 13, 11, 14]);
-  ln('#8b4937', 1.5, 9, 18, 14, 18);
+  pg('#392432', [-2, 13, 2, 13, 0, 15]);
+  ln('#8b4937', 1.5, -5, 19, 5, 19);
   pg(sd, [-34, -9, -28, -36, -14, -44, 16, -44, 28, -33, 34, -9]);
   pg(sblue, [-30, -11, -24, -34, -12, -40, 15, -40, 24, -31, 30, -11]);
   pg('#338fc0', [-15, -39, 14, -39, 24, -31, 27, -17, 9, -24]);

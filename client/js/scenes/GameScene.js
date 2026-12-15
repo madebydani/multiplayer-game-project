@@ -1078,8 +1078,10 @@ export class GameScene extends Phaser.Scene {
         if (hs) near = { hideAction: this.myRole === 'monster' ? 'search' : 'hide', kind: hs.kind };
       }
       if (this.lastState && this.lastState.me.f & C.F.SPECTRAL) near = { spectralReturn: true };
-      // Monstruo junto a una puerta y sin objeto cerca: F la atranca con maderas, y E (mantenida) las rompe
-      if (!near && this.myRole === 'monster') {
+      // Junto a una puerta y sin objeto cerca: F la atranca con maderas (monstruo, o superviviente con maderas) y el monstruo las rompe con E mantenida
+      // El superviviente solo ve el aviso de poner si le quedan maderas en la mochila
+      const canPlank = this.myRole === 'monster' || (this.lastState && (this.lastState.me.pk ?? 0) > 0);
+      if (!near && canPlank) {
         const R = C.MONSTER.DOOR_RANGE;
         let planked = false;
         for (const h of this.map.houses) {
@@ -1091,7 +1093,7 @@ export class GameScene extends Phaser.Scene {
             else near = { door: true };
           }
         }
-        if (!near && planked) near = { breakDoor: true };
+        if (!near && planked && this.myRole === 'monster') near = { breakDoor: true };
       }
       store.hud.setPickupHint(this.ended ? null : near);
       if (this.lastState) store.hud.update(this.lastState);
