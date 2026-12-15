@@ -302,7 +302,7 @@ Sin tareas en curso. El último cambio terminado figura en la sección 12.
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
 
 ### 2026-12-15 — Claude Code — Superviviente de Cómo jugar mira de frente
-- `HelpScene.js`: la cabeza deja de estar girada hacia la luna: cara, ojos, cejas, nariz, boca y orejas simétricos, sin inclinación. Mismo personaje, sombrero y cuerpo.
+- Cejas suaves y arqueadas (curva) para una expresión más calmada; el resto de la cara no cambia. `HelpScene.js`: la cabeza deja de estar girada hacia la luna: cara, ojos, cejas, nariz, boca y orejas simétricos, sin inclinación. Mismo personaje, sombrero y cuerpo.
 
 ### 2026-12-15 — Claude Code — Aviso de poner maderas para el superviviente
 - Al acercarse a una puerta libre con maderas en la mochila, el superviviente ve ahora «F · Poner maderas en la puerta» (antes el aviso solo existía para el monstruo). Sin maderas no aparece. El aviso de romper (E mantenida) sigue siendo solo del monstruo. `GameScene.js` (bloque de la pista de objeto cercano). Comprobado en partida forzando `pk`.

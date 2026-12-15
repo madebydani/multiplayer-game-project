@@ -292,7 +292,9 @@ function sitter(c, x, y, u, t, k, flare) {
   const blink = Math.abs(Math.sin(t * .76 + .9));
   for (const ex of [-10, 10]) {
     el(sd, ex, 10, 2.7, Math.max(.5, Math.min(5, blink * 43)));
-    ln('#44262b', 2, ex - 5, 3, ex + 5, 3);
+    // ceja suave y arqueada (más serena que una línea recta)
+    c.beginPath(); c.moveTo(ex - 5.5, 3); c.quadraticCurveTo(ex, -1.5, ex + 5.5, 3);
+    c.strokeStyle = '#44262b'; c.lineWidth = 2; c.lineCap = 'round'; c.stroke();
   }
   pg('#392432', [-2, 13, 2, 13, 0, 15]);
   ln('#8b4937', 1.5, -5, 19, 5, 19);
