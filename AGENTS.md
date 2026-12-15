@@ -304,6 +304,9 @@ Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo,
 ### 2026-12-15 — Claude Code — Superviviente de Cómo jugar mira de frente
 - Cejas suaves y arqueadas (curva) para una expresión más calmada; el resto de la cara no cambia. `HelpScene.js`: la cabeza deja de estar girada hacia la luna: cara, ojos, cejas, nariz, boca y orejas simétricos, sin inclinación. Mismo personaje, sombrero y cuerpo.
 
+### 2026-12-16 — Claude Code — Presentación: «Aprendizaje obtenido»
+- La última diapositiva («Lo que nos llevamos») pasa a ser «Aprendizaje obtenido», con cuatro tarjetas: animaciones con IA, escenarios y mecánicas, trabajo en grupo y supervisar lo que genera la IA. `.pptx` y `.pdf` regenerados.
+
 ### 2026-12-16 — Claude Code — Presentación: latencia y PDF
 - Cifras de latencia de los autores en la diapositiva del hosting: **250 ms** con el servidor fuera de Europa y **35 ms** en la región EU (`LAT` en `build.js`). Se añade `docs/presentacion/HUNTED_presentacion.pdf`, generado con LibreOffice sin ventana (`soffice --headless --convert-to pdf`, perfil aparte para no tocar el del usuario). Revisadas las 16 páginas renderizadas: sin desbordes ni solapes.
 

@@ -378,13 +378,13 @@ const LAT = { before: 250, after: 35 };
   ], { x: 0.6, y: 6.15, w: 12.13, h: 0.55, fontSize: 15, valign: 'middle', align: 'center' });
   s.addNotes('[0:15] Las IAs implementan, pero las decisiones son nuestras. Según el registro de trabajo de AGENTS.md: Codex se ha centrado en lo visual y las animaciones (menús animados, escenas de captura y transformación, podio, historia del monstruo, refugio de las Crónicas, música y ambiente) y Claude Code, en las reglas y el código (generador de mapas, Ritual, maderas, objetos, bots, servidor, combate de Mergo, sistema de Crónicas, pruebas y documentación). AGENTS.md es la memoria compartida: si una IA se queda sin contexto, la otra continúa donde se quedó.');
 
-  // ---- Cierre
-  s = content('Lo que nos llevamos', 'Cómo se hizo');
+  // ---- Aprendizaje obtenido
+  s = content('Aprendizaje obtenido', 'Cómo se hizo');
   const learn = [
-    ['FaServer', 'El servidor manda', 'Quien decide las reglas tiene que ser uno solo.', RED],
-    ['FaCodeBranch', 'Reglas compartidas', 'Un único código evita que cliente y servidor se contradigan.', TEAL],
-    ['FaVial', 'Medir antes de ajustar', 'Simular y probar da datos, no opiniones.', RED],
-    ['FaFileAlt', 'Documentar', 'Lo que se anota se puede retomar, también con IA.', TEAL],
+    ['FaMagic', 'Animaciones con IA', 'Pedir y afinar animaciones y menús animados, y probarlos en el juego.', RED],
+    ['FaMapMarkedAlt', 'Escenarios y mecánicas', 'Crear mapas, reglas y objetos con la IA y ajustarlos jugando.', TEAL],
+    ['FaUsers', 'Trabajo en grupo', 'Organizar las tareas entre los dos y con dos IA, con un repositorio y un documento común.', RED],
+    ['FaClipboardCheck', 'Supervisar', 'Revisar y probar lo que genera la IA: nosotros decidimos y comprobamos.', TEAL],
   ];
   for (let i = 0; i < learn.length; i++) {
     const [ic, h, d, bg] = learn[i];
@@ -395,7 +395,7 @@ const LAT = { before: 250, after: 35 };
     txt(s, d, { x: x + 0.25, y: 3.95, w: 2.45, h: 1.4, fontSize: 15, color: SAND });
   }
   txt(s, 'github.com/madebydani/multiplayer-game-project   ·   github.com/manelmolimanso-bit/Llista-de-la-compra', { x: 0.6, y: 5.95, w: 12.13, h: 0.5, fontSize: 14, color: MUTED, align: 'center' });
-  s.addNotes('[0:10] Cuatro ideas para llevarse. Fin de la presentación. Tiempo del PowerPoint: unos 5 min 50 s.');
+  s.addNotes('[0:10] Lo que hemos aprendido: a pedirle animaciones y menús a la IA y afinarlos, a crear escenarios y mecánicas con ella, a organizarnos como grupo (dos personas y dos IA) y, sobre todo, a supervisar: revisar y probar lo que genera. Fin de la presentación. Tiempo del PowerPoint: unos 5 min 50 s.');
 
   // ---- Menús en directo
   await pres.writeFile({ fileName: OUT });
