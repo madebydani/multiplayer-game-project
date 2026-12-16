@@ -98,6 +98,8 @@ export function keeper(){
     sleeve(c,ex,ey,x-6,y+34,36,26);
     c.save();c.translate(x,y);c.rotate(-.16+up*.22+.05*sin(t*.9));
     dot(c,dark,0,20,37,37);dot(c,'#603731',0,17,32,32);
+    // Palma debajo de la pieza (no por delante): la pieza descansa sobre ella.
+    dot(c,'#2a1713',0,34,41,20);dot(c,'#a25a38',0,33,37,16);
     for(let i=0;i<3;i++)dot(c,skin,27+i*5,4-i*11,9,13);
     if(current){
       c.save();c.scale(.83+.17*up,.09+.91*up);
@@ -121,8 +123,6 @@ export function keeper(){
     // tres dedos la rodean por la derecha, con las puntas sobre la cara.
     const grip=1-up;
     const ink='#2a1713',shade='#8f4a30',lite='#ef9959';
-    // Palma bajo la pieza, que une pulgar y dedos.
-    dot(c,ink,0,34,41,20);dot(c,'#a25a38',0,33,37,16);
     // Pulgar.
     c.save();c.translate(-47+6*grip,12+6*grip);c.rotate(.55);
     dot(c,ink,0,0,15,21);dot(c,shade,0,1,12,18);dot(c,lite,-1,-3,10,15);dot(c,'#ffcb8c',-2,-8,5,7);
