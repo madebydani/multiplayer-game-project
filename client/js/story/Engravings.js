@@ -44,7 +44,12 @@ function village(c){
     for(let i=0;i<6;i++)path(c,'#986242',[-11+i*8,-39,8+i*8,-10],1);
     c.restore();
   };
-  house(-59,28,.76);house(50,27,.64);house(8,56,1);
+  // Suelo: sin él, las casas «flotaban» sobre las copas y los huecos entre los pinos.
+  // Una loma al fondo (donde se apoyan las dos casas pequeñas) y otra delante para la grande.
+  path(c,soot,[-140,58.5,-59,54.6,50,49.4,140,45,140,140,-140,140]);
+  house(-59,28,.76);house(50,27,.64);
+  path(c,soot,[-140,101,-70,94,-30,89.5,8,91,50,89.5,100,96,140,104,140,140,-140,140]);
+  house(8,56,1);
   path(c,gold,[-12,84,-20,97,5,107,-21,128,19,128,19,107,-10,95,-8,84]);
 }
 
