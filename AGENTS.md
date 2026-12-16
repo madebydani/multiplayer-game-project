@@ -304,6 +304,9 @@ Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo,
 ### 2026-12-15 — Claude Code — Superviviente de Cómo jugar mira de frente
 - Cejas suaves y arqueadas (curva) para una expresión más calmada; el resto de la cara no cambia. `HelpScene.js`: la cabeza deja de estar girada hacia la luna: cara, ojos, cejas, nariz, boca y orejas simétricos, sin inclinación. Mismo personaje, sombrero y cuerpo.
 
+### 2026-12-16 — Claude Code — PDF con las capturas del gorro nuevo
+- Comprobado en el navegador que el gorro de Vega se ve bien en Cómo jugar, Historia del monstruo y Crónicas. Capturas de esos tres menús (`docs/presentacion/img/menu-ayuda.jpg`, `menu-historia.jpg` y `menu-cronicas.jpg`) rehechas y PDF regenerado.
+
 ### 2026-12-16 — Claude Code — Gorro de Vega sin «hueco»
 - El óvalo azul oscuro (`#154869`) sobre el ala del gorro parecía el hueco por donde entra la cabeza, y daba la impresión de gorro mal puesto. Se ha quitado en las tres versiones de la misma cabeza: `chronicles/Keeper.js` (Crónicas), `story/Camp.js` (Historia del monstruo) y `art/HelpScene.js` (Cómo jugar). El ala queda como una sola superficie con la copa encima.
 
