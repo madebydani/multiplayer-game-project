@@ -145,7 +145,6 @@ function reader(c,t,power,opening,turn,direction,turningCover,inspect,damaged){
   line(lit,6,-27,-22,-1,-25,27,-21);
   dot(c,dark,0,-12,50,12);
   dot(c,'#2c78a7',0,-14,46,9);
-  dot(c,'#154869',-1,-11,37,5);
   line('#76c3d6',2,-40,-16,-17,-21,14,-21);
   line(rim,2,26,-7,42,-10,46,-13);
   c.restore();
