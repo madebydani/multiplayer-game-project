@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
     const ventana = new BrowserWindow({
         width: 1280,
         height: 720,
-        title: 'HUNTED v10.0',
+        title: 'HUNTED',
         autoHideMenuBar: true,
         backgroundColor: '#05131e',
         webPreferences: {

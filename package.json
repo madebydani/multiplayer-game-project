@@ -1,6 +1,6 @@
 {
   "name": "hunted",
-  "version": "10.0.0",
+  "version": "1.0.0",
   "description": "HUNTED - videojuego multijugador online de persecuci\u00f3n e infecci\u00f3n (Phaser 3 + Socket.IO)",
   "main": "desktop-main.js",
   "scripts": {

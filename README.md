@@ -1,43 +1,34 @@
-# HUNTED v10.0
+# HUNTED
 
-## Actualización gráfica
+*Si te atrapan, cambias de bando.*
 
-La V10 conserva la cámara cenital en 2D, los personajes, las reglas y los controles de la V9. Para cada partida, el cliente viste el mapa que genera el juego con nuevas texturas y sombras que responden a la posición del jugador.
+Videojuego multijugador online de **persecución e infección** para navegador (ordenador y móvil). Un jugador empieza como **monstruo**; cada superviviente que atrapa se transforma en monstruo y se une a la cacería. Los supervivientes ganan si completan el Ritual del mapa antes de que acabe el tiempo.
 
-- En el bosque, la lluvia cae entre las copas y deja pequeñas ondas. La luz de las puertas se proyecta hacia fuera.
-- En el instituto, las paredes muestran hormigón desgastado, conductos y zócalos. Los reflejos de los fluorescentes siguen los cambios de luz sobre las baldosas.
+**Jugar ahora:** <https://hunted-game.onrender.com/> (el servidor gratuito se duerme tras unos 15 minutos sin jugadores; la primera carga puede tardar un poco).
 
-### Inicio rápido
+> Proyecto de 2.º de DAM de **Daniel Chorro** y **Manel Molinera**, desarrollado con ayuda de agentes de IA (Codex y Claude Code). Los escenarios, personajes y sonidos se generan por código.
+
+## Capturas
+
+| Pantalla de título | Partida rápida (sala) |
+|---|---|
+| ![Pantalla de título](docs/capturas/01-titulo.jpg) | ![Sala de partida rápida](docs/capturas/02-sala.jpg) |
+
+| Crónicas del superviviente (logros) | Partida en el bosque (como monstruo) |
+|---|---|
+| ![Crónicas del superviviente](docs/capturas/04-cronicas.jpg) | ![Partida en el bosque](docs/capturas/03-partida-bosque.jpg) |
+
+![Partida en el instituto abandonado](docs/capturas/05-partida-instituto.jpg)
+
+## Inicio rápido
 
 Con Node.js 22.5 o posterior, abre una terminal en la carpeta `hunted` y ejecuta `npm install` la primera vez. Para abrir el juego en ventana, ejecuta `npm run desktop`. Para jugar en el navegador, ejecuta `npm start` y abre `http://localhost:3000`. Usa un solo modo de inicio a la vez porque ambos emplean el puerto 3000.
 
-### Rendimiento
+## Gráficos y rendimiento
 
-El juego empieza a resolución nativa. Si durante varias mediciones seguidas baja de 34 FPS, reduce la resolución interna del escenario. Cuando hay margen suficiente vuelve a aumentarla. El área visible, la interfaz HTML y el reloj de la partida se mantienen. No hay un límite fijo de 30 FPS. En Ajustes puedes reducir el movimiento de los efectos.
+El juego empieza a resolución nativa. Si durante varias mediciones seguidas baja de 34 FPS, reduce la resolución interna del escenario y, cuando hay margen, vuelve a aumentarla. En Ajustes puedes reducir el movimiento de los efectos. WebGL añade reflejos dinámicos y relieve aparente; en dispositivos con Canvas se conservan las texturas, las sombras y las partículas (`http://localhost:3000/?render=canvas` fuerza ese modo).
 
-WebGL añade reflejos dinámicos, relieve aparente y la sombra animada del personaje local. Los efectos se aplican antes de la capa de oscuridad para respetar la visibilidad de cada equipo. En dispositivos con Canvas se conservan las texturas nuevas, las sombras del entorno y las partículas. Puedes probar este modo abriendo `http://localhost:3000/?render=canvas`.
-
-Los siete atlas ilustrados con IA se incluyen en `client/assets/ultra/`. El cliente prepara las texturas en `client/js/art/Materials.js` y dibuja los suelos y muros en `Terrain.js` y `Structure.js`. Los módulos de `client/js/systems/` gestionan el relieve (`SurfaceLight.js`), las sombras (`Projection.js`), el ambiente (`Atmosphere.js` y `Weather.js`) y la resolución (`Resolution.js`).
-
-## Historial
-
-**V9** incorporó una portada inspirada en el monstruo original, retratos en la sala, iconos de equipo, resolución dinámica y nuevos escenarios.
-
-**V8:** 168 PNG de 128×128 (28 vistas, cuatro orientaciones por personaje, cuatro fotogramas de marcha y dos de reposo por dirección); monstruo original encapuchado de los bocetos. Se mantiene la cara visible al mirar hacia abajo y se muestran perfiles o espalda al girar. Bots monstruo menos agresivos en los tres niveles: detectan a menor distancia, reaccionan más despacio y usan menos habilidades. Los bots supervivientes reaccionan antes, evalúan conjuntamente las amenazas de su planta y calculan rutas transitables de huida mediante BFS local acotada; usan más sus habilidades, objetos y escondites. No se modifican las velocidades base, las reglas de captura, el sprint ni Manada. Se mantienen los recursos y la configuración Electron de V7.
-
-**V7:** skins de los bocetos aprobados: Elon Musk, El Xokas, Mbappé, Pedro Sánchez, Anotop at (inspirado en Feijóo), La Falete y monstruo con máscara de hockey. 42 fotogramas PNG transparentes, con animaciones de marcha y reposo. El rostro permanece visible con una ligera inclinación al moverse. Se conservan las reglas, dificultad y optimizaciones de V6.
-
-**V6:** dificultad reducida en Fácil, Normal y Experto; sprites originales de seis personajes asignados por el color único de la sala y monstruo con máscara de hockey. Se evita repetir el recorte de objetos si la cámara sigue en las mismas celdas, la búsqueda de objetos cercanos se hace solo al actualizar el HUD y los efectos del HUD se regeneran únicamente si cambian. Sin cambios en velocidad base, colisiones, simulación de red, sprint ni Manada. Los gráficos son caricaturas, no fotos.
-
-**V5:** Manada solo puede usarla el monstruo inicial, una vez por partida, desde la mitad y mientras no haya capturado a ningún superviviente. Los monstruos transformados o de sustitución no pueden usarla. Se conserva Electron y el resto de V4.
-
-**V4:** nueva dificultad Fácil seleccionable en la sala: bots con menos visión, reacción más lenta, más pausas, menor frecuencia de habilidades y memoria de persecución más corta. Normal y Experto conservan sus ajustes. El límite de sprint de V3 sigue vigente.
-
-**V3:** conserva los bots ajustados de V2. Cada monstruo tiene dos sprints de 5 segundos por partida; el HUD muestra los usos restantes. Los supervivientes no cambian.
-
-Videojuego multijugador online de **persecución e infección** para navegador (ordenador y móvil). Un jugador empieza como **monstruo**; cada superviviente que atrapa se transforma en monstruo y se une a la cacería. Los supervivientes ganan si al menos uno aguanta hasta que se acaba el tiempo.
-
-> Proyecto de 2º de DAM. Desarrollado con ayuda de Claude Code. Los escenarios y sonidos se generan por código; los personajes V8 usan ilustraciones generadas para los bocetos del proyecto. Son caricaturas ficticias.
+Los atlas ilustrados se incluyen en `client/assets/ultra/`. El cliente prepara las texturas en `client/js/art/Materials.js` y dibuja los suelos y muros en `Terrain.js` y `Structure.js`. Los módulos de `client/js/systems/` gestionan el relieve (`SurfaceLight.js`), las sombras (`Projection.js`), el ambiente (`Atmosphere.js` y `Weather.js`) y la resolución (`Resolution.js`).
 
 ---
 
@@ -253,7 +244,7 @@ En la sala de espera, el anfitrión puede **rellenar con bots** (de 0 hasta comp
 | **Normal** | Piensa más despacio, ve menos, se mueve con algo de imprecisión y usa habilidades y objetos solo a veces. |
 | **Experto** | Reacciona rápido, ve más lejos, se adelanta a tu dirección de huida y usa habilidades y objetos con más frecuencia que Normal (Embestida, Sprint, Manada, Destello, Teletransporte, humo...). |
 
-- Ajuste V8: los monstruos de los tres niveles reaccionan más despacio, detectan a menos distancia y usan menos habilidades; los supervivientes tienen parámetros separados, reaccionan antes, escogen rutas de huida transitables y aprovechan mejor los recursos defensivos. Las velocidades base y las reglas de los jugadores no cambian.
+- Ajuste de bots: los monstruos de los tres niveles reaccionan más despacio, detectan a menos distancia y usan menos habilidades; los supervivientes tienen parámetros separados, reaccionan antes, escogen rutas de huida transitables y aprovechan mejor los recursos defensivos. Las velocidades base y las reglas de los jugadores no cambian.
 - Así se puede jugar **solo** (1 persona + bots), en pareja o como se quiera.
 - Los bots **no hacen trampas**: un bot monstruo solo persigue a quien un jugador monstruo también vería (no ve a quien está invisible, en humo, escondido o refugiado), y para encontrar escondidos tiene que registrar o usar el Rastreo.
 - Si entra una persona con la sala llena de bots, un bot le deja su sitio. Si se van todas las personas, la sala se cierra.
