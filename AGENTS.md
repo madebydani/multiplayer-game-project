@@ -302,7 +302,7 @@ Sin tareas en curso. El último cambio terminado figura en la sección 12.
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
 
 ### 2026-12-18 — Claude Code — README con capturas y sin versiones
-- README titulado «HUNTED» (sin V10), sin el historial V3–V10, con enlace al juego desplegado y cinco capturas en `docs/capturas/` (título, sala de partida rápida, Crónicas, bosque e instituto; 1280×720, sacadas con Brave sin ventana y `?render=canvas` para que no baje la resolución). Las Crónicas de la captura llevan 16 logros de ejemplo puestos en el navegador de prueba. `package.json` pasa a 1.0.0 y la ventana de Electron se llama «HUNTED». `npm test` 100/100.
+- README titulado «HUNTED» (sin V10), sin el historial V3–V10, con enlace al juego desplegado y siete capturas en `docs/capturas/` (título, sala y Crónicas sacadas con Brave sin ventana; unirse, bosque, ciudad y Mergo aportadas por Dreex). Las Crónicas de la captura llevan 16 logros de ejemplo puestos en el navegador de prueba. `package.json` pasa a 1.0.0 y la ventana de Electron se llama «HUNTED». `npm test` 100/100.
 
 ### 2026-12-18 — Claude Code — Presentación fuera del repositorio e informe técnico
 - **Petición**: tras exponer, quitar la presentación del GitHub y preparar un **informe en PDF** del juego (en primera persona de Daniel y Manel, cabecera «Daniel Chorro y Manel Molinera · DAM2B») con tecnologías, base de datos, login y conexiones, dónde van los logros y partes importantes del código.
