@@ -3,5 +3,5 @@ data/
 *.log
 .claude/
 
-# Presentación: solo se guarda el PDF; el .pptx se regenera con docs/presentacion/build.js
-docs/presentacion/*.pptx
+# Presentación: ya no está en el repositorio (se conserva solo la copia local)
+docs/presentacion/

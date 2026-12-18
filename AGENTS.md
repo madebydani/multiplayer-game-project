@@ -301,6 +301,10 @@ Sin tareas en curso. El último cambio terminado figura en la sección 12.
 
 Formato: `### AAAA-MM-DD — Agente — Título` + qué se pidió, qué se hizo, archivos, pruebas, pendientes. Lo más reciente arriba.
 
+### 2026-12-18 — Claude Code — Presentación fuera del repositorio e informe técnico
+- **Petición**: tras exponer, quitar la presentación del GitHub y preparar un **informe en PDF** del juego (en primera persona de Daniel y Manel, cabecera «Daniel Chorro y Manel Molinera · DAM2B») con tecnologías, base de datos, login y conexiones, dónde van los logros y partes importantes del código.
+- **Hecho**: `docs/presentacion/` (PDF, `build.js` e imágenes) se quita del repositorio (`git rm --cached`; la copia local se conserva y la carpeta queda en `.gitignore`). El historial no se reescribe, así que las versiones antiguas siguen en commits anteriores. El informe de 5 páginas **no se ha subido** (se entrega aparte): explica que HUNTED **no tiene login** (identificador aleatorio por conexión y apodo limpiado en servidor), cómo funcionan las conexiones (Socket.IO, ack con tiempo máximo, validación, límite de frecuencia, sala guardada en el servidor), que la base de datos SQLite (`games` y `game_players`) solo guarda el historial de partidas para las estadísticas de Créditos (`/api/stats`), y que los **logros** (Crónicas) viven en `localStorage` del navegador (`hunted.chronicles.v1`), no en la base de datos.
+
 ### 2026-12-15 — Claude Code — Superviviente de Cómo jugar mira de frente
 - Cejas suaves y arqueadas (curva) para una expresión más calmada; el resto de la cara no cambia. `HelpScene.js`: la cabeza deja de estar girada hacia la luna: cara, ojos, cejas, nariz, boca y orejas simétricos, sin inclinación. Mismo personaje, sombrero y cuerpo.
 
