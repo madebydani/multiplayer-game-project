@@ -14,15 +14,17 @@ Videojuego multijugador online de **persecución e infección** para navegador (
 |---|---|
 | ![Pantalla de título](docs/capturas/01-titulo.jpg) | ![Sala de partida rápida](docs/capturas/02-sala.jpg) |
 
-| Unirse a una partida con código | Crónicas del superviviente (logros) |
+| Unirse a una partida con código | Historia del monstruo (el libro) |
 |---|---|
-| ![Unirse a partida](docs/capturas/06-unirse.jpg) | ![Crónicas del superviviente](docs/capturas/04-cronicas.jpg) |
+| ![Unirse a partida](docs/capturas/06-unirse.jpg) | ![Historia del monstruo](docs/capturas/08-historia.jpg) |
 
-| Partida en el bosque (como monstruo) | Partida en la ciudad (como superviviente) |
+| Crónicas del superviviente (logros) | Partida en el bosque (como monstruo) |
 |---|---|
-| ![Partida en el bosque](docs/capturas/03-partida-bosque.jpg) | ![Partida en la ciudad derrumbada](docs/capturas/05-partida-ciudad.jpg) |
+| ![Crónicas del superviviente](docs/capturas/04-cronicas.jpg) | ![Partida en el bosque](docs/capturas/03-partida-bosque.jpg) |
 
-<p align="center"><img src="docs/capturas/07-mergo.jpg" width="50%" alt="Combate secreto contra Mergo en dificultad Hardcore"><br><em>Combate secreto contra Mergo (dificultad Hardcore)</em></p>
+| Partida en la ciudad (como superviviente) | Combate secreto contra Mergo (Hardcore) |
+|---|---|
+| ![Partida en la ciudad derrumbada](docs/capturas/05-partida-ciudad.jpg) | ![Combate contra Mergo](docs/capturas/07-mergo.jpg) |
 
 ## Inicio rápido
 
